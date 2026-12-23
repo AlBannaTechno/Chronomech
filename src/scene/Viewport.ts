@@ -53,7 +53,9 @@ export class Viewport {
   private design: Design | null = null;
   private flipped = false;
   private studio: Studio | null = null;
-  private readonly resizer = new ResizeObserver(() => this.resize());
+  private readonly resizer = new ResizeObserver(() => {
+    this.resized = true;
+  });
   private readonly cleanup = new AbortController();
 
   private lastTime = 0;
@@ -65,6 +67,8 @@ export class Viewport {
   private pixelRatio = Math.min(window.devicePixelRatio, 2);
   private frameTime = 1 / 60;
   private sinceCheck = 0;
+  /** A new size empties the canvas, so it waits for the next frame, which fills it again at once. */
+  private resized = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -219,6 +223,7 @@ export class Viewport {
       this.controls.target.lerpVectors(f.aimFrom, f.aimTo, eased);
       if (f.t === 1) this.flight = null;
     }
+    if (this.resized) this.resize();
     this.controls.update(dt);
     this.camera.position.y = Math.max(this.camera.position.y, FLOOR_Y + 0.1);
     this.pipeline?.render();
@@ -235,11 +240,12 @@ export class Viewport {
     this.sinceCheck = 0;
     if (this.frameTime > 1 / 42 && this.pixelRatio > MIN_PIXEL_RATIO) {
       this.pixelRatio = Math.max(MIN_PIXEL_RATIO, this.pixelRatio * 0.8);
-      this.resize();
+      this.resized = true;
     }
   }
 
   private resize() {
+    this.resized = false;
     const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) return;
     const before = this.camera.aspect;
