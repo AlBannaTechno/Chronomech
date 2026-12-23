@@ -15,6 +15,8 @@ export interface ClockControls {
 }
 
 export interface ClockReading {
+  /** Torque at the barrel or drum, N·m. */
+  torque: number;
   /** Swing to each side of the middle, degrees. */
   amplitude: number;
   /** Share of the wind that is left, 0 to 1. */
@@ -155,6 +157,12 @@ export class Clockwork {
     return 2 * this.escapement.teeth * Math.abs(this.escape.ratio / this.minute.ratio);
   }
 
+  /** Carries on from another clock, after an edit has replaced it. */
+  adopt(before: Clockwork) {
+    this.wound = Math.min(this.spec.source.turns, before.wound);
+    this.setTime(before.shown);
+  }
+
   wind(turns: number) {
     this.wound = Math.min(this.spec.source.turns, this.wound + turns);
     // Winding always jolts the movement a little, enough to set it going again.
@@ -216,6 +224,7 @@ export class Clockwork {
       remaining: ((this.wound * beatsPerBarrelTurn) / beatsPerHour) * 3600,
       gain: (beatsPerHour / this.beatsPerTurn - 1) * DAY,
       beatsPerHour,
+      torque: this.torque,
       running: this.alive,
       shown: this.shown,
     };

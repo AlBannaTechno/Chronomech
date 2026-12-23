@@ -56,7 +56,35 @@ function relayout(before: Drivetrain, after: Machine, directions = new Map<strin
     return at;
   };
   for (const node of before.shafts) settle(node);
-  return place(after, moved);
+  return recentre(before.machine, place(after, moved));
+}
+
+/** Keeps the hands of a clock in the middle of the dial, and the balance beside its escape wheel. */
+function recentre(before: Machine, after: Machine): Machine {
+  const { clock } = after;
+  if (!clock) return after;
+  const drift = (id: string) => {
+    const [a, b] = [shaftOf(before, id), shaftOf(after, id)];
+    return { x: b.x - a.x, y: b.y - a.y };
+  };
+  const middle = drift(clock.hands.minute);
+  const escapement = drift(after.brake.shaftId);
+  const { oscillator } = clock;
+  return {
+    ...after,
+    shafts: after.shafts.map((s) => ({ ...s, x: s.x - middle.x, y: s.y - middle.y })),
+    clock: {
+      ...clock,
+      oscillator:
+        oscillator.type === 'balance'
+          ? {
+              ...oscillator,
+              x: oscillator.x + escapement.x - middle.x,
+              y: oscillator.y + escapement.y - middle.y,
+            }
+          : oscillator,
+    },
+  };
 }
 
 export function updateGear(machine: Machine, id: string, patch: Partial<GearSpec>): Machine {

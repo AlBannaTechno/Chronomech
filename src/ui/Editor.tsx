@@ -28,8 +28,11 @@ import {
 } from '../engine/machine';
 import { useStore } from '../state/store';
 import { useAnalysis } from '../state/useTrain';
+import { Choice } from './Choice';
 import { NumberField, TextField } from './Fields';
-import { ratio } from './format';
+import { duration, ratio } from './format';
+import { runTime } from './guide';
+import { Icon } from './Icon';
 
 const FINISHES: { id: GearFinish; label: string; swatch: string }[] = [
   { id: 'steel', label: 'Steel', swatch: '#b5b0a9' },
@@ -37,6 +40,11 @@ const FINISHES: { id: GearFinish; label: string; swatch: string }[] = [
   { id: 'bronze', label: 'Bronze', swatch: '#b58453' },
   { id: 'umber', label: 'Umber', swatch: '#6b5848' },
 ];
+
+const SIDES = [
+  { value: 'front', label: 'Front' },
+  { value: 'back', label: 'Back' },
+] as const;
 
 /** Right-hand panel in design mode: everything that can be changed about the selected part. */
 export function Editor() {
@@ -47,18 +55,32 @@ export function Editor() {
   const planetary = machine.planetaries.find((p) => p.id === selected);
 
   return (
-    <aside className="inspector" aria-label="Edit part" data-part={part !== undefined}>
+    <aside className="inspector card" aria-label="Edit part" data-part={part !== undefined}>
       <header>
         <h2>{part?.label ?? 'Design'}</h2>
         {part && (
-          <button type="button" className="link" onClick={() => set({ selected: null })}>
-            Show all
+          <button
+            type="button"
+            className="round"
+            aria-label="Show all"
+            onClick={() => set({ selected: null })}
+          >
+            <Icon name="close" />
           </button>
         )}
       </header>
       {gear && <GearEditor key={gear.id} gear={gear} train={train} />}
       {planetary && <PlanetaryEditor key={planetary.id} stage={planetary} />}
-      {!gear && !planetary && (
+      {!gear && !planetary && machine.clock && (
+        <>
+          <p className="about">
+            One winding lasts {duration(runTime(train, machine.clock))}. Select a wheel to change its teeth,
+            tooth size or metal. The hands will show at once whether the clock still keeps time.
+          </p>
+          <p className="hint">The spring, the escapement and the balance come with the clock.</p>
+        </>
+      )}
+      {!gear && !planetary && !machine.clock && (
         <Overview train={train}>
           {selected === MOTOR ? (
             <Mounted name="motor" />
@@ -97,20 +119,15 @@ function Mounted({ name }: { name: 'motor' | 'brake' }) {
     <>
       <div className="fields">
         <div className="field">
-          <span id="side">Side</span>
-          <fieldset className="segments sides" aria-labelledby="side">
-            {(['front', 'back'] as const).map((s) => (
-              <label key={s}>
-                <input
-                  type="radio"
-                  name="side"
-                  checked={side === s}
-                  onChange={() => edit({ ...machine, [name]: { ...machine[name], side: s } })}
-                />
-                <span>{s === 'front' ? 'Front' : 'Back'}</span>
-              </label>
-            ))}
-          </fieldset>
+          <span aria-hidden="true">Side</span>
+          <Choice
+            name="side"
+            legend="Side"
+            quiet
+            value={side}
+            options={SIDES}
+            onChange={(s) => edit({ ...machine, [name]: { ...machine[name], side: s } })}
+          />
         </div>
       </div>
       <p className="hint">
@@ -154,7 +171,7 @@ function GearEditor({ gear, train }: { gear: GearSpec; train: Drivetrain }) {
           max={MAX_LAYER + 1}
           onChange={(layer) => change({ layer: layer - 1 })}
         />
-        {direction !== null && (
+        {direction !== null && !machine.clock && (
           <NumberField
             id="direction"
             label="Angle from driver"
@@ -168,8 +185,12 @@ function GearEditor({ gear, train }: { gear: GearSpec; train: Drivetrain }) {
         )}
         <FinishField value={gear.finish} onChange={(finish) => change({ finish })} />
       </div>
-      <Build shaftId={gear.shaftId} gearId={gear.id} />
-      <Remove id={gear.id} />
+      {!machine.clock && (
+        <>
+          <Build shaftId={gear.shaftId} gearId={gear.id} />
+          <Remove id={gear.id} />
+        </>
+      )}
     </>
   );
 }

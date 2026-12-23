@@ -1,3 +1,4 @@
+import { Clockwork } from './clockwork';
 import type { Drivetrain } from './drivetrain';
 import { gearsMesh } from './drivetrain';
 import { CLEARANCE, discsOf, shaftRadius, shaftSpan } from './layout';
@@ -101,8 +102,31 @@ export function checkMachine(train: Drivetrain): Issue[] {
       parts,
     });
   }
+  const { clock } = machine;
   if (train.reduction === null) {
-    issues.push({ level: 'error', text: 'The motor does not reach the brake yet.', parts: [] });
+    const text = clock
+      ? 'The first wheel does not reach the escape wheel, so nothing keeps it ticking.'
+      : 'The motor does not reach the brake yet.';
+    issues.push({ level: 'error', text, parts: [] });
+  } else if (clock) {
+    const { gain } = new Clockwork(train).read();
+    if (Math.abs(gain) > 60) {
+      const amount =
+        Math.abs(gain) >= 5400
+          ? `${(Math.abs(gain) / 3600).toFixed(1)} hours`
+          : `${Math.round(Math.abs(gain) / 60)} minutes`;
+      const rate = 1 + gain / 86400;
+      // Beyond a few hours a day, "gains 163 hours" says less than how fast the hands run.
+      const effect =
+        rate >= 1.5 || rate <= 0.67
+          ? `the hands run ${(rate > 1 ? rate : 1 / rate).toFixed(1)} times too ${rate > 1 ? 'fast' : 'slowly'}`
+          : `the hands ${gain > 0 ? 'gain' : 'lose'} ${amount} a day`;
+      issues.push({
+        level: 'note',
+        text: `With these tooth counts ${effect}.`,
+        parts: [],
+      });
+    }
   }
 
   for (const node of train.shafts) {
@@ -112,7 +136,8 @@ export function checkMachine(train: Drivetrain): Issue[] {
       issues.push({ level: 'note', text: `Nothing drives ${loose.map(name).join(' and ')}.`, parts: loose });
     }
   }
-  for (const g of machine.gears) {
+  // Clock pinions have always had few, thin leaves.
+  for (const g of clock ? [] : machine.gears) {
     if (g.teeth < UNDERCUT_TEETH) {
       issues.push({
         level: 'note',

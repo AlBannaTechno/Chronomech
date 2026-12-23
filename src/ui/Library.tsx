@@ -1,36 +1,27 @@
-import { useRef, useState } from 'react';
-import { Drivetrain } from '../engine/drivetrain';
-import type { Machine } from '../engine/machine';
+import { useState } from 'react';
+import { type Machine, partsOf } from '../engine/machine';
 import { TEMPLATES } from '../engine/templates';
 import { deleteDesign, loadDesigns, saveDesign } from '../state/designs';
 import { useStore } from '../state/store';
 import { TextField } from './Fields';
-import { ratio } from './format';
+import { Icon } from './Icon';
 
-const summary = (m: Machine) => {
-  const { reduction } = new Drivetrain(m);
-  const parts = m.gears.length + m.planetaries.length;
-  return `${parts} ${parts === 1 ? 'gear part' : 'gear parts'}, ${reduction === null ? 'not connected' : ratio(reduction)}`;
-};
+const PICTURES = import.meta.glob<string>('./pictures/*.webp', {
+  eager: true,
+  import: 'default',
+  query: '?inline',
+});
 
-/** Name of the open design, with saving and a list of designs to open. */
+/** All machines that can be opened, with a picture of each. */
 export function Library() {
-  const { machine, edit, open } = useStore();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [designs, setDesigns] = useState<Machine[]>([]);
+  const { machine, mode, edit, open } = useStore();
+  const [designs, setDesigns] = useState<Machine[]>(loadDesigns);
   const [message, setMessage] = useState('');
 
-  const show = () => {
-    setDesigns(loadDesigns());
-    dialog.current?.showModal();
-  };
-  const choose = (m: Machine) => {
-    open(m);
-    dialog.current?.close();
-  };
   const save = () => {
-    const replaced = loadDesigns().some((d) => d.name === machine.name);
+    const replaced = designs.some((d) => d.name === machine.name);
     const ok = saveDesign(machine);
+    setDesigns(loadDesigns());
     setMessage(
       !ok ? 'This browser did not allow saving.' : replaced ? 'Saved over the earlier version.' : 'Saved.',
     );
@@ -39,64 +30,92 @@ export function Library() {
 
   return (
     <div className="library">
-      <TextField
-        id="design-name"
-        label="Design name"
-        value={machine.name}
-        onChange={(name) => edit({ ...machine, name })}
-      />
-      <div className="pair">
-        <button type="button" onClick={save}>
-          Save
-        </button>
-        <button type="button" onClick={show}>
-          Open or new
-        </button>
-      </div>
-      <p role="status">{message}</p>
-
-      <dialog ref={dialog} aria-labelledby="library-title">
-        <header>
-          <h2 id="library-title">Open a design</h2>
-          <button type="button" className="link" onClick={() => dialog.current?.close()}>
-            Close
+      {mode === 'design' && (
+        <div className="save">
+          <TextField
+            id="design-name"
+            label="Design name"
+            value={machine.name}
+            onChange={(name) => edit({ ...machine, name })}
+          />
+          <button type="button" onClick={save}>
+            Save
           </button>
-        </header>
-        <h3>Start from</h3>
+          <p role="status">{message}</p>
+        </div>
+      )}
+      <div className="scroll">
         <ul>
           {TEMPLATES.map((t) => (
-            <li key={t.machine.name}>
-              <button type="button" onClick={() => choose(t.machine)}>
-                <b>{t.machine.name}</b>
-                <span>{t.note}</span>
+            <li key={t.id}>
+              <button
+                type="button"
+                aria-pressed={machine.name === t.machine.name}
+                onClick={() => open(t.machine)}
+              >
+                <img src={PICTURES[`./pictures/${t.id}.webp`]} alt="" />
+                <span>
+                  <b>{t.machine.name}</b>
+                  <small>{t.kind}</small>
+                </span>
               </button>
             </li>
           ))}
         </ul>
-        <h3>Saved in this browser</h3>
-        {designs.length === 0 && <p>Nothing saved yet.</p>}
+        {designs.length > 0 && <h3>Saved in this browser</h3>}
         <ul>
           {designs.map((d) => (
             <li key={d.name}>
-              <button type="button" onClick={() => choose(d)}>
-                <b>{d.name}</b>
-                <span>{summary(d)}</span>
+              <button type="button" aria-pressed={machine.name === d.name} onClick={() => open(d)}>
+                <Sketch machine={d} />
+                <span>
+                  <b>{d.name}</b>
+                  <small>{partsOf(d).length} parts</small>
+                </span>
               </button>
               <button
                 type="button"
-                className="link"
+                className="discard"
                 aria-label={`Delete ${d.name}`}
                 onClick={() => {
                   deleteDesign(d.name);
                   setDesigns(loadDesigns());
                 }}
               >
-                Delete
+                <Icon name="close" />
               </button>
             </li>
           ))}
         </ul>
-      </dialog>
+      </div>
     </div>
+  );
+}
+
+/** A design of one's own has no photograph, so its gears are drawn from the plan instead. */
+function Sketch({ machine }: { machine: Machine }) {
+  const wheels = [
+    ...machine.gears.map((g) => ({ id: g.id, shaft: g.shaftId, r: (g.teeth * g.module) / 2 })),
+    ...machine.planetaries.map((p) => ({
+      id: p.id,
+      shaft: p.sunShaftId,
+      r: ((p.sunTeeth + 2 * p.planetTeeth) * p.module) / 2,
+    })),
+  ].flatMap((w) => {
+    const shaft = machine.shafts.find((s) => s.id === w.shaft);
+    return shaft ? [{ ...w, x: shaft.x, y: -shaft.y }] : [];
+  });
+  const left = Math.min(0, ...wheels.map((w) => w.x - w.r));
+  const right = Math.max(1, ...wheels.map((w) => w.x + w.r));
+  const top = Math.min(0, ...wheels.map((w) => w.y - w.r));
+  const bottom = Math.max(1, ...wheels.map((w) => w.y + w.r));
+  const size = Math.hypot(right - left, bottom - top) * 1.02;
+  const box = [(left + right - size) / 2, (top + bottom - size) / 2, size, size].join(' ');
+  return (
+    <svg className="sketch" viewBox={box} aria-hidden="true">
+      {wheels.map((w) => (
+        <circle key={w.id} cx={w.x} cy={w.y} r={w.r} />
+      ))}
+    </svg>
   );
 }

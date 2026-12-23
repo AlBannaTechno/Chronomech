@@ -1,3 +1,4 @@
+import { Clockwork } from '../engine/clockwork';
 import { Drivetrain } from '../engine/drivetrain';
 import type { Machine } from '../engine/machine';
 
@@ -26,7 +27,8 @@ function write(key: string, value: unknown): boolean {
 function isMachine(value: unknown): value is Machine {
   try {
     const machine = value as Machine;
-    new Drivetrain(machine);
+    const train = new Drivetrain(machine);
+    if (machine.clock) new Clockwork(train).read();
     const finite = machine.shafts.every((s) => Number.isFinite(s.x) && Number.isFinite(s.y));
     return finite && typeof machine.name === 'string';
   } catch {

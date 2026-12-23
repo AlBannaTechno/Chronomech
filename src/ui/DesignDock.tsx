@@ -1,8 +1,7 @@
 import { useStore } from '../state/store';
 import { useAnalysis } from '../state/useTrain';
-import { SeparateLayers } from './Slider';
 
-/** Bottom bar in design mode: history, faults and a look between the layers. */
+/** Bottom bar in design mode: history and faults. */
 export function DesignDock() {
   const { past, future, undo, redo, set } = useStore();
   const { issues } = useAnalysis();
@@ -40,7 +39,6 @@ export function DesignDock() {
           {listed.length === 0 && <li>Every gear meshes and nothing collides.</li>}
         </ul>
       </div>
-      <SeparateLayers />
     </section>
   );
 }

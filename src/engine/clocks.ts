@@ -73,7 +73,7 @@ function pocketWatch(): Machine {
   const hour = centre;
   const motion = beside(centre, 36, 150);
   return {
-    name: 'Pocket watch, about 1900',
+    name: 'Vintage pocket watch',
     shafts: [
       shaft('barrel', barrel, 1, 3),
       shaft('centre', centre, 0, 6),
@@ -198,7 +198,7 @@ const pendulumLength = (period: number, swing: number) =>
   9810 * (period / (2 * Math.PI * (1 + swing ** 2 / 16))) ** 2;
 
 function wallClock(): Machine {
-  const great = beside(centre, 52, 229);
+  const great = beside(centre, 52, 196);
   const escapeAt = { x: 0, y: 60 };
   const third = between(centre, 41.6, escapeAt, 30.8, -1);
   const swing = 4.5 * DEG;
@@ -230,15 +230,14 @@ function wallClock(): Machine {
     clock: {
       style: 'wall',
       scale: 1,
-      pitch: 14,
+      pitch: 11,
       // A 1.4 kg weight on a pulley, so half of it pulls on the cord.
       source: {
         type: 'weight',
         turns: 2.5,
-        torque: 1.4 * 9.81 * 0.5 * 0.03,
-        drumRadius: 30,
-        drop: Math.PI * 30 * 2.5,
-        x: great.x - 30,
+        torque: 1.4 * 9.81 * 0.5 * 0.018,
+        drumRadius: 18,
+        drop: Math.PI * 18 * 2.5,
       },
       escapement: {
         type: 'deadbeat',

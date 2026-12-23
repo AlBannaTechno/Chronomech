@@ -95,8 +95,6 @@ export type SourceSpec = {
       drumRadius: number;
       /** How far the weight can sink, mm. */
       drop: number;
-      /** Where the cord hangs, mm. */
-      x: number;
     }
 );
 
@@ -138,6 +136,8 @@ export interface Part {
   label: string;
   /** Tooth count, or the sun, planet and ring counts of a planetary stage. */
   teeth?: string;
+  /** Small wheels of a clock that would only crowd the picture if each carried a mark. */
+  minor?: boolean;
 }
 
 export const MOTOR = 'motor';
@@ -150,7 +150,12 @@ export const HANDS = 'hands';
 export const ringTeeth = (p: PlanetarySpec) => p.sunTeeth + 2 * p.planetTeeth;
 
 const gearParts = (machine: Machine): Part[] =>
-  machine.gears.map((g) => ({ id: g.id, label: g.label, teeth: String(g.teeth) }));
+  machine.gears.map((g) => ({
+    id: g.id,
+    label: g.label,
+    teeth: String(g.teeth),
+    minor: machine.clock && (g.teeth < 16 || g.layer >= 4 || g.shaftId === machine.motor.shaftId),
+  }));
 
 const clockParts = (machine: Machine, clock: ClockSpec): Part[] => [
   { id: MOTOR, label: clock.source.type === 'spring' ? 'Mainspring' : 'Weight' },

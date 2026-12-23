@@ -1,3 +1,4 @@
+import { pocket, wall, wrist } from './clocks';
 import { addPlanetary } from './edit';
 import { STANDARD_PRESSURE_ANGLE } from './gear';
 import type { BrakeSpec, GearFinish, GearSpec, Machine, MotorSpec, ShaftSpec } from './machine';
@@ -44,7 +45,7 @@ const s4 = beside(s3, 142.5, 340, 's4');
 
 /** Three-stage 60:1 reduction, 6000 rpm motor to 100 rpm output. */
 export const reductionDrive: Machine = {
-  name: 'Three-stage reduction drive',
+  name: 'Reduction gearbox',
   shafts: [s1, s2, s3, s4],
   gears: [
     gear('g1', 'Motor pinion', 's1', 0, 34, 1, 14, 'steel'),
@@ -76,7 +77,7 @@ export const starter: Machine = {
 const stage = (machine: Machine, shaftId: string) => addPlanetary(machine, shaftId)?.machine ?? machine;
 const bare: Machine = {
   ...starter,
-  name: 'Two-stage planetary gearhead',
+  name: 'Planetary gearhead',
   shafts: [s1],
   gears: [],
   motor: motor('s1'),
@@ -86,8 +87,55 @@ const bare: Machine = {
 /** Two planetary stages in line, as in a robot joint: 20.25:1 in very little space. */
 export const planetaryHead: Machine = stage(stage(bare, 's1'), 's2');
 
-export const TEMPLATES: { machine: Machine; note: string }[] = [
-  { machine: starter, note: 'One pinion and one wheel, ready to build on.' },
-  { machine: reductionDrive, note: 'Six gears on four shafts, 60:1.' },
-  { machine: planetaryHead, note: 'Two compact stages in line, 20.25:1.' },
+export interface Template {
+  /** Also names its picture. */
+  id: string;
+  machine: Machine;
+  /** What it is, in two or three words. */
+  kind: string;
+  /** One sentence for someone who has never seen one. */
+  about: string;
+}
+
+export const TEMPLATES: Template[] = [
+  {
+    id: 'pocket',
+    machine: pocket,
+    kind: 'Spring and balance',
+    about:
+      'A coiled spring drives five wheels. A balance wheel, ticking five times a second, lets them move one tooth at a time.',
+  },
+  {
+    id: 'wrist',
+    machine: wrist,
+    kind: 'Self-winding',
+    about:
+      'A weight behind the movement swings with your arm and keeps the spring wound. It ticks eight times a second.',
+  },
+  {
+    id: 'wall',
+    machine: wall,
+    kind: 'Weight and pendulum',
+    about:
+      'A falling weight drives the wheels. A pendulum decides how fast it may fall, one tick each half second.',
+  },
+  {
+    id: 'reduction',
+    machine: reductionDrive,
+    kind: 'Three gear stages',
+    about: 'Each pair of gears gives up speed and gains torque, so a small fast motor can turn a heavy load.',
+  },
+  {
+    id: 'planetary',
+    machine: planetaryHead,
+    kind: 'Two planetary stages',
+    about:
+      'Small gears circle inside a fixed ring and share the load. This is how robot joints fit so much torque in little space.',
+  },
+  {
+    id: 'starter',
+    machine: starter,
+    kind: 'Blank, to build on',
+    about: 'One small gear turns one large one. Switch to Design and build on from here.',
+  },
 ];

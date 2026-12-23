@@ -30,9 +30,9 @@ import { brakeUnit, framePlate, jewel, motorBody, rod, solid } from './hardware'
 import { frameFade, frameMetal, ink, xray } from './materials';
 import { PlanetaryModel } from './PlanetaryModel';
 import { FLOOR_Y } from './studio';
+import { type Frame, MM, type View } from './View';
 
 const TAU = Math.PI * 2;
-export const MM = 0.01;
 const LAYER_PITCH = 26;
 const EXPLODED_GAP = 58;
 /** Air between the lowest part and the plinth, mm. */
@@ -57,19 +57,6 @@ interface ContactView {
   mesh: GearMesh;
   group: Group;
   dots: Mesh[];
-}
-
-export interface Frame {
-  /** Total rotation of the motor shaft as drawn, radians. */
-  angle: number;
-  /** How far it turned since the last frame. */
-  delta: number;
-  explode: number;
-  annotations: boolean;
-  selected: string | null;
-  faults: ReadonlySet<string>;
-  /** Shafts being dragged, with how far they are from where the machine has them, mm. */
-  drag: { shafts: ReadonlySet<string>; dx: number; dy: number } | null;
 }
 
 /** Parts that outlive a change to the machine, so an edit rebuilds only what it touched. */
@@ -98,7 +85,8 @@ export class PartsBin {
 const frameXray = xray(new Color('#6a5b4d'));
 
 /** Everything that is drawn for one machine. It reads the drivetrain and never changes it. */
-export class MachineView {
+export class MachineView implements View {
+  readonly round = false;
   readonly root = new Group();
   /** Where the root belongs, so that the machine stands centred on the plinth. */
   readonly home: { x: number; y: number };
@@ -345,10 +333,37 @@ export class MachineView {
     return { back: -21 - spread, front: layer(topLayer(this.train.machine)) + 20 + spread * 0.8, layer };
   }
 
-  /** Middle of the machine from back to front, in world units. */
+  focus(id: string, out: Vector3): number {
+    const box = this.hitbox(id);
+    if (!box) return 1;
+    out.copy(box.position).applyMatrix4(this.root.matrixWorld);
+    const { machine } = this.train;
+    const gear = machine.gears.find((g) => g.id === id);
+    const planetary = machine.planetaries.find((p) => p.id === id);
+    const radius = gear
+      ? tipRadius(gear)
+      : planetary
+        ? ringOuterRadius(planetary)
+        : id === MOTOR
+          ? MOTOR_RADIUS
+          : BRAKE_RADIUS;
+    return radius * MM;
+  }
+
   middle(explode: number): number {
     const { back, front } = this.depths(explode);
     return ((back + front) / 2 + (this.sides.brake === 'front' ? 10 : 0)) * MM;
+  }
+
+  reach(explode: number) {
+    const { back, front } = this.depths(explode);
+    const spread = explode * EXPLODED_GAP * 0.5;
+    const outside = (side: Side) => {
+      const motor = this.sides.motor === side ? 72 : 0;
+      const brake = this.sides.brake === side ? 28 : 0;
+      return Math.max(motor, brake, 4) + spread;
+    };
+    return { back: (back - outside('back')) * MM, front: (front + outside('front')) * MM };
   }
 
   update(frame: Frame) {

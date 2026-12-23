@@ -1,16 +1,18 @@
 import { create } from 'zustand';
+import { pocket } from '../engine/clocks';
+import { type ClockReading, EARTH_GRAVITY } from '../engine/clockwork';
 import { Drivetrain, type ShaftReading } from '../engine/drivetrain';
-import type { Machine } from '../engine/machine';
-import { reductionDrive } from '../engine/templates';
+import { type Machine, partsOf } from '../engine/machine';
 import { loadCurrent, storeCurrent } from './designs';
 
 export type Mode = 'run' | 'design';
 export type Look = 'solid' | 'xray';
-export type CameraPreset = 'overview' | 'front' | 'side';
+export type CameraPreset = 'overview' | 'front' | 'side' | 'back';
 
 export interface Telemetry {
   shafts: Record<string, ShaftReading>;
   stalled: boolean;
+  clock: ClockReading | null;
 }
 
 interface State {
@@ -24,25 +26,51 @@ interface State {
   /** How much slower than real time the gears are drawn. Readings are always real. */
   slowdown: number;
   explode: number;
+  /** Seconds a clock runs for each second that passes. */
+  pace: number;
+  /** Regulator setting, seconds a day. */
+  trim: number;
+  gravity: number;
+  /** How much of the front is cut away, 0 to 1. */
+  slice: number;
+  /** The model turns slowly by itself. */
+  turntable: boolean;
+  sound: boolean;
+  /** Hides the panels, so the model has the whole window. */
+  wide: boolean;
+  /** Step of the guided tour, or null when it is closed. */
+  tour: number | null;
+  /** Speeds chosen before the tour, put back when it ends. */
+  before: { pace: number; slowdown: number };
   look: Look;
   annotations: boolean;
   /** Id of a part, as listed by `partsOf`. */
   selected: string | null;
+  /** Part under the pointer, on the model or in the list. */
+  hovered: string | null;
   /** Set while a part is dragged: the gears it would mesh with if dropped now. */
   drag: { part: string; partners: string[] } | null;
   /** A new object each time a view is asked for, so asking twice moves the camera twice. */
   camera: { preset: CameraPreset };
+  /** Requests to the clock. A new object each time, like `camera`. */
+  windUp: { turns: number } | null;
+  setHands: { seconds: number | 'now' } | null;
   telemetry: Telemetry;
   set: (patch: Partial<Settings>) => void;
   /** Replaces the machine with a changed version that can be undone. */
   edit: (machine: Machine, selected?: string | null) => void;
   /** Starts over from another machine. Can be undone as well. */
   open: (machine: Machine) => void;
+  /** Selects a part, or none. Ends the tour, because the person has gone their own way. */
+  select: (id: string | null) => void;
   undo: () => void;
   redo: () => void;
 }
 
-type Settings = Omit<State, 'machine' | 'past' | 'future' | 'set' | 'edit' | 'open' | 'undo' | 'redo'>;
+type Settings = Omit<
+  State,
+  'machine' | 'past' | 'future' | 'set' | 'edit' | 'open' | 'select' | 'undo' | 'redo'
+>;
 
 const HISTORY = 100;
 
@@ -51,14 +79,10 @@ const easyLoad = (machine: Machine) => {
   const { capacity } = new Drivetrain(machine);
   return Number.isFinite(capacity) ? Number((capacity * 0.26).toPrecision(2)) : 0;
 };
-const first = loadCurrent() ?? reductionDrive;
+const first = loadCurrent() ?? pocket;
 
 const hasPart = (machine: Machine, id: string | null) =>
-  id === null ||
-  id === 'motor' ||
-  id === 'brake' ||
-  machine.gears.some((g) => g.id === id) ||
-  machine.planetaries.some((p) => p.id === id);
+  id === null || partsOf(machine).some((p) => p.id === id);
 
 export const useStore = create<State>()((set) => {
   const swap = (s: State, machine: Machine, past: Machine[], future: Machine[], selected = s.selected) => {
@@ -75,12 +99,24 @@ export const useStore = create<State>()((set) => {
     loadTorque: easyLoad(first),
     slowdown: 120,
     explode: 0,
+    pace: 1,
+    trim: 0,
+    gravity: EARTH_GRAVITY,
+    slice: 0,
+    turntable: true,
+    sound: false,
+    wide: false,
+    tour: null,
+    before: { pace: 1, slowdown: 120 },
     look: 'solid',
     annotations: true,
     selected: null,
+    hovered: null,
     drag: null,
     camera: { preset: 'overview' },
-    telemetry: { shafts: {}, stalled: true },
+    windUp: null,
+    setHands: null,
+    telemetry: { shafts: {}, stalled: true, clock: null },
     set,
     edit: (machine, selected) =>
       set((s) =>
@@ -90,8 +126,21 @@ export const useStore = create<State>()((set) => {
       set((s) => ({
         ...swap(s, machine, [...s.past, s.machine].slice(-HISTORY), [], null),
         loadTorque: easyLoad(machine),
+        running: true,
+        pace: 1,
+        trim: 0,
+        gravity: EARTH_GRAVITY,
+        slice: 0,
+        explode: 0,
+        tour: null,
+        hovered: null,
+        look: 'solid',
         camera: { preset: 'overview' },
       })),
+    select: (selected) =>
+      set((s) =>
+        s.tour === null ? { selected } : { ...s.before, selected, tour: null, explode: 0, look: 'solid' },
+      ),
     undo: () =>
       set((s) => {
         const machine = s.past.at(-1);

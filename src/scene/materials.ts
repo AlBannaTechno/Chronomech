@@ -1,7 +1,25 @@
-import { abs, cameraPosition, color, float, mix, normalWorld, positionWorld, uniform } from 'three/tsl';
+import {
+  abs,
+  cameraPosition,
+  color,
+  float,
+  fract,
+  frontFacing,
+  mix,
+  normalWorld,
+  output,
+  positionLocal,
+  positionWorld,
+  screenCoordinate,
+  select,
+  step,
+  uniform,
+  vec4,
+} from 'three/tsl';
 import {
   type Color,
   DoubleSide,
+  FrontSide,
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
   type Node,
@@ -19,6 +37,8 @@ const FINISHES: Record<GearFinish, { color: string; roughness: number }> = {
 /** What parts fade towards when another part is in focus. */
 const PAPER = '#e2d7c8';
 const FAULT = '#b0472a';
+/** Tint of cut faces, as in a hand-coloured engineering section. */
+const SECTION = '#c98a63';
 
 /** 0 when nothing is selected, 1 when the frame should step back behind a selected part. */
 export const frameFade = uniform(0);
@@ -30,17 +50,56 @@ function satin(hex: string, roughness: number, metalness: number, fade: Node<'fl
   const material = new MeshPhysicalNodeMaterial({ roughness });
   material.colorNode = mix(color(hex), color(PAPER), fade.mul(0.8));
   material.metalnessNode = float(metalness).mul(fade.oneMinus());
+  // Where the section plane opens a part, its far wall is seen from inside. Drawn flat and hatched,
+  // it reads as a cut face.
+  const hatch = step(0.8, fract(screenCoordinate.x.add(screenCoordinate.y).div(9)));
+  const cut = mix(mix(color(hex), color(SECTION), 0.55), color('#7a4a35'), hatch.mul(0.45));
+  material.outputNode = select(frontFacing, output, vec4(cut, 1));
+  material.side = sectioned ? DoubleSide : FrontSide;
+  cuttable.add(new WeakRef(material));
   return material;
 }
 
-/** Gear metal that can step back, or blush when the part is at fault. */
-export function gearMetal(finish: GearFinish) {
-  const { color: hex, roughness } = FINISHES[finish];
+let sectioned = false;
+const cuttable = new Set<WeakRef<MeshPhysicalNodeMaterial>>();
+
+/** Shows or skips the insides of parts. They cost time to draw, so only while something is cut open. */
+export function setSectioned(on: boolean) {
+  if (on === sectioned) return;
+  sectioned = on;
+  for (const ref of cuttable) {
+    const material = ref.deref();
+    if (!material) {
+      cuttable.delete(ref);
+      continue;
+    }
+    material.side = on ? DoubleSide : FrontSide;
+    material.needsUpdate = true;
+  }
+}
+
+/** Metal of a single part, which can step back, or blush when the part is at fault. */
+export function partMetal(hex: string, roughness: number, metalness = 1) {
   const fade = uniform(0);
   const fault = uniform(0);
-  const material = satin(hex, roughness, 1, fade);
+  const material = satin(hex, roughness, metalness, fade);
   material.colorNode = mix(material.colorNode as Node<'color'>, color(FAULT), fault.mul(0.7));
   return { material, fade, fault };
+}
+
+export function gearMetal(finish: GearFinish) {
+  const { color: hex, roughness } = FINISHES[finish];
+  return partMetal(hex, roughness);
+}
+
+/** Broad parallel strokes across a movement plate, as left by a finishing wheel. */
+export function stripedMetal(hex: string) {
+  const material = satin(hex, 0.4, 0.75, frameFade);
+  const across = positionLocal.x.mul(0.82).add(positionLocal.y.mul(0.57)).div(17);
+  const stroke = fract(across);
+  material.colorNode = mix(material.colorNode as Node<'color'>, color('#ffffff'), stroke.mul(0.16));
+  material.roughnessNode = mix(float(0.3), float(0.52), stroke);
+  return material;
 }
 
 const frameMetals = new Map<string, MeshPhysicalNodeMaterial>();

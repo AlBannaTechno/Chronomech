@@ -14,7 +14,7 @@ import {
 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
 import { frameMetal } from './materials';
-import { extrude } from './solids';
+import { circle, extrude } from './solids';
 
 const PLINTH_HEIGHT = 0.07;
 const GROUND_Y = -1.62;
@@ -44,7 +44,7 @@ function daylightRoom() {
 
 export interface Studio {
   /** Sizes plinth and shadows for a machine, given its width and depth in world units. */
-  fit: (width: number, height: number) => void;
+  fit: (width: number, height: number, round: boolean) => void;
 }
 
 export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
@@ -75,12 +75,12 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
 
   let slab: Mesh | null = null;
   return {
-    fit(width, height) {
+    fit(width, height, round) {
       if (slab) {
         slab.removeFromParent();
         slab.geometry.dispose();
       }
-      slab = plinth(Math.max(1.2, width * 0.55));
+      slab = round ? drum(Math.max(1.25, width * 0.36)) : plinth(Math.max(1.2, width * 0.55));
       scene.add(slab);
 
       const reach = Math.max(1, width / 4.5, height / 2.8);
@@ -93,6 +93,12 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
   };
 }
 
+/** Low round stand, for things that are taller than they are wide. */
+function drum(radius: number) {
+  const outline = circle(radius, 220);
+  return standing(new Mesh(extrude(outline, [], 0, PLINTH_HEIGHT, 0.014), frameMetal('#b5aa9b', 0.85, 0)));
+}
+
 function plinth(half: number) {
   const outline = Array.from({ length: 160 }, (_, i): Vec2 => {
     const a = (i / 160) * Math.PI * 2;
@@ -100,8 +106,13 @@ function plinth(half: number) {
     return [half * round(Math.cos(a)), 0.95 * round(Math.sin(a))];
   });
   const slab = new Mesh(extrude(outline, [], 0, PLINTH_HEIGHT, 0.012), frameMetal('#b5aa9b', 0.85, 0));
+  slab.position.z = 0.15;
+  return standing(slab);
+}
+
+function standing(slab: Mesh) {
   slab.rotation.x = -Math.PI / 2;
-  slab.position.set(0, GROUND_Y, 0.15);
+  slab.position.y = GROUND_Y;
   slab.receiveShadow = true;
   slab.castShadow = true;
   return slab;
