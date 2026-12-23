@@ -1,0 +1,254 @@
+import type { Design, EscapementPart, HandPart, SpringPart, WeightPart } from './design';
+import { beatAngle, type EscapementSpec, palletDistance, wheelAdvance, wheelAngle } from './escapement';
+import type { Train } from './train';
+
+const DAY = 86400;
+const DEG = Math.PI / 180;
+export const GRAVITY = 9.81;
+/** The swing has to carry this much past the lift to unlock the next tooth. */
+const MARGIN = 1.04;
+/**
+ * How each kind of escapement behaves: the angle in which it pushes, the share of the wheel's energy that
+ * reaches the swing, how freely the swing runs, and how far it can go.
+ */
+const ACTION = {
+  lever: { lift: 50 * DEG, gain: 0.33, quality: 170, limit: 330 * DEG, pallets: 10 * DEG },
+  deadbeat: { lift: 3 * DEG, gain: 0.5, quality: 900, limit: 8 * DEG, pallets: 3 * DEG },
+};
+const BRASS = 8400;
+export const ACTION_LIFT = { lever: ACTION.lever.lift, deadbeat: ACTION.deadbeat.lift };
+
+export const HAND_PERIOD = { hour: 43200, minute: 3600, second: 60 } as const;
+
+export function escapementSpec(e: EscapementPart): EscapementSpec {
+  return {
+    type: e.type,
+    teeth: e.teeth,
+    radius: e.radius,
+    // A sixth of the teeth for a lever, a quarter for an anchor, and always a half more.
+    span: Math.max(1, Math.round(e.teeth / (e.type === 'lever' ? 6 : 4) - 0.5)) + 0.5,
+    axis: e.direction * DEG,
+    palletSwing: ACTION[e.type].pallets,
+  };
+}
+
+/** Pivots of the lever and the balance, counted from the escape wheel. */
+export function escapementPoints(e: EscapementPart) {
+  const spec = escapementSpec(e);
+  const d = palletDistance(spec);
+  const lever = { x: d * Math.cos(spec.axis), y: d * Math.sin(spec.axis) };
+  if (e.type === 'deadbeat') return { lever, balance: lever };
+  const reach = e.radius * 1.8;
+  const b = e.balanceDirection * DEG;
+  return { lever, balance: { x: lever.x + reach * Math.cos(b), y: lever.y + reach * Math.sin(b) } };
+}
+
+/** Rim of the balance, from its radius: width and height, mm. */
+export const balanceRim = (radius: number) => ({ width: 0.12 * radius, height: 0.16 * radius });
+
+/** Energy of a swing of one radian, J. */
+function stiffness(e: EscapementPart): number {
+  if (e.type === 'deadbeat') {
+    const mass = Math.PI * (e.bob / 1000) ** 2 * (0.55 * e.bob * 1e-3) * BRASS;
+    return 0.5 * mass * GRAVITY * (e.pendulum / 1000);
+  }
+  const { width, height } = balanceRim(e.balanceRadius);
+  const middle = (e.balanceRadius - width / 2) / 1000;
+  const inertia = 2 * Math.PI * middle * width * height * 1e-6 * BRASS * middle ** 2;
+  return 0.5 * inertia * (2 * Math.PI * e.hz) ** 2;
+}
+
+/** Swings there and back each second. A pendulum's come from its length, and a wide swing takes longer. */
+export function rateOf(e: EscapementPart, swing = 0): number {
+  if (e.type === 'lever') return e.hz;
+  return 1 / (2 * Math.PI * Math.sqrt(e.pendulum / 1000 / GRAVITY) * (1 + swing ** 2 / 16));
+}
+
+export type Store = SpringPart | WeightPart;
+export const storeTurns = (s: Store) => (s.kind === 'spring' ? s.turns : s.drop / (2 * Math.PI * s.drum));
+/** Torque, N·m, with a share of the wind left. A weight pulls the same to the end. */
+export const storeTorque = (s: Store, left: number) =>
+  s.kind === 'spring' ? s.torque * (s.fade + (1 - s.fade) * left) : (s.mass * GRAVITY * s.drum) / 1000;
+
+/** What the source gives and the escapement makes of it. */
+export function swingFor(e: EscapementPart, torqueAtWheel: number): number {
+  const { gain, quality, limit } = ACTION[e.type];
+  const perBeat = Math.max(0, torqueAtWheel) * beatAngle(escapementSpec(e)) * gain;
+  return Math.min(limit, Math.sqrt((perBeat * quality) / Math.PI / stiffness(e)));
+}
+
+/** Past this swing the balance comes round far enough to hit the lever from behind. */
+export const tooFar = (e: EscapementPart, swing: number) => swing >= ACTION[e.type].limit * 0.999;
+export const canRun = (e: EscapementPart, swing: number) => swing * 2 > ACTION[e.type].lift * MARGIN;
+
+export interface ClockReading {
+  /** Swing to each side of the middle, degrees. */
+  amplitude: number;
+  /** Share of the wind that is left, and the time until it stops, seconds. */
+  reserve: number;
+  remaining: number;
+  beatsPerHour: number;
+  torque: number;
+  running: boolean;
+}
+
+/**
+ * Lets a spring or weight down one beat at a time. The balance or pendulum swings freely and releases one
+ * tooth with each pass, and each push gives back what the swing has lost.
+ */
+export class Regulator {
+  /** Passes through the middle, with the fraction on the way to the next. Starts at a turning point. */
+  private swings = 0.5;
+  /** Swings that let no tooth go. Even, because each pallet waits for its own side. */
+  private missed = 0;
+  private swing: number;
+  private alive = true;
+  wound: number;
+  private readonly spec: EscapementSpec;
+  private readonly perTorque: number;
+  private readonly ratio: number;
+
+  constructor(
+    private readonly train: Train,
+    private readonly escapement: EscapementPart,
+    private readonly store: Store,
+    /** Which way the source turns, 1 for anticlockwise. */
+    private readonly sense: 1 | -1,
+  ) {
+    this.spec = escapementSpec(escapement);
+    this.ratio = train.ratio(escapement.arborId);
+    this.perTorque = train.perTorque(escapement.arborId);
+    this.wound = storeTurns(store);
+    this.swing = this.steady();
+  }
+
+  get turning(): 1 | -1 {
+    return this.ratio * this.sense < 0 ? -1 : 1;
+  }
+
+  /** Angle of the balance or pendulum, radians. */
+  get oscillator(): number {
+    const angle = this.swing * Math.sin(Math.PI * this.swings);
+    return this.spec.type === 'deadbeat' ? -angle : angle;
+  }
+
+  get released(): number {
+    return Math.round(this.swings) - 1 + (this.alive ? wheelAdvance(this.beatProgress) : 0) - this.missed;
+  }
+
+  private get beatProgress(): number {
+    const forward = Math.round(this.swings) % 2 === 0 ? 1 : -1;
+    const angle = this.swing * Math.sin(Math.PI * this.swings);
+    const { lift } = ACTION[this.spec.type];
+    return Math.min(1, Math.max(0, (angle * forward + lift / 2) / lift));
+  }
+
+  /** Angle of the lever, or of the anchor that swings with the pendulum. */
+  get pallets(): number {
+    if (this.spec.type === 'deadbeat') return this.oscillator;
+    const side = (Math.round(this.swings) - this.missed) % 2 === 0 ? 1 : -1;
+    return (side * this.spec.palletSwing * (1 - 2 * (this.alive ? this.beatProgress : 0))) / 2;
+  }
+
+  get escapeWheel(): number {
+    return wheelAngle(this.spec, this.released, this.turning);
+  }
+
+  private get torque() {
+    return this.wound <= 0 ? 0 : storeTorque(this.store, this.wound / storeTurns(this.store));
+  }
+
+  private steady(): number {
+    return this.ratio === 0 ? 0 : swingFor(this.escapement, this.torque / this.perTorque);
+  }
+
+  adopt(before: Regulator) {
+    this.wound = Math.min(storeTurns(this.store), before.wound);
+  }
+
+  wind() {
+    this.wound = storeTurns(this.store);
+    // Winding always jolts the movement a little, enough to set it going again.
+    if (!this.alive) this.swing = Math.max(this.swing, ACTION[this.spec.type].lift * 0.75);
+  }
+
+  /** Returns how far the source turned, radians, always positive. */
+  step(dt: number): number {
+    const hz = rateOf(this.escapement, this.swing);
+    const target = this.alive ? this.steady() : 0;
+    const settle = ACTION[this.spec.type].quality / (Math.PI * hz);
+    this.swing = target + (this.swing - target) * Math.exp(-dt / settle);
+
+    const before = this.released;
+    const from = Math.round(this.swings);
+    this.swings += 2 * hz * dt;
+    const passed = Math.round(this.swings) - from;
+    const able = canRun(this.escapement, this.swing) && this.ratio !== 0;
+    if (this.alive && !able) {
+      this.alive = false;
+      // Finish the beat in progress, then stand still.
+      this.missed = Math.round(this.swings) - 1 - Math.round(before);
+    } else if (!this.alive) {
+      this.missed += passed;
+      if (able && this.torque > 0 && this.missed % 2 === 0 && this.beatProgress === 0) this.alive = true;
+    }
+    const advanced = Math.max(0, this.released - before);
+    const turned = (advanced * beatAngle(this.spec)) / (Math.abs(this.ratio) || 1);
+    this.wound = Math.max(0, this.wound - turned / (2 * Math.PI));
+    return turned;
+  }
+
+  read(): ClockReading {
+    const beatsPerHour = rateOf(this.escapement, this.swing) * 7200;
+    const beats = this.wound * 2 * this.spec.teeth * Math.abs(this.ratio);
+    this.train.demand(
+      [{ node: this.train.node(this.escapement.arborId), torque: this.torque / this.perTorque }],
+      0,
+    );
+    this.train.record(
+      this.alive ? ((beatsPerHour / 3600) * beatAngle(this.spec)) / (Math.abs(this.ratio) || 1) : 0,
+    );
+    return {
+      amplitude: (this.swing * 180) / Math.PI,
+      reserve: this.wound / storeTurns(this.store),
+      remaining: (beats / beatsPerHour) * 3600,
+      beatsPerHour,
+      torque: this.torque,
+      running: this.alive,
+    };
+  }
+}
+
+/** Swing on a full wind. */
+export function usualSwing(design: Design, train: Train, e: EscapementPart): number {
+  const store = design.parts.find((p): p is Store => p.kind === 'spring' || p.kind === 'weight');
+  if (!store || train.ratio(e.arborId) === 0) return 0;
+  return swingFor(e, storeTorque(store, 1) / train.perTorque(e.arborId));
+}
+
+/** Seconds one turn of an arbor takes in a clock, by its escapement. Null when it is not connected. */
+export function periodOf(design: Design, train: Train, arborId: string): number | null {
+  const e = design.parts.find((p): p is EscapementPart => p.kind === 'escapement');
+  if (!e) return null;
+  const [own, wheel] = [train.ratio(arborId), train.ratio(e.arborId)];
+  if (own === 0 || wheel === 0) return null;
+  return (e.teeth / rateOf(e, usualSwing(design, train, e))) * Math.abs(wheel / own);
+}
+
+/** Seconds a day that a hand gains. */
+export function gainOf(design: Design, train: Train, hand: HandPart): number | null {
+  const period = periodOf(design, train, hand.arborId);
+  return period === null ? null : (HAND_PERIOD[hand.shows] / period - 1) * DAY;
+}
+
+/**
+ * The way the source has to turn so that the hands go clockwise. A barrel can be wound either way, so the
+ * hands decide.
+ */
+export function senseOf(design: Design, train: Train): 1 | -1 {
+  const hands = design.parts.filter((p): p is HandPart => p.kind === 'hand');
+  const lead = hands.find((h) => h.shows === 'minute') ?? hands[0];
+  if (!lead) return 1;
+  const clockwise = lead.faces === 'up' ? -1 : 1;
+  return train.ratio(lead.arborId) * clockwise < 0 ? -1 : 1;
+}

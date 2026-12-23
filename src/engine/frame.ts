@@ -1,0 +1,250 @@
+import {
+  type Arbor,
+  type Design,
+  type EscapementPart,
+  halfHeight,
+  isGear,
+  KITS,
+  type Part,
+  type Plate,
+  type Point,
+  partsOn,
+  reach,
+} from './design';
+import { plateDistance } from './outline';
+import { balanceRim, escapementPoints } from './regulator';
+
+/** Anything that turns upright between the plates: the arbors, and the lever and balance of an escapement. */
+export interface Staff extends Point {
+  id: string;
+  name: string;
+  /** What to select when it is clicked. */
+  owner: string;
+  diameter: number;
+  /** Space its parts take. */
+  low: number;
+  high: number;
+  /** Where it ends. */
+  from: number;
+  to: number;
+  hold: Arbor['hold'];
+  on?: string;
+  /** Plates it turns in, the lowest first. */
+  bearings: Plate[];
+}
+
+export const top = (p: Plate) => p.z + p.thickness;
+/** Plates that can hold something. */
+export const solidPlates = (design: Design) => design.plates.filter((p) => p.role !== 'dial');
+/** The plate everything stands on: the lowest one that is not a bridge. */
+export const mainPlate = (design: Design): Plate | undefined =>
+  design.plates.filter((p) => p.role === 'plate').sort((a, b) => a.z - b.z)[0];
+
+/** Where parts begin: just above the main plate, or on the table when there is none. */
+export function floorOf(design: Design): number {
+  const plate = mainPlate(design);
+  return plate ? top(plate) : 0;
+}
+
+const escapements = (design: Design) =>
+  design.parts.filter((p): p is EscapementPart => p.kind === 'escapement');
+
+/** Every upright axis, with its ends and what holds it. */
+export function staffsOf(design: Design): Staff[] {
+  const kit = KITS[design.kind];
+  const base = floorOf(design);
+  const plates = solidPlates(design);
+  const list: Omit<Staff, 'from' | 'to' | 'bearings'>[] = [];
+  const fixed = new Map<string, { from?: number; to?: number }>();
+  for (const a of design.arbors) {
+    if (a.lying) continue;
+    const parts = partsOn(design, a.id);
+    const low = Math.min(...parts.map((p) => p.at - halfHeight(p)));
+    const high = Math.max(...parts.map((p) => p.at + halfHeight(p)));
+    const empty = parts.length === 0;
+    list.push({
+      ...{
+        id: a.id,
+        name: a.name,
+        owner: a.id,
+        x: a.x,
+        y: a.y,
+        diameter: a.diameter,
+        hold: a.hold,
+        on: a.on,
+      },
+      low: empty ? base + kit.gap : low,
+      high: empty ? base + kit.gap + kit.pinion * 2 : high,
+    });
+    fixed.set(a.id, { from: a.from, to: a.to });
+  }
+  for (const e of escapements(design)) {
+    const home = design.arbors.find((a) => a.id === e.arborId);
+    if (!home) continue;
+    const { lever, balance } = escapementPoints(e);
+    const thin = home.diameter * 0.7;
+    const half = e.width / 2;
+    if (e.type === 'lever') {
+      list.push({
+        ...{ id: `${e.id}/lever`, name: 'Lever', owner: e.id, diameter: thin, hold: 'pivots' },
+        ...{ x: home.x + lever.x, y: home.y + lever.y, low: e.at - half, high: e.at + half },
+      });
+      const rim = balanceRim(e.balanceRadius).height / 2;
+      list.push({
+        ...{ id: `${e.id}/balance`, name: 'Balance', owner: e.id, diameter: thin, hold: 'pivots' },
+        ...{ x: home.x + balance.x, y: home.y + balance.y },
+        ...{ low: Math.min(e.at - half, e.balanceAt - rim), high: e.balanceAt + rim + kit.gap * 4 },
+      });
+    }
+  }
+  return list.map((s) => {
+    // Arbors in line with each other end where the next one begins.
+    const inline = list.filter(
+      (o) => o.id !== s.id && o.hold !== 'sleeve' && Math.hypot(o.x - s.x, o.y - s.y) < 1e-6,
+    );
+    const floor = Math.max(...inline.filter((o) => o.high <= s.low + 1e-9).map((o) => (o.high + s.low) / 2));
+    const roof = Math.min(...inline.filter((o) => o.low >= s.high - 1e-9).map((o) => (o.low + s.high) / 2));
+    const own = fixed.get(s.id) ?? {};
+    const over = plates.filter((p) => plateDistance(p, s) < -s.diameter / 2);
+    const tiny = kit.gap / 2;
+    const below = over.filter((p) => top(p) <= s.low + tiny).sort((a, b) => top(b) - top(a))[0];
+    const above = over.filter((p) => p.z >= s.high - tiny).sort((a, b) => a.z - b.z)[0];
+    const stub = kit.gap * 2;
+    // A sleeve is as long as what it carries. The others reach into the plates that hold them.
+    const rides = s.hold === 'sleeve';
+    const from =
+      own.from ??
+      Math.max(rides ? -1 / 0 : floor, below && !rides ? top(below) - below.thickness * 0.75 : s.low - stub);
+    const to =
+      own.to ??
+      Math.min(
+        rides ? 1 / 0 : roof,
+        above && !rides && (s.hold !== 'post' || !below) ? above.z + above.thickness * 0.75 : s.high + stub,
+      );
+    const bearings = rides ? [] : over.filter((p) => p.z < to && top(p) > from).sort((a, b) => a.z - b.z);
+    return { ...s, from, to, bearings };
+  });
+}
+
+/** A ring or disc of metal at some height. Everything upright is made of these when looking for clashes. */
+export interface Disc extends Point {
+  partId: string;
+  staffId: string;
+  low: number;
+  high: number;
+  radius: number;
+  /** Set for a ring: what fits inside. */
+  inner?: number;
+  /** Teeth, which may reach into those of a mate. */
+  gear: boolean;
+}
+
+export function discOf(part: Part, at: Point): Disc {
+  const half = halfHeight(part);
+  const ring = part.kind === 'gear' && part.type === 'internal';
+  return {
+    partId: part.id,
+    staffId: part.arborId,
+    x: at.x,
+    y: at.y,
+    low: part.at - half,
+    high: part.at + half,
+    radius: reach(part),
+    gear: isGear(part),
+    ...(ring ? { inner: (part.module * part.teeth) / 2 - part.module } : {}),
+  };
+}
+
+export function discsOf(design: Design): Disc[] {
+  const discs: Disc[] = [];
+  for (const part of design.parts) {
+    const arbor = design.arbors.find((a) => a.id === part.arborId);
+    if (!arbor || arbor.lying || part.kind === 'hand') continue;
+    discs.push(discOf(part, arbor));
+    if (part.kind !== 'escapement' || part.type !== 'lever') continue;
+    const { balance } = escapementPoints(part);
+    const rim = balanceRim(part.balanceRadius).height / 2;
+    discs.push({
+      ...{ partId: part.id, staffId: `${part.id}/balance`, gear: false },
+      ...{ x: arbor.x + balance.x, y: arbor.y + balance.y, radius: part.balanceRadius * 1.04 },
+      ...{ low: part.balanceAt - rim, high: part.balanceAt + rim },
+    });
+  }
+  return discs;
+}
+
+export const overlap = (a: { low: number; high: number }, b: { low: number; high: number }) =>
+  Math.min(a.high, b.high) - Math.max(a.low, b.low);
+
+/** Whether two discs would touch if they were at the same height. */
+export function cover(a: Disc, b: Disc, air = 0): boolean {
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  if (d >= a.radius + b.radius + air) return false;
+  if (a.inner !== undefined && d + b.radius + air <= a.inner) return false;
+  if (b.inner !== undefined && d + a.radius + air <= b.inner) return false;
+  return true;
+}
+
+/** Highest and lowest point of the whole design. */
+export function rangeOf(design: Design): { low: number; high: number } {
+  const all = [
+    ...design.plates.flatMap((p) => [p.z, top(p)]),
+    ...staffsOf(design).flatMap((s) => [s.from, s.to]),
+    ...design.parts.flatMap((p) => {
+      const arbor = design.arbors.find((a) => a.id === p.arborId);
+      if (arbor?.lying) return [arbor.lying.z - reach(p), arbor.lying.z + reach(p)];
+      return p.kind === 'motor' ? [p.at - 31, p.at + 31] : [p.at];
+    }),
+  ];
+  const kit = KITS[design.kind];
+  if (all.length === 0) return { low: 0, high: kit.plate.thickness * 4 };
+  return { low: Math.min(...all), high: Math.max(...all) };
+}
+
+export interface Bounds {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
+
+/** Edges of the design seen from above. */
+export function boundsOf(design: Design): Bounds | null {
+  const spots: { x: number; y: number; r: number }[] = [
+    ...design.plates.flatMap((p) => {
+      if (p.shape.type === 'bridge') {
+        const { radius } = p.shape;
+        return p.shape.points.map((q) => ({ x: p.x + q.x, y: p.y + q.y, r: radius }));
+      }
+      if (p.shape.type === 'round') return [{ x: p.x, y: p.y, r: p.shape.radius }];
+      const { width: w, height: h } = p.shape;
+      return [
+        { x: p.x - w / 2, y: p.y - h / 2, r: 0 },
+        { x: p.x + w / 2, y: p.y + h / 2, r: 0 },
+      ];
+    }),
+    ...design.arbors.map((a) => ({ x: a.x, y: a.y, r: a.diameter })),
+    ...discsOf(design).map((d) => ({ x: d.x, y: d.y, r: d.radius })),
+  ];
+  for (const part of design.parts) {
+    const arbor = design.arbors.find((a) => a.id === part.arborId);
+    if (arbor && part.kind === 'escapement' && part.type === 'deadbeat')
+      spots.push({
+        x: arbor.x + escapementPoints(part).lever.x,
+        y: arbor.y + escapementPoints(part).lever.y - part.pendulum,
+        r: part.bob,
+      });
+    if (arbor?.lying) {
+      const a = (arbor.lying.angle * Math.PI) / 180;
+      for (const at of [part.at - halfHeight(part), part.at + halfHeight(part)])
+        spots.push({ x: arbor.x + at * Math.cos(a), y: arbor.y + at * Math.sin(a), r: reach(part) });
+    }
+  }
+  if (spots.length === 0) return null;
+  return {
+    left: Math.min(...spots.map((s) => s.x - s.r)),
+    right: Math.max(...spots.map((s) => s.x + s.r)),
+    bottom: Math.min(...spots.map((s) => s.y - s.r)),
+    top: Math.max(...spots.map((s) => s.y + s.r)),
+  };
+}

@@ -1,43 +1,8 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
 
-const TAU = Math.PI * 2;
 /** Corners sharper than this stay crisp; gentler ones are shaded as one smooth curve. */
 const CREASE_COS = Math.cos((32 * Math.PI) / 180);
-
-export const circle = (radius: number, segments = 128): Vec2[] =>
-  Array.from({ length: segments }, (_, i) => {
-    const a = (i / segments) * TAU;
-    return [radius * Math.cos(a), radius * Math.sin(a)];
-  });
-
-/** Evenly spaced windows between two radii, leaving curved spokes of constant width. */
-export function spokeWindows(inner: number, outer: number, count: number, spoke: number, sweep: number) {
-  const mid = (inner + outer) / 2;
-  const half = (outer - inner) / 2;
-  return Array.from({ length: count }, (_, n) =>
-    Array.from({ length: 72 }, (_, i): Vec2 => {
-      const a = (i / 72) * TAU;
-      // A superellipse gives rounded corners without separate fillet arcs.
-      const soften = (v: number) => Math.sign(v) * Math.abs(v) ** 0.36;
-      const r = mid + half * soften(Math.sin(a));
-      const halfAngle = Math.PI / count - spoke / (2 * r);
-      const angle = (n * TAU) / count + soften(Math.cos(a)) * halfAngle + (sweep * (r - mid)) / half;
-      return [r * Math.cos(angle), r * Math.sin(angle)];
-    }),
-  );
-}
-
-/** A slab with rounded ends around a line between two points. */
-export function capsule(ax: number, ay: number, bx: number, by: number, radius: number): Vec2[] {
-  const heading = Math.atan2(by - ay, bx - ax);
-  const arc = (x: number, y: number, from: number): Vec2[] =>
-    Array.from({ length: 25 }, (_, i) => {
-      const a = from + (i / 24) * Math.PI;
-      return [x + radius * Math.cos(a), y + radius * Math.sin(a)];
-    });
-  return [...arc(bx, by, heading - Math.PI / 2), ...arc(ax, ay, heading + Math.PI / 2)];
-}
 
 /**
  * Extrudes an outline with holes between z0 and z1, with chamfered edges and smooth normals.
@@ -131,6 +96,107 @@ export function extrude(outer: Vec2[], holes: Vec2[][], z0: number, z1: number, 
     for (const p of [pa, r, q]) vertex(p.x, p.y, z0, 0, 0, -1);
   }
 
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
+  return geometry;
+}
+
+/** One cross-section of a lofted body: its height, turn and size. */
+export type Level = [z: number, turn: number, size: number];
+
+/**
+ * A body that turns or tapers on its way up: the teeth of helical and bevel gears. The hole through it
+ * stays straight.
+ */
+export function loft(outline: Vec2[], hole: Vec2[], levels: Level[]) {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const n = outline.length;
+  const rings = levels.map(([z, turn, size]) => {
+    const [c, s] = [Math.cos(turn) * size, Math.sin(turn) * size];
+    return outline.map(([x, y]): [number, number, number] => [x * c - y * s, x * s + y * c, z]);
+  });
+  const quad = (p: number[][], q: number[][]) => {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      position.push(...(p[i] as number[]));
+      normal.push(...(q[i] as number[]));
+    }
+  };
+  rings.slice(1).forEach((upper, k) => {
+    const lower = rings[k] as [number, number, number][];
+    const edges = upper.map((p, i) => {
+      const q = upper[(i + 1) % n] as [number, number, number];
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l] as const;
+    });
+    const blend = (a: readonly [number, number], b: readonly [number, number]) => {
+      if (a[0] * b[0] + a[1] * b[1] < CREASE_COS) return [b[0], b[1], 0];
+      const l = Math.hypot(a[0] + b[0], a[1] + b[1]);
+      return [(a[0] + b[0]) / l, (a[1] + b[1]) / l, 0];
+    };
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const e = edges[i] as readonly [number, number];
+      const from = blend(edges[(i + n - 1) % n] as readonly [number, number], e);
+      const to = blend(edges[j] as readonly [number, number], e);
+      quad([lower[i], lower[j], upper[j], upper[i]] as number[][], [from, to, to, from]);
+    }
+  });
+  const inner = hole.map(([x, y]) => new Vector2(x, y)).reverse();
+  for (const [ring, up] of [
+    [rings[0], -1],
+    [rings.at(-1), 1],
+  ] as const) {
+    if (!ring) continue;
+    const cap = ring.map(([x, y]) => new Vector2(x, y));
+    const all = [...cap, ...inner];
+    const z = (ring[0] as number[])[2] as number;
+    for (const face of ShapeUtils.triangulateShape(cap, [inner])) {
+      for (const i of up === 1 ? face : [...face].reverse()) {
+        const p = all[i as number] as Vector2;
+        position.push(p.x, p.y, z);
+        normal.push(0, 0, up);
+      }
+    }
+  }
+  return geometryFrom(position, normal);
+}
+
+/** A screw thread around z, from its pitch radius and the size of one turn. */
+export function thread(radius: number, module: number, length: number, starts: number, hand: number) {
+  const pitch = Math.PI * module;
+  const [around, up] = [72, Math.max(40, Math.round((length / pitch) * 22))];
+  const position: number[] = [];
+  const index: number[] = [];
+  for (let k = 0; k <= up; k++) {
+    const z = -length / 2 + (length * k) / up;
+    const end = Math.min(1, (length / 2 - Math.abs(z)) / (0.6 * module) + 0.2);
+    for (let i = 0; i <= around; i++) {
+      const a = (i / around) * TAU;
+      // How far this point is from the middle of the nearest tooth, in teeth.
+      const t = z / pitch - (hand * starts * a) / TAU;
+      const off = Math.abs(t - Math.round(t));
+      const rise = Math.min(1, Math.max(0, (0.38 - off) / 0.26));
+      const r = radius - 1.2 * module + 2.2 * module * rise * Math.max(0, end);
+      position.push(r * Math.cos(a), r * Math.sin(a), z);
+    }
+  }
+  const row = around + 1;
+  for (let k = 0; k < up; k++)
+    for (let i = 0; i < around; i++) {
+      const p = k * row + i;
+      index.push(p, p + 1, p + row + 1, p, p + row + 1, p + row);
+    }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+const TAU = Math.PI * 2;
+function geometryFrom(position: number[], normal: number[]) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));

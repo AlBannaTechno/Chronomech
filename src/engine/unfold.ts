@@ -1,0 +1,171 @@
+import { lyingSpan } from './compose';
+import { type Arbor, type Design, halfHeight, KITS, type Part, type Plate, partsOn, reach } from './design';
+import { mainPlate, type Staff } from './frame';
+import { plateDistance, plateReach } from './outline';
+import type { Train } from './train';
+
+/** One upright arbor in the section, with its place from left to right. */
+export interface Column {
+  staff: Staff;
+  x: number;
+  parts: Part[];
+}
+
+/** An arbor that lies flat, seen from the side: `turn` is its direction in the section, degrees. */
+export interface Beam {
+  arbor: Arbor;
+  x: number;
+  turn: number;
+  from: number;
+  to: number;
+  parts: Part[];
+}
+
+export interface Unfolded {
+  columns: Column[];
+  beams: Beam[];
+  /** Runs of each plate that the section cuts through. */
+  bands: { plate: Plate; from: number; to: number; holes: { x: number; staff: Staff }[] }[];
+  left: number;
+  right: number;
+}
+
+/**
+ * The section that watchmakers draw: a cut that follows the train from arbor to arbor, laid out flat. Gears
+ * in mesh stand side by side and touch, so every height can be read at once. With `straight`, the arbors
+ * keep the place they have from left to right.
+ */
+export function unfold(design: Design, train: Train, staffs: Staff[], straight: boolean): Unfolded {
+  const kit = KITS[design.kind];
+  const partsFor = (s: Staff) => {
+    const [owner, role] = s.id.split('/');
+    if (!role) return partsOn(design, s.id).filter((p) => p.kind !== 'planetary' || p.arborId === s.id);
+    return design.parts.filter((p) => p.id === owner);
+  };
+  const spots = new Map<string, number>();
+  const wide = (s: Staff) =>
+    Math.max(
+      kit.arbor * 2,
+      ...partsFor(s)
+        .filter((p) => p.kind !== 'hand')
+        .map((p) => widthOf(p, s)),
+    );
+  const byId = new Map(staffs.map((s) => [s.id, s]));
+  if (straight) for (const s of staffs) spots.set(s.id, s.x);
+  else {
+    let edge = 0;
+    const same = (s: Staff) => staffs.find((o) => spots.has(o.id) && Math.hypot(o.x - s.x, o.y - s.y) < 1e-6);
+    const put = (s: Staff, x: number) => {
+      const twin = same(s);
+      const at = twin ? (spots.get(twin.id) as number) : x;
+      spots.set(s.id, at);
+      edge = Math.max(edge, at + wide(s));
+    };
+    // The longest way through the train comes first.
+    const ends = [...train.nodes.keys()].filter((id) => byId.has(id) && train.ratio(id) !== 0);
+    const regulated = design.parts.find((p) => p.kind === 'escapement');
+    const goal =
+      (regulated && ends.includes(regulated.arborId) ? regulated.arborId : undefined) ??
+      ends.sort((a, b) => train.path(b).length - train.path(a).length)[0];
+    let x = 0;
+    let before: Staff | null = null;
+    for (const node of goal ? train.path(goal) : []) {
+      const staff = byId.get(node.arbor.id);
+      if (!staff) continue;
+      if (before) x += Math.hypot(staff.x - before.x, staff.y - before.y);
+      put(staff, x);
+      before = staff;
+    }
+    if (regulated && before?.id === regulated.arborId)
+      for (const role of ['lever', 'balance']) {
+        const staff = byId.get(`${regulated.id}/${role}`);
+        if (!staff || !before) continue;
+        x += Math.hypot(staff.x - before.x, staff.y - before.y);
+        put(staff, x);
+        before = staff;
+      }
+    for (const s of staffs) {
+      if (spots.has(s.id)) continue;
+      put(s, spots.size === 0 ? 0 : edge + kit.extent * 0.03 + wide(s));
+    }
+  }
+  const columns = staffs
+    .map((staff) => ({ staff, x: spots.get(staff.id) ?? 0, parts: partsFor(staff) }))
+    .sort((a, b) => a.x - b.x);
+  const pad = kit.extent * 0.05;
+  const base = mainPlate(design);
+  let left = Math.min(...columns.map((c) => c.x - wide(c.staff))) - pad;
+  let right = Math.max(...columns.map((c) => c.x + wide(c.staff))) + pad;
+  if (columns.length === 0 || straight) {
+    const r = base ? plateReach(base) : kit.extent / 2;
+    left = Math.min(left, (base?.x ?? 0) - r);
+    right = Math.max(right, (base?.x ?? 0) + r);
+  }
+  const end = right;
+  const beams = design.arbors
+    .filter((a) => a.lying)
+    .map((arbor): Beam => {
+      const { from, to } = lyingSpan(design, arbor);
+      const parts = partsOn(design, arbor.id);
+      if (straight) return { arbor, x: arbor.x, turn: arbor.lying?.angle ?? 0, from, to, parts };
+      // Laid out one after the other, each at its full length.
+      const [low, high] = [
+        Math.min(from, ...parts.map((p) => p.at - halfHeight(p))),
+        Math.max(to, ...parts.map((p) => p.at + halfHeight(p))),
+      ];
+      const x = right + pad - low;
+      right = x + high + pad;
+      return { arbor, x, turn: 0, from, to, parts };
+    });
+  const bands: Unfolded['bands'] = [];
+  for (const plate of design.plates) {
+    const broad = plate.shape.type !== 'bridge';
+    const holes = columns
+      .filter((c) => c.staff.bearings.some((b) => b.id === plate.id))
+      .map((c) => ({ x: c.x, staff: c.staff }));
+    if (straight || columns.length === 0) {
+      const r = plateReach(plate);
+      const span =
+        plate.shape.type === 'bridge'
+          ? {
+              from: plate.x + Math.min(...plate.shape.points.map((p) => p.x)) - plate.shape.radius,
+              to: plate.x + Math.max(...plate.shape.points.map((p) => p.x)) + plate.shape.radius,
+            }
+          : plate.shape.type === 'rect'
+            ? { from: plate.x - plate.shape.width / 2, to: plate.x + plate.shape.width / 2 }
+            : { from: plate.x - r, to: plate.x + r };
+      bands.push({ plate, ...span, holes });
+      continue;
+    }
+    // Between two arbors that a plate covers, the cut stays inside it.
+    const inside = columns.map((c) => plateDistance(plate, c.staff) < 0);
+    const margin = plate.shape.type === 'bridge' ? plate.shape.radius * 1.3 : 0;
+    for (let i = 0; i < columns.length; i++) {
+      if (!inside[i]) continue;
+      let j = i;
+      while (inside[j + 1]) j++;
+      const [first, last] = [columns[i] as Column, columns[j] as Column];
+      const gapLeft = i === 0 ? left : (first.x + (columns[i - 1] as Column).x) / 2;
+      const gapRight = j === columns.length - 1 ? end : (last.x + (columns[j + 1] as Column).x) / 2;
+      const from = broad ? gapLeft : Math.max(first.x - margin, i === 0 ? left : gapLeft);
+      const to = broad ? gapRight : Math.min(last.x + margin, j === columns.length - 1 ? end : gapRight);
+      bands.push({ plate, from, to, holes: holes.filter((h) => h.x >= from && h.x <= to) });
+      i = j;
+    }
+  }
+  return { columns, beams, bands, left, right };
+}
+
+/** How far a part reaches to each side of an axis in the section. */
+export function widthOf(part: Part, staff: Staff): number {
+  if (part.kind === 'escapement') {
+    if (staff.id.endsWith('/lever')) return part.radius * 0.6;
+    if (staff.id.endsWith('/balance')) return part.balanceRadius;
+  }
+  return reach(part);
+}
+
+export const heightsOf = (part: Part) => ({
+  low: part.at - halfHeight(part),
+  high: part.at + halfHeight(part),
+});

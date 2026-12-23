@@ -1,36 +1,23 @@
 import { useEffect } from 'react';
 import { useStore } from '../state/store';
-import { endTour } from './Tour';
 
-/** One step out: of what is open on top, then from running to building, then to the start screen. */
-export function goBack() {
-  const { start, mode, set } = useStore.getState();
-  if (start || closeTop()) return;
-  if (mode === 'run') set({ mode: 'design', slice: 0 });
-  else goHome();
-}
-
-/** Closes whatever lies on top of the workspace. False when there is nothing. */
-export function closeTop(): boolean {
-  const { carry, tour, wide, selected, set } = useStore.getState();
-  if (carry) set({ carry: null });
-  else if (tour !== null) endTour();
-  else if (wide) set({ wide: false });
-  else if (selected) set({ selected: null });
+/** One step out: of the tool, then of the selection, then of a single view. False when there is nothing left. */
+export function stepOut(): boolean {
+  const { tool, selection, view, set } = useStore.getState();
+  if (tool !== 'select') set({ tool: 'select', notice: null });
+  else if (selection.length > 0) set({ selection: [] });
+  else if (view !== 'all') set({ view: 'all' });
   else return false;
   return true;
 }
 
-export function goHome() {
-  if (useStore.getState().tour !== null) endTour();
-  useStore.getState().set({ start: true, wide: false, selected: null, carry: null, notice: null });
-}
+export const goHome = () =>
+  useStore.getState().set({ start: true, tool: 'select', running: false, draft: null, notice: null });
 
 /** How many steps back it is to the start screen. */
 function depth(): number {
-  const { start, mode, tour, wide, selected } = useStore.getState();
-  if (start) return 0;
-  return 1 + (mode === 'run' ? 1 : 0) + (tour !== null || wide || selected ? 1 : 0);
+  const { start, view } = useStore.getState();
+  return start ? 0 : view === 'all' ? 1 : 2;
 }
 
 /**
@@ -53,7 +40,9 @@ export function useBrowserBack() {
       if (forward) return;
       if (level >= depth()) history.back();
       else {
-        goBack();
+        const { view, set } = useStore.getState();
+        if (view === 'all') goHome();
+        else set({ view: 'all' });
         follow();
       }
     };

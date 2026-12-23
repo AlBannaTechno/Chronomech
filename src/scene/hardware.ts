@@ -8,8 +8,9 @@ import {
   TorusGeometry,
 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
+import { circle, spokeWindows } from '../engine/outline';
 import { frameMetal } from './materials';
-import { capsule, circle, extrude, spokeWindows } from './solids';
+import { extrude } from './solids';
 
 /** Cylinder along z between two depths. */
 export function rod(radius: number, z0: number, z1: number, segments = 64): BufferGeometry {
@@ -23,75 +24,6 @@ export function solid(geometry: BufferGeometry, material: Material): Mesh {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
-}
-
-type Point = { x: number; y: number };
-const separation = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-
-/** Shortest set of arms that ties all points together. */
-function spanningArms(points: Point[]): [Point, Point][] {
-  const [first, ...rest] = points;
-  if (!first) return [];
-  const joined = [first];
-  const arms: [Point, Point][] = [];
-  while (rest.length > 0) {
-    let best: [Point, Point] | null = null;
-    for (const a of joined) {
-      for (const b of rest) if (!best || separation(a, b) < separation(...best)) best = [a, b];
-    }
-    if (!best) break;
-    arms.push(best);
-    joined.push(best[1]);
-    rest.splice(rest.indexOf(best[1]), 1);
-  }
-  return arms;
-}
-
-export interface FrameLayout {
-  axes: Point[];
-  pillars: Point[];
-  /** Hoops that carry the fixed rings of planetary stages. */
-  hoops: (Point & { radius: number })[];
-}
-
-/** Skeleton plate that holds every shaft, with thin arms so the gears stay in view. */
-export function framePlate(
-  layout: FrameLayout,
-  arm: number,
-  boss: number,
-  z0: number,
-  z1: number,
-  material: Material,
-) {
-  const group = new Group();
-  const add = (outline: Vec2[], holes: Vec2[][] = [], inset = 0) =>
-    group.add(solid(extrude(outline, holes, z0 + inset, z1 - inset, 0.6), material));
-  const disc = (p: Point, r: number) => circle(r, 64).map(([x, y]): Vec2 => [x + p.x, y + p.y]);
-
-  for (const [a, b] of spanningArms(layout.axes)) add(capsule(a.x, a.y, b.x, b.y, arm));
-  for (const p of layout.pillars) {
-    const nearest = [...layout.axes].sort((a, b) => separation(a, p) - separation(b, p)).slice(0, 2);
-    for (const s of nearest) add(capsule(p.x, p.y, s.x, s.y, arm * 0.62), [], 0.4);
-    add(disc(p, boss * 0.72), [], -0.6);
-  }
-  for (const h of layout.hoops) {
-    add(disc(h, h.radius), [disc(h, h.radius - 6)], 0.2);
-    for (let i = 0; i < 3; i++) {
-      const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
-      const r = h.radius - 3;
-      add(capsule(h.x, h.y, h.x + r * Math.cos(a), h.y + r * Math.sin(a), arm * 0.62), [], 0.4);
-    }
-  }
-  for (const p of layout.axes) add(disc(p, boss), [], -0.6);
-  return group;
-}
-
-/** Garnet bearing in a bronze collar, as in a watch plate. */
-export function jewel(boreRadius: number) {
-  const group = new Group();
-  group.add(solid(new TorusGeometry(boreRadius + 1.6, 1.5, 16, 64), frameMetal('#7d2f2a', 0.3, 0.1)));
-  group.add(solid(new TorusGeometry(boreRadius + 4, 0.9, 12, 64), frameMetal('#b99c74', 0.32)));
-  return group;
 }
 
 /** Open-frame motor with its copper windings on show. */

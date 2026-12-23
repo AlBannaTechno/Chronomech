@@ -1,9 +1,8 @@
 import { type BufferGeometry, Color, Group, type Mesh } from 'three/webgpu';
-import type { Look } from '../state/store';
 import { solid } from './hardware';
 import { partMetal, xray } from './materials';
 
-/** A selectable part made of several metals. It fades, blushes and turns to x-ray as one. */
+/** A selectable part made of several metals. It changes colour, or to outlines, as one. */
 export class Piece {
   readonly group = new Group();
   private readonly skins = new Map<string, ReturnType<typeof partMetal>>();
@@ -14,9 +13,16 @@ export class Piece {
     this.ghost = xray(new Color(tint));
   }
 
-  add(geometry: BufferGeometry, hex: string, roughness = 0.32, metalness = 1, into = this.group): Mesh {
-    const key = `${hex} ${roughness} ${metalness}`;
-    const skin = this.skins.get(key) ?? partMetal(hex, roughness, metalness);
+  add(
+    geometry: BufferGeometry,
+    hex: string,
+    roughness = 0.32,
+    metalness = 1,
+    into = this.group,
+    striped = false,
+  ) {
+    const key = `${hex} ${roughness} ${metalness} ${striped}`;
+    const skin = this.skins.get(key) ?? partMetal(hex, roughness, metalness, striped);
     this.skins.set(key, skin);
     const mesh = solid(geometry, skin.material);
     this.solids.push({ mesh, key });
@@ -24,19 +30,21 @@ export class Piece {
     return mesh;
   }
 
-  setLook(look: Look) {
+  /** Outlines only, so that what lies behind stays visible. */
+  setClear(clear: boolean) {
     for (const { mesh, key } of this.solids) {
       const skin = this.skins.get(key);
-      if (skin) mesh.material = look === 'xray' ? this.ghost.material : skin.material;
+      if (skin) mesh.material = clear ? this.ghost.material : skin.material;
+      mesh.castShadow = !clear;
     }
   }
 
-  update(selected: boolean, background: number, fault = false) {
-    for (const { fade, fault: blush } of this.skins.values()) {
-      fade.value += (background - fade.value) * 0.18;
-      blush.value += ((fault ? 1 : 0) - blush.value) * 0.18;
+  update(chosen: boolean, fault: boolean) {
+    for (const s of this.skins.values()) {
+      s.fault.value += ((fault ? 1 : 0) - s.fault.value) * 0.2;
+      s.chosen.value += ((chosen ? 1 : 0) - s.chosen.value) * 0.3;
     }
-    this.ghost.strength.value = selected ? 1.5 : background ? 0.35 : 1;
+    this.ghost.strength.value = chosen ? 1.8 : 1;
   }
 
   dispose() {

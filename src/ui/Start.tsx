@@ -1,120 +1,136 @@
-import { useState } from 'react';
-import { blank } from '../engine/build';
-import type { Machine } from '../engine/machine';
-import { TEMPLATES } from '../engine/templates';
-import { deleteDesign, freeName, loadDesigns, saveDesign, storeCurrent } from '../state/designs';
+import { useEffect, useState } from 'react';
+import { type Design, KITS, type Kind } from '../engine/design';
+import { EXAMPLES } from '../engine/examples';
+import {
+  deleteDesign,
+  freeName,
+  lasting,
+  loadDesigns,
+  newId,
+  onStorage,
+  saveDesign,
+  storeCurrent,
+} from '../state/designs';
 import { useStore } from '../state/store';
-import { Back } from './Back';
 import { Icon } from './Icon';
 import { Sketch } from './Sketch';
 
-const KINDS = [
-  {
-    kind: 'gearbox',
-    name: 'Gearbox',
-    text: 'You get a motor and one gear. Add gears to make it slower and stronger, or faster.',
-  },
-  {
-    kind: 'watch',
-    name: 'Watch',
-    text: 'You get a mainspring and a balance wheel. Add gears until the hands keep time.',
-  },
-  {
-    kind: 'clock',
-    name: 'Wall clock',
-    text: 'You get a weight and a pendulum. Add gears until the hands keep time.',
-  },
-] as const;
+const TEXT: Record<Kind, string> = {
+  watch:
+    'A movement that lies flat. Teeth from 0.06 mm module, plates of about 30 mm, a mainspring and a balance.',
+  clock:
+    'A movement that stands. Larger wheels, driven by a weight or a spring, with a pendulum or a balance.',
+  machine: 'Spur, helical, bevel, worm, ring and planetary gears between a motor and its load.',
+};
 
-const PICTURES = import.meta.glob<string>('./pictures/*.webp', {
-  eager: true,
-  import: 'default',
-  query: '?inline',
-});
-
-/** The first screen: what to build, before anything else. The way in to every design. */
+/** The first screen: an empty drawing, one's own designs, or an example. */
 export function Start() {
-  const { machine, opened, open, set } = useStore();
+  const { design, opened, open, begin, set } = useStore();
   const [designs, setDesigns] = useState(loadDesigns);
-  const [deleted, setDeleted] = useState<Machine | null>(null);
+  const [deleted, setDeleted] = useState<Design | null>(null);
 
-  const begin = (kind: (typeof KINDS)[number]['kind']) => {
-    const fresh = blank(kind);
-    open({ ...fresh, name: freeName(fresh.name) });
-  };
-  const discard = (design: Machine) => {
-    deleteDesign(design.id ?? '');
+  // Designs from an earlier visit can arrive a moment after the page.
+  useEffect(() => onStorage(() => setDesigns(loadDesigns())), []);
+
+  const discard = (d: Design) => {
+    deleteDesign(d.id ?? '');
     setDesigns(loadDesigns());
-    setDeleted(design);
-    if (design.id !== machine.id) return;
+    setDeleted(d);
+    if (d.id !== design.id) return;
     storeCurrent(null);
     set({ opened: false });
   };
-  const restore = (design: Machine) => {
-    saveDesign(design);
+  const restore = (d: Design) => {
+    saveDesign(d);
     setDesigns(loadDesigns());
     setDeleted(null);
-    if (design.id !== machine.id) return;
-    storeCurrent(design);
+    if (d.id !== design.id) return;
+    storeCurrent(d.id ?? null);
     set({ opened: true });
+  };
+  const copy = (d: Design) => {
+    saveDesign({ ...d, id: newId(), name: freeName(d.name) });
+    setDesigns(loadDesigns());
   };
 
   return (
     <section className="start scroll" aria-label="Start">
       <div>
         <header>
-          {opened && <Back label={`Back to ${machine.name}`} onClick={() => set({ start: false })} />}
           <h1>Chronomech</h1>
+          {opened && (
+            <button type="button" className="plain" onClick={() => set({ start: false })}>
+              <Icon name="back" /> Back to {design.name}
+            </button>
+          )}
         </header>
-        <h2>What do you want to build?</h2>
+        <h2>New drawing</h2>
         <ul className="kinds">
-          {KINDS.map((k) => (
-            <li key={k.kind}>
-              <button type="button" className="card" onClick={() => begin(k.kind)}>
-                <img src={PICTURES[`./pictures/start-${k.kind}.webp`]} alt="" />
-                <b>{k.name}</b>
-                <span>{k.text}</span>
-                <span className="main">Start building</span>
+          {(Object.keys(KITS) as Kind[]).map((kind) => (
+            <li key={kind}>
+              <button type="button" onClick={() => begin(kind)}>
+                <Icon name={({ watch: 'hands', clock: 'pendulum', machine: 'spur' } as const)[kind]} />
+                <b>{KITS[kind].label}</b>
+                <span>{TEXT[kind]}</span>
               </button>
             </li>
           ))}
         </ul>
-        {(designs.length > 0 || deleted) && <h3>Your designs</h3>}
+        {(designs.length > 0 || deleted) && <h2>Your designs</h2>}
         {designs.length > 0 && (
-          <ul className="finished">
+          <ul className="files">
             {designs.map((d) => (
               <li key={d.id}>
                 <button type="button" onClick={() => open(d)}>
-                  <Sketch machine={d} />
-                  <span>{d.name}</span>
+                  <Sketch design={d} />
+                  <b>{d.name}</b>
+                  <small>
+                    {KITS[d.kind].label}, {d.arbors.length} {d.arbors.length === 1 ? 'arbor' : 'arbors'}
+                  </small>
                 </button>
-                <button
-                  type="button"
-                  className="round"
-                  aria-label={`Delete ${d.name}`}
-                  onClick={() => discard(d)}
-                >
-                  <Icon name="close" />
-                </button>
+                <span className="file-tools">
+                  <button
+                    type="button"
+                    title="Make a copy"
+                    aria-label={`Copy ${d.name}`}
+                    onClick={() => copy(d)}
+                  >
+                    <Icon name="copy" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Delete"
+                    aria-label={`Delete ${d.name}`}
+                    onClick={() => discard(d)}
+                  >
+                    <Icon name="bin" />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
         {deleted && (
-          <p className="deleted" role="status">
+          <p role="status">
             {deleted.name} is deleted.{' '}
             <button type="button" className="link" onClick={() => restore(deleted)}>
               Bring it back
             </button>
           </p>
         )}
-        <h3>Or open a finished one and change it</h3>
-        <ul className="finished">
-          {TEMPLATES.map((t) => (
-            <li key={t.id}>
-              <button type="button" onClick={() => open(t.machine)}>
-                <img src={PICTURES[`./pictures/${t.id}.webp`]} alt="" />
-                <span>{t.machine.name}</span>
+        {!lasting() && (
+          <p className="none">
+            This browser does not allow saving here. Your designs stay until you close or reload the page.
+          </p>
+        )}
+        <h2>Examples to open and change</h2>
+        <ul className="files">
+          {EXAMPLES.map((e) => (
+            <li key={e.id}>
+              <button type="button" onClick={() => open(e.design)}>
+                <Sketch design={e.design} />
+                <b>{e.design.name}</b>
+                <small>{KITS[e.design.kind].label}</small>
               </button>
             </li>
           ))}

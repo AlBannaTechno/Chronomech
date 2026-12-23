@@ -1,77 +1,126 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+
+/** Three decimals at most, and none that say nothing. */
+const tidy = (v: number) => String(Number(v.toFixed(3)) || 0);
 
 interface NumberFieldProps {
-  id: string;
   label: string;
   value: number;
-  min: number;
-  max: number;
+  min?: number;
+  max?: number;
+  /** What the arrow keys and the buttons add. */
   step?: number;
   unit?: string;
+  whole?: boolean;
+  /** Buttons for one less and one more. */
+  buttons?: boolean;
   onChange: (value: number) => void;
 }
 
-/** Number with minus and plus buttons. Typing takes effect on Enter or when leaving the field. */
-export function NumberField({ id, label, value, min, max, step = 1, unit, onChange }: NumberFieldProps) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+/** A number to type. It takes effect on Enter or when leaving the field, so each change is one undo step. */
+export function NumberField(props: NumberFieldProps) {
+  const { label, value, min = -9999, max = 9999, step = 1, unit, whole, buttons, onChange } = props;
+  const id = useId();
+  const [draft, setDraft] = useState(tidy(value));
+  useEffect(() => setDraft(tidy(value)), [value]);
 
   const commit = (next: number) => {
     const valid = Number.isFinite(next)
-      ? Math.min(max, Math.max(min, Math.round(next / step) * step))
+      ? Math.min(max, Math.max(min, whole ? Math.round(next) : next))
       : value;
-    setDraft(String(valid));
-    if (valid !== value) onChange(valid);
+    setDraft(tidy(valid));
+    if (Math.abs(valid - value) > 5e-4) onChange(Number(valid.toFixed(4)));
+  };
+  // A comma is a decimal sign in much of the world.
+  const typed = () => {
+    if (draft !== tidy(value)) commit(draft.trim() === '' ? Number.NaN : Number(draft.replace(',', '.')));
   };
 
   return (
     <div className="field">
-      <label htmlFor={id}>
-        {label}
-        {unit && <small> {unit}</small>}
-      </label>
-      <div className="stepper">
-        <button
-          type="button"
-          aria-label={`${label}: less`}
-          disabled={value <= min}
-          onClick={() => commit(value - step)}
-        >
-          −
-        </button>
+      <label htmlFor={id}>{label}</label>
+      <span className="entry">
+        {buttons && (
+          <button
+            type="button"
+            aria-label={`${label}: less`}
+            disabled={value <= min}
+            onClick={() => commit(value - step)}
+          >
+            −
+          </button>
+        )}
         <input
           id={id}
           inputMode="decimal"
+          autoComplete="off"
+          data-typing={draft !== tidy(value)}
           value={draft}
+          onFocus={(e) => e.target.select()}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => commit(Number(draft))}
+          onBlur={typed}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') commit(Number(draft));
-            if (e.key === 'ArrowUp') commit(value + step);
-            if (e.key === 'ArrowDown') commit(value - step);
+            if (e.key === 'Enter') typed();
+            if (e.key === 'Escape') {
+              setDraft(tidy(value));
+              e.stopPropagation();
+            }
+            const way = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+            if (way === 0) return;
+            e.preventDefault();
+            commit(value + way * step * (e.shiftKey ? 10 : 1));
           }}
         />
-        <button
-          type="button"
-          aria-label={`${label}: more`}
-          disabled={value >= max}
-          onClick={() => commit(value + step)}
+        {unit && <small>{unit}</small>}
+        {buttons && (
+          <button
+            type="button"
+            aria-label={`${label}: more`}
+            disabled={value >= max}
+            onClick={() => commit(value + step)}
+          >
+            +
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+export function SelectField<T extends string | number>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  const { label, value, options, onChange } = props;
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <span className="entry">
+        <select
+          id={id}
+          value={String(value)}
+          onChange={(e) => {
+            const found = options.find((o) => String(o.value) === e.target.value);
+            if (found) onChange(found.value);
+          }}
         >
-          +
-        </button>
-      </div>
+          {options.map((o) => (
+            <option key={o.value} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </span>
     </div>
   );
 }
 
 /** Text that is saved on Enter or when leaving the field, so a rename is one undo step. */
-export function TextField(props: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const { id, label, value, onChange } = props;
+export function TextField(props: { label: string; value: string; onChange: (v: string) => void }) {
+  const { label, value, onChange } = props;
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
@@ -80,17 +129,33 @@ export function TextField(props: {
     else setDraft(value);
   };
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        type="text"
-        maxLength={40}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && commit()}
-      />
-    </div>
+    <input
+      className="naming"
+      type="text"
+      aria-label={label}
+      title="Click to rename"
+      maxLength={40}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
   );
 }
+
+/** A number that follows from the others and cannot be typed. */
+export const Fact = ({ label, children, bad }: { label: string; children: ReactNode; bad?: boolean }) => (
+  <div className={`field fact ${bad ? 'bad' : ''}`}>
+    <span>{label}</span>
+    <output>{children}</output>
+  </div>
+);
+
+export const Check = (props: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
+  <label className="check">
+    <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+    {props.label}
+  </label>
+);

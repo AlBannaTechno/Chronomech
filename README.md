@@ -1,13 +1,17 @@
 # Chronomech
 
-A 3D workshop for gearboxes, watches and clocks that runs in the browser. Drag parts onto the bench, see at once whether they work, then run what you built. Gears have true involute teeth, and every speed, torque and tick comes from a physical model.
+A design tool for gearboxes, watch movements and clocks that runs in the browser. You start from an empty drawing in real millimetres, and place plates, bridges, arbors and gears yourself. What drives what, how fast it turns, what each tooth carries and whether anything collides follows from where the parts are.
 
-- **Build**: start a gearbox, a watch or a wall clock from almost nothing, or open a finished one and change it. Drag gears, springs, weights, pendulums and hands from the tray. Gears snap into mesh, and a clock's escapement finds its own place. One line at the bottom says what to do next, and can do it for you: fix what collides, add a pair of gears, or find the tooth counts that keep time. Every change can be undone.
-- **Run**: drive a gearbox with a motor and a brake, or wind a clock, regulate it, speed up time and try it on the Moon. Cut the model open, pull its layers apart, look inside with x-ray, or follow how it works step by step.
+- **Three views of one design**: a plan seen from above, a section along the train as watchmakers draw it, and a 3D model that lies flat like a watch on the bench, or stands. A table lists every gear and arbor.
+- **Frame**: round and rectangular plates, and bridges that keep holding their arbors when those move.
+- **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
+- **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, hands with their motion work, dial.
+- **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
+- **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
 
-Every change is saved in the browser at once, so no way out of a design loses it. Designs stay on that computer, and a finished machine is copied with its first change.
+Every change can be undone and is saved at once, in the browser. Published as an artifact on claude.ai, where a page has no storage, it keeps them privately for each person instead (`src/state/remote.ts`). An example is copied with its first change.
 
-The way back is always an arrow at the top left of what it closes. Escape closes what is on top, and the Back button of the browser goes back one step at a time (`src/ui/navigate.ts`).
+Escape goes back one step at a time: tool, selection, single view. Home is always at the top left, and the Back button of the browser does the same (`src/ui/navigate.ts`).
 
 ## Run it
 
@@ -25,28 +29,26 @@ npm run lint
 
 | Folder | Job | May import |
 | --- | --- | --- |
-| `src/engine` | Tooth geometry, meshing, drivetrain physics. Plain TypeScript, no graphics. | nothing |
-| `src/scene` | Draws a machine with three.js. WebGPU, with WebGL 2 as fallback. | `engine`, `state` |
-| `src/ui` | React panels. | everything |
-| `src/state` | The open machine with its undo history, saved designs, settings and the latest readings. | `engine` |
+| `src/engine` | The design, tooth geometry, contacts, train and escapement physics. Plain TypeScript, no graphics. | nothing |
+| `src/state` | The open design with its undo history, saved designs, the analysis of a design, and the running simulation. | `engine` |
+| `src/scene` | The 3D model with three.js. WebGPU, with WebGL 2 as fallback. | `engine`, `state` |
+| `src/ui` | The drawings (SVG) and panels, with React. | everything |
 
-A machine is plain data (`src/engine/machine.ts`). The engine finds which gears mesh from their positions, works out every ratio and tooth alignment, and reports a jam if the gears fight each other.
+A design is plain data (`src/engine/design.ts`). It never says what drives what.
 
-- `src/engine/edit.ts` holds every way to change a machine. Each function returns a new machine, which is what makes undo simple.
-- `src/engine/build.ts` adds whole assemblies: gear pairs, power sources, regulators and hands. It turns a gearbox into a clock and back, keeps the escapement, hands and dial of a clock fitting as its wheels change (`refit`), and finds tooth counts that keep time (`keepTime`).
-- `src/engine/arrange.ts` lays a train out afresh so that nothing collides.
-- `src/engine/checks.ts` finds what is wrong with a machine.
-- `src/engine/templates.ts` holds the machines in the library, and `clocks.ts` the watches and clocks. A new one also needs a picture in `src/ui/pictures`.
-- `src/engine/clockwork.ts` runs a clock: spring or weight, escapement (`escapement.ts`), and balance or pendulum. The swing is solved exactly, so it stays right in slow motion and at 720 times real speed.
-- `src/ui/nextStep.ts` decides what the bottom bar suggests while building.
-- `src/ui/guide.ts` holds the texts of the guided tours.
+- `compose.ts` holds every way to change a design. Each function returns a new one, which is what makes undo simple. The examples (`examples.ts`) are drawn with the same functions, step by step.
+- `contact.ts` finds gears that meet and says why they cannot run together. `train.ts` follows the contacts from the power source, and works out ratio, tooth alignment, torque and speed.
+- `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design.
+- `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
+- `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
+- `KITS` in `design.ts` holds the usual sizes for a watch, a clock and a gearbox.
 
-Units are millimetres for geometry and SI for everything else.
+Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
 
 ## Limits of the model
 
-- Spur gears on parallel shafts, and planetary stages with a fixed ring driven at the sun.
-- One motor and one load per machine, or one spring or weight for a clock.
-- A watch has a lever escapement and a pendulum clock a deadbeat one. Planetary stages do not fit in clocks.
-- Shafts and teeth are rigid. Each mesh keeps 98% of the power it carries, a planetary stage 97%.
-- Playback speed slows the picture, not the physics: readings are always real time.
+- One power source, one escapement and one planetary ring fixed to the frame per stage.
+- Bevel gears meet at a right angle, and worms cross at one.
+- Tooth strength is bending only, by the Lewis formula with handbook values. It is a first check, not a certificate.
+- Arbors, plates and teeth are rigid. A spur mesh keeps 98% of the power it carries, a planetary stage 97%, and a worm what its thread angle allows.
+- Playback speed slows the picture of a gearbox, not its physics.

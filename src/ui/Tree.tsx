@@ -1,0 +1,115 @@
+import type { ReactNode } from 'react';
+import { type Design, partsOn } from '../engine/design';
+import { analyse } from '../state/analysis';
+import { useStore } from '../state/store';
+import { Icon } from './Icon';
+
+/** Everything on the drawing by name: the frame, the arbors with what they carry, and the groups. */
+export function Tree() {
+  const { design } = useStore();
+  const { plates, arbors, groups } = design;
+  return (
+    <aside className="tree scroll" aria-label="Parts">
+      <Part title="Frame" empty="No plates yet">
+        {plates.map((p) => (
+          <Row key={p.id} design={design} id={p.id} name={p.name} note={`${p.thickness} mm`} />
+        ))}
+      </Part>
+      <Part title="Arbors and gears" empty="No arbors yet">
+        {arbors.map((a) => (
+          <li key={a.id}>
+            <ul>
+              <Row design={design} id={a.id} name={a.name} />
+              {partsOn(design, a.id)
+                .filter((p) => p.arborId === a.id)
+                .map((p) => (
+                  <Row
+                    key={p.id}
+                    {...{ design, id: p.id, name: p.name, inside: true }}
+                    note={p.kind === 'gear' ? `${p.teeth} t` : undefined}
+                  />
+                ))}
+            </ul>
+          </li>
+        ))}
+      </Part>
+      {groups.length > 0 && (
+        <Part title="Groups" empty="">
+          {groups.map((g) => (
+            <Row key={g.id} design={design} id={g.id} name={g.name} note={`${g.members.length}`} />
+          ))}
+        </Part>
+      )}
+    </aside>
+  );
+}
+
+function Part({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      {children.length > 0 ? <ul>{children}</ul> : <p className="none">{empty}</p>}
+    </section>
+  );
+}
+
+function Row(props: {
+  design: Design;
+  id: string;
+  name: string;
+  note?: string | undefined;
+  inside?: boolean;
+}) {
+  const { design, id, name, note, inside } = props;
+  const { selection, hovered, select, set, edit } = useStore();
+  const { faults } = analyse(design);
+  const members = design.groups.find((g) => g.id === id)?.members ?? [id];
+  const flag = (list: 'hidden' | 'locked') => {
+    const on = members.every((m) => design[list].includes(m));
+    const others = design[list].filter((m) => !members.includes(m));
+    return { on, flip: () => edit({ ...design, [list]: on ? others : [...others, ...members] }) };
+  };
+  const [hidden, locked] = [flag('hidden'), flag('locked')];
+  return (
+    <li
+      className={`row ${inside ? 'inside' : ''}`}
+      data-chosen={selection.includes(id)}
+      data-hovered={hovered === id}
+      data-fault={faults.has(id)}
+      data-hidden={hidden.on}
+      onPointerEnter={() => set({ hovered: id })}
+      onPointerLeave={() => set({ hovered: null })}
+    >
+      <button
+        type="button"
+        className="name"
+        onClick={(e) => select(id, e.shiftKey || e.metaKey || e.ctrlKey)}
+      >
+        <span>{name}</span>
+        {note && <small>{note}</small>}
+      </button>
+      {!inside && (
+        <button
+          type="button"
+          className="flag"
+          data-on={locked.on}
+          title={locked.on ? 'Unlock' : 'Lock in place'}
+          aria-label={`${locked.on ? 'Unlock' : 'Lock'} ${name}`}
+          onClick={locked.flip}
+        >
+          <Icon name={locked.on ? 'locked' : 'free'} />
+        </button>
+      )}
+      <button
+        type="button"
+        className="flag"
+        data-on={hidden.on}
+        title={hidden.on ? 'Show' : 'Hide'}
+        aria-label={`${hidden.on ? 'Show' : 'Hide'} ${name}`}
+        onClick={hidden.flip}
+      >
+        <Icon name={hidden.on ? 'hidden' : 'shown'} />
+      </button>
+    </li>
+  );
+}

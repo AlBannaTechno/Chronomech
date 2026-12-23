@@ -12,14 +12,9 @@ import {
   ShadowNodeMaterial,
   type WebGPURenderer,
 } from 'three/webgpu';
-import type { Vec2 } from '../engine/gear';
-import { frameMetal } from './materials';
-import { circle, extrude } from './solids';
 
-const PLINTH_HEIGHT = 0.07;
-const GROUND_Y = -1.62;
-/** Top of the plinth, where the machine stands. */
-export const FLOOR_Y = GROUND_Y + PLINTH_HEIGHT;
+/** The table that the design stands on. */
+export const FLOOR_Y = -1.6;
 
 /** A daylit room with warm walls and one broad window overhead. No small bright lamps, so no glints. */
 function daylightRoom() {
@@ -43,8 +38,8 @@ function daylightRoom() {
 }
 
 export interface Studio {
-  /** Sizes plinth and shadows for a machine, given its width and depth in world units. */
-  fit: (width: number, height: number, round: boolean) => void;
+  /** Sizes the shadows for a design of this radius, in world units. */
+  fit: (radius: number) => void;
 }
 
 export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
@@ -69,21 +64,13 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
     new ShadowNodeMaterial({ color: '#5b4330', transparent: true, opacity: 0.3 }),
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = GROUND_Y;
+  ground.position.y = FLOOR_Y;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  let slab: Mesh | null = null;
   return {
-    fit(width, height, round) {
-      if (slab) {
-        slab.removeFromParent();
-        slab.geometry.dispose();
-      }
-      slab = round ? drum(Math.max(1.25, width * 0.36)) : plinth(Math.max(1.2, width * 0.55));
-      scene.add(slab);
-
-      const reach = Math.max(1, width / 4.5, height / 2.8);
+    fit(radius) {
+      const reach = Math.max(1, radius / 2.4);
       sun.position.set(-3.4, 6.5, 4.6).multiplyScalar(reach);
       const box = { left: -3.8, right: 3.8, top: 3.4, bottom: -3.4, near: 1, far: 17 };
       for (const [side, value] of Object.entries(box))
@@ -91,29 +78,4 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
       sun.shadow.camera.updateProjectionMatrix();
     },
   };
-}
-
-/** Low round stand, for things that are taller than they are wide. */
-function drum(radius: number) {
-  const outline = circle(radius, 220);
-  return standing(new Mesh(extrude(outline, [], 0, PLINTH_HEIGHT, 0.014), frameMetal('#b5aa9b', 0.85, 0)));
-}
-
-function plinth(half: number) {
-  const outline = Array.from({ length: 160 }, (_, i): Vec2 => {
-    const a = (i / 160) * Math.PI * 2;
-    const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.16;
-    return [half * round(Math.cos(a)), 0.95 * round(Math.sin(a))];
-  });
-  const slab = new Mesh(extrude(outline, [], 0, PLINTH_HEIGHT, 0.012), frameMetal('#b5aa9b', 0.85, 0));
-  slab.position.z = 0.15;
-  return standing(slab);
-}
-
-function standing(slab: Mesh) {
-  slab.rotation.x = -Math.PI / 2;
-  slab.position.y = GROUND_Y;
-  slab.receiveShadow = true;
-  slab.castShadow = true;
-  return slab;
 }

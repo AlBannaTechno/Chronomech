@@ -1,141 +1,246 @@
-import { useEffect, useState } from 'react';
-import { canRemove, removePart } from '../engine/edit';
-import { type Mode, useStore } from '../state/store';
-import { Back } from './Back';
-import { Choice } from './Choice';
-import { DesignDock } from './DesignDock';
-import { Dock } from './Dock';
-import { Editor } from './Editor';
+import { useEffect, useSyncExternalStore } from 'react';
+import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
+import { KITS } from '../engine/design';
+import { analyse } from '../state/analysis';
+import { connect, lasting, onStorage } from '../state/designs';
+import { simulation } from '../state/simulation';
+import { PACES, type Tool, useStore, type ViewName } from '../state/store';
+import { TextField } from './Fields';
+import { duration } from './format';
 import { Icon } from './Icon';
-import { Inspector } from './Inspector';
-import { closeTop, goHome, useBrowserBack } from './navigate';
-import { PartsList } from './PartsList';
-import { Rail } from './Rail';
-import { ShaftBand } from './ShaftBand';
-import { Stage } from './Stage';
+import { Model } from './Model';
+import { goHome, stepOut, useBrowserBack } from './navigate';
+import { Plan } from './Plan';
+import { Properties } from './Properties';
+import { Ribbon } from './Ribbon';
+import { Section } from './Section';
 import { Start } from './Start';
-import { endTour, moveTour } from './Tour';
-import { Carried, Tray } from './Tray';
-import { ViewBar } from './ViewBar';
+import { Table } from './Table';
+import { Tree } from './Tree';
 
-const MODES = [
-  { value: 'design', label: 'Build' },
-  { value: 'run', label: 'Run' },
-] as const;
-type Panel = 'add' | 'parts';
-const PANELS: { id: Panel; label: string }[] = [
-  { id: 'add', label: 'Add' },
-  { id: 'parts', label: 'Parts' },
+const VIEWS: { id: ViewName; label: string }[] = [
+  { id: 'all', label: 'All views' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'section', label: 'Section' },
+  { id: 'model', label: '3D' },
+  { id: 'table', label: 'Table' },
 ];
+const KEYS: Record<string, Tool> = {
+  ...{ KeyV: 'select', KeyM: 'measure', KeyP: 'plate', KeyB: 'bridge', KeyA: 'arbor', KeyG: 'gear' },
+};
+const NUDGE: Record<string, [number, number]> = {
+  ...{ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] },
+};
 
 function onKey(e: KeyboardEvent) {
-  const { mode, machine, selected, running, tour, start, set, edit, undo, redo } = useStore.getState();
+  const s = useStore.getState();
+  const { design, selection, start, set, edit } = s;
   const target = e.target instanceof Element ? e.target : null;
-  if (target?.closest('select, input:not([type="range"], [type="radio"])')) return;
-
   if (start) return;
+  const command = e.metaKey || e.ctrlKey;
+  // In a number that is not being typed, undo means the drawing.
+  const settled = target?.matches('[data-typing="false"]') && command && e.code === 'KeyZ';
+  if (target?.closest('select, input') && !settled) return;
+  const nudge = NUDGE[e.code];
   if (e.code === 'Escape') {
-    closeTop();
-  } else if (tour !== null && e.code === 'ArrowRight' && !target?.closest('input')) moveTour(1);
-  else if (tour !== null && e.code === 'ArrowLeft' && !target?.closest('input')) moveTour(-1);
-  else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-    e.preventDefault();
-    if (e.shiftKey) redo();
-    else undo();
-  } else if (mode === 'design' && (e.code === 'Backspace' || e.code === 'Delete')) {
-    if (selected && canRemove(machine, selected)) edit(removePart(machine, selected), null);
-  } else if (mode === 'run' && e.code === 'Space' && !target?.closest('button, input')) {
-    e.preventDefault();
-    set({ running: !running });
-  }
+    if (s.draft) set({ draft: null });
+    else stepOut();
+  } else if (command && e.code === 'KeyZ') (e.shiftKey ? s.redo : s.undo)();
+  else if (command && e.code === 'KeyA')
+    set({ selection: [...design.arbors, ...design.plates].map((p) => p.id), tool: 'select' });
+  else if (command && e.code === 'KeyD') {
+    const made = duplicate(design, selection);
+    if (made) edit(made.design, [made.id]);
+  } else if (command && e.code === 'KeyG') {
+    const made = group(design, selection);
+    if (made) edit(made.design, [made.id]);
+  } else if (command) return;
+  else if (e.code === 'Backspace' || e.code === 'Delete') {
+    if (selection.length > 0) edit(remove(design, selection), []);
+  } else if (nudge && selection.length > 0) {
+    const by = KITS[design.kind].grid * (e.shiftKey ? 1 : 0.1);
+    const side = s.flipped ? -1 : 1;
+    edit(moveBy(design, movedBy(design, selection, s.follow), nudge[0] * by * side, nudge[1] * by));
+  } else if (e.code === 'KeyF') set({ fitted: s.fitted + 1 });
+  else if (KEYS[e.code]) s.pick(KEYS[e.code] as Tool);
+  else return;
+  e.preventDefault();
 }
 
 export function App() {
   useBrowserBack();
-  const { mode, wide, tour, selected, start, set } = useStore();
-  const [panel, setPanel] = useState<Panel | null>(() => 'add');
-
+  const { start, view, set } = useStore();
+  useEffect(() => {
+    void connect();
+    return simulation.start();
+  }, []);
   useEffect(() => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // The way back from running to building is also the way back to the tray.
-  useEffect(() => {
-    setPanel((open) => open && (mode === 'design' ? 'add' : 'parts'));
-  }, [mode]);
-
-  const change = (next: Mode) => {
-    // Leaving the tour puts back what it changed.
-    if (tour !== null) endTour();
-    set({ mode: next, wide: false, slice: 0 });
-  };
-  if (start)
-    return (
-      <main>
-        <Stage />
-        <Start />
-      </main>
-    );
-
-  return (
-    <main
-      data-mode={mode}
-      data-wide={wide}
-      data-panel={panel !== null}
-      data-detail={tour !== null || selected !== null}
+  if (start) return <Start />;
+  const enlarge = (to: ViewName) => (
+    <button
+      type="button"
+      className="enlarge"
+      title={view === 'all' ? 'Fill the window with this view' : 'Back to all views'}
+      onClick={() => set({ view: view === 'all' ? to : 'all' })}
     >
-      <Stage />
-      <div className="left card">
-        <div className="top">
-          <Back label="Home" onClick={goHome} />
-          <h1>Chronomech</h1>
-          <Choice name="mode" legend="Mode" quiet value={mode} options={MODES} onChange={change} />
+      {view === 'all' ? <Icon name="enlarge" /> : <Icon name="back" />}
+      <span>{view === 'all' ? '' : 'All views'}</span>
+    </button>
+  );
+  return (
+    <main>
+      <Header />
+      <Ribbon />
+      <Tree />
+      <div className="views" data-view={view}>
+        <div className="plan-place">
+          <Plan>{<Sheet />}</Plan>
+          {enlarge('plan')}
         </div>
-        <div className="tabs">
-          {PANELS.filter((p) => mode === 'design' || p.id !== 'add').map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              aria-expanded={panel === p.id}
-              onClick={() => setPanel(panel === p.id ? null : p.id)}
-            >
-              {p.label}
-            </button>
-          ))}
-          {panel && (
-            <button
-              type="button"
-              className="round"
-              aria-label="Hide this list"
-              onClick={() => setPanel(null)}
-            >
-              <Icon name="hide" />
-            </button>
-          )}
+        <div className="model-place">
+          <Model />
+          {enlarge('model')}
         </div>
-        {panel === 'add' && mode === 'design' && <Tray />}
-        {panel === 'parts' && <PartsList />}
+        <div className="section-place">
+          <Section />
+          {enlarge('section')}
+        </div>
+        {view === 'table' && <Table />}
       </div>
-      {wide && (
-        <div className="leave card">
-          <Back />
-        </div>
-      )}
-      <Rail />
-      <ViewBar />
-      {mode === 'design' ? <Editor /> : <Inspector />}
-      <footer className="card">
-        {mode === 'design' ? (
-          <DesignDock />
-        ) : (
-          <>
-            <ShaftBand />
-            <Dock />
-          </>
-        )}
-      </footer>
-      <Carried />
+      <Properties />
     </main>
+  );
+}
+
+function Header() {
+  const { design, past, future, view, set, edit, undo, redo } = useStore();
+  const saved = useSyncExternalStore(onStorage, lasting);
+  return (
+    <header className="bar">
+      <button type="button" className="plain" onClick={goHome}>
+        <Icon name="back" /> Home
+      </button>
+      <TextField
+        label="Name of the design"
+        value={design.name}
+        onChange={(name) => edit({ ...design, name })}
+      />
+      <small className="saved">
+        {design.id ? (saved ? 'Saved' : 'Not saved: this page cannot keep it') : 'Example'}
+      </small>
+      <button
+        type="button"
+        className="round"
+        disabled={past.length === 0}
+        title="Undo (Ctrl or Cmd Z)"
+        aria-label="Undo"
+        onClick={undo}
+      >
+        <Icon name="undo" />
+      </button>
+      <button
+        type="button"
+        className="round"
+        disabled={future.length === 0}
+        title="Redo (Shift Ctrl or Cmd Z)"
+        aria-label="Redo"
+        onClick={redo}
+      >
+        <Icon name="redo" />
+      </button>
+      <div className="segments views-tabs">
+        {VIEWS.map((v) => (
+          <button type="button" key={v.id} aria-pressed={view === v.id} onClick={() => set({ view: v.id })}>
+            {v.label}
+          </button>
+        ))}
+      </div>
+      <Run />
+    </header>
+  );
+}
+
+const paceName = (pace: number) =>
+  pace === 1 ? 'Real speed' : pace > 1 ? `${pace}× faster` : `${Math.round(1 / pace)}× slower`;
+
+function Run() {
+  const { design, running, pace, sound, readings, set } = useStore();
+  const { train } = analyse(design);
+  const motor = design.parts.some((p) => p.kind === 'motor');
+  const paces = motor ? PACES.motor : PACES.clock;
+  const { clock } = readings;
+  return (
+    <div className="run">
+      {clock && (
+        <button
+          type="button"
+          className="plain"
+          title={`Runs for another ${duration(clock.remaining)}`}
+          onClick={() => simulation.wind()}
+        >
+          <Icon name="wind" /> Wind
+        </button>
+      )}
+      {clock && (
+        <button
+          type="button"
+          className="round"
+          aria-pressed={sound}
+          title="Sound"
+          aria-label="Sound"
+          onClick={() => set({ sound: !sound })}
+        >
+          <Icon name="sound" />
+        </button>
+      )}
+      <select aria-label="Speed" value={pace} onChange={(e) => set({ pace: Number(e.target.value) })}>
+        {paces.map((p) => (
+          <option key={p} value={p}>
+            {paceName(p)}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        className="main"
+        disabled={!train.root || train.conflicts.length > 0}
+        title={train.conflicts.length > 0 ? 'The train locks. See the check on the right.' : undefined}
+        onClick={() => set({ running: !running })}
+      >
+        <Icon name={running ? 'pause' : 'play'} /> {running ? 'Stop' : 'Run'}
+      </button>
+    </div>
+  );
+}
+
+/** Settings of the plan itself. */
+function Sheet() {
+  const { design, flipped, cover, set } = useStore();
+  const sides = {
+    watch: ['Bridge side', 'Dial side'],
+    clock: ['Front', 'Back'],
+    machine: ['From above', 'From below'],
+  }[design.kind];
+  return (
+    <div className="pane-tools">
+      <button type="button" aria-pressed={!flipped} onClick={() => set({ flipped: false })}>
+        {sides[0]}
+      </button>
+      <button type="button" aria-pressed={flipped} onClick={() => set({ flipped: true })}>
+        {sides[1]}
+      </button>
+      <label>
+        <span>Bridges</span>
+        <select value={cover} onChange={(e) => set({ cover: e.target.value as typeof cover })}>
+          <option value="solid">Shown</option>
+          <option value="clear">Outline</option>
+          <option value="hidden">Hidden</option>
+        </select>
+      </label>
+    </div>
   );
 }

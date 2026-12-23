@@ -9,7 +9,18 @@ export interface ToothSpec {
   /** Tooth size: pitch diameter / tooth count, in mm. Meshing gears must share it. */
   module: number;
   pressureAngle: number;
+  /** Involute unless it says otherwise. Watch teeth have straight flanks under a rounded top. */
+  profile?: 'involute' | 'watch';
 }
+
+/** Wheels and pinions of a watch are cut differently: only the tops of the wheel's teeth do the pushing. */
+const WATCH = {
+  wheel: { addendum: 1.3, dedendum: 1.57, thickness: 1.52 },
+  pinion: { addendum: 0.67, dedendum: 1.75, thickness: 1.05 },
+};
+/** Up to this many teeth it counts as a pinion. */
+export const PINION = 14;
+const watchForm = (g: ToothSpec) => (g.teeth <= PINION ? WATCH.pinion : WATCH.wheel);
 
 export const STANDARD_PRESSURE_ANGLE = (20 * Math.PI) / 180;
 const ADDENDUM = 1;
@@ -20,8 +31,10 @@ const RING_ADDENDUM = 0.9;
 
 export const pitchRadius = (g: ToothSpec) => (g.module * g.teeth) / 2;
 export const baseRadius = (g: ToothSpec) => pitchRadius(g) * Math.cos(g.pressureAngle);
-export const tipRadius = (g: ToothSpec) => pitchRadius(g) + ADDENDUM * g.module;
-export const rootRadius = (g: ToothSpec) => pitchRadius(g) - DEDENDUM * g.module;
+export const tipRadius = (g: ToothSpec) =>
+  pitchRadius(g) + (g.profile === 'watch' ? watchForm(g).addendum : ADDENDUM) * g.module;
+export const rootRadius = (g: ToothSpec) =>
+  pitchRadius(g) - (g.profile === 'watch' ? watchForm(g).dedendum : DEDENDUM) * g.module;
 
 const involute = (angle: number) => Math.tan(angle) - angle;
 
@@ -41,7 +54,36 @@ export const minTeethWithoutUndercut = (pressureAngle: number) =>
  * `backlash` is the total clearance along the pitch circle for a pair cut this way.
  */
 export const gearOutline = (g: ToothSpec, backlash = 0, flankSteps = 8): Vec2[] =>
-  toothedOutline(g, tipRadius(g), rootRadius(g), ROOT_FILLET, backlash, flankSteps);
+  g.profile === 'watch'
+    ? watchOutline(g)
+    : toothedOutline(g, tipRadius(g), rootRadius(g), ROOT_FILLET, backlash, flankSteps);
+
+/** Radial flanks up to the pitch circle, then a pointed arch. */
+function watchOutline(g: ToothSpec): Vec2[] {
+  const rp = pitchRadius(g);
+  const [tip, root] = [tipRadius(g), rootRadius(g)];
+  const half = (watchForm(g).thickness * g.module) / 2 / rp;
+  const gap = Math.PI / g.teeth;
+  const side: Vec2[] = [
+    [root, gap],
+    [root, Math.min(gap * 0.98, half + (0.2 * g.module) / root)],
+    [root + 0.3 * g.module, half],
+    [rp, half],
+  ];
+  // The arch leaves the flank straight up and closes at the tip.
+  for (let i = 1; i <= 6; i++) {
+    const t = i / 6;
+    side.push([rp + (tip - rp) * Math.sin((t * Math.PI) / 2) ** 1.15, half * Math.cos((t * Math.PI) / 2)]);
+  }
+  const outline: Vec2[] = [];
+  for (let n = 0; n < g.teeth; n++) {
+    const centre = (n * 2 * Math.PI) / g.teeth;
+    for (const [r, a] of side) outline.push([r * Math.cos(centre - a), r * Math.sin(centre - a)]);
+    for (const [r, a] of side.slice(1, -1).reverse())
+      outline.push([r * Math.cos(centre + a), r * Math.sin(centre + a)]);
+  }
+  return outline;
+}
 
 /**
  * The hole in a ring gear. Its spaces have the shape of external teeth, so the outline is that of
