@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Machine } from '../engine/machine';
+import { type Machine, partsOf } from '../engine/machine';
 import { Viewport } from '../scene/Viewport';
+import { useStore } from '../state/store';
 
 /** Hosts the 3D view. React owns its lifetime and nothing else; the scene draws itself. */
 export function Stage({ machine }: { machine: Machine }) {
   const host = useRef<HTMLDivElement>(null);
+  const markers = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-
   // WebGPU is still young. If the graphics driver drops it, carry on with WebGL.
   const [forceWebGL, setForceWebGL] = useState(false);
+  const { annotations, selected, set } = useStore();
 
   useEffect(() => {
-    if (!host.current) return;
+    if (!host.current || !markers.current) return;
     let current = true;
     const viewport = new Viewport(host.current, machine, {
       forceWebGL,
+      markers: markers.current,
       onDeviceLost: () => (forceWebGL ? setStatus('failed') : setForceWebGL(true)),
     });
     if (import.meta.env.DEV) Object.assign(window, { viewport });
@@ -33,7 +36,24 @@ export function Stage({ machine }: { machine: Machine }) {
 
   return (
     <div className="stage" ref={host} data-status={status}>
-      {status === 'loading' && <p className="stage-note">Cutting gears…</p>}
+      <div className="markers" ref={markers} hidden={status !== 'ready'}>
+        {partsOf(machine).map((part, i) => (
+          <button
+            type="button"
+            key={part.id}
+            data-part={part.id}
+            hidden={!annotations && selected !== part.id}
+            aria-pressed={selected === part.id}
+            // The parts list offers the same choice to keyboards, in a sensible order.
+            tabIndex={-1}
+            onClick={() => set({ selected: selected === part.id ? null : part.id })}
+          >
+            <span>{i + 1}</span>
+            {selected === part.id && <b>{part.label}</b>}
+          </button>
+        ))}
+      </div>
+      {status === 'loading' && <p className="stage-note">Preparing the model…</p>}
       {status === 'failed' && (
         <p className="stage-note">
           The 3D view could not start. Turn on hardware acceleration in your browser settings, then reload.

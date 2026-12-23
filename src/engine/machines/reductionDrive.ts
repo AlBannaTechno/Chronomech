@@ -23,12 +23,12 @@ const gear = (
 });
 
 const gears = [
-  gear('g1', 'Motor pinion', 'a', 0, 17, 2, 14, 'steel'),
-  gear('g2', 'First wheel', 'b', 0, 68, 2, 12, 'titanium'),
-  gear('g3', 'Second pinion', 'b', 1, 18, 2.5, 18, 'steel'),
-  gear('g4', 'Second wheel', 'c', 1, 72, 2.5, 16, 'gold'),
-  gear('g5', 'Third pinion', 'c', 2, 20, 3, 24, 'steel'),
-  gear('g6', 'Output wheel', 'd', 2, 75, 3, 22, 'graphite'),
+  gear('g1', 'Motor pinion', 'a', 0, 34, 1, 14, 'steel'),
+  gear('g2', 'First wheel', 'b', 0, 136, 1, 12, 'titanium'),
+  gear('g3', 'Second pinion', 'b', 1, 30, 1.5, 18, 'steel'),
+  gear('g4', 'Second wheel', 'c', 1, 120, 1.5, 16, 'bronze'),
+  gear('g5', 'Third pinion', 'c', 2, 40, 1.5, 24, 'steel'),
+  gear('g6', 'Output wheel', 'd', 2, 150, 1.5, 22, 'umber'),
 ];
 
 /** Places a shaft at the exact meshing distance from another, in a chosen direction. */

@@ -1,4 +1,6 @@
 import {
+  CircleGeometry,
+  Color,
   CylinderGeometry,
   Group,
   type Material,
@@ -7,25 +9,16 @@ import {
   PlaneGeometry,
   type Raycaster,
   RingGeometry,
-  Sprite,
+  type Vector3,
 } from 'three/webgpu';
 import type { Drivetrain, Mesh as GearMesh, ShaftNode } from '../engine/drivetrain';
 import { gearOutline, pitchRadius, rootRadius, tipRadius } from '../engine/gear';
-import type { GearSpec } from '../engine/machine';
+import { BRAKE, type GearSpec, MOTOR } from '../engine/machine';
 import { contactPoints } from '../engine/meshing';
 import type { Look } from '../state/store';
 import { energyColor, energyLevel } from './energyColor';
 import { brakeUnit, framePlate, jewel, motorBody, rod, solid } from './hardware';
-import {
-  beamLine,
-  glow,
-  hologram,
-  motionSmear,
-  pitchRing,
-  plainMetal,
-  sapphire,
-  turnedMetal,
-} from './materials';
+import { frameFade, frameMetal, gearMetal, ink, motionSmear, xray } from './materials';
 import { circle, extrude, spokeWindows } from './solids';
 import { FLOOR_Y } from './studio';
 
@@ -34,9 +27,10 @@ export const MM = 0.01;
 const LAYER_PITCH = 26;
 const EXPLODED_GAP = 58;
 const BORE = 5;
-const GLOWS_PER_MESH = 3;
+const MAX_CONTACTS = 3;
 /** Past this many teeth or spokes per frame the eye sees them run backwards, so draw a smear. */
-const ALIASING_LIMIT = 0.42;
+const ALIASING_LIMIT = 0.48;
+const INK = new Color('#3a2c22');
 
 interface GearView {
   spec: GearSpec;
@@ -46,10 +40,9 @@ interface GearView {
   teethSmear: Group;
   bodySmear: Mesh | null;
   windows: number;
-  pick: Mesh;
-  metal: ReturnType<typeof turnedMetal>;
-  holo: ReturnType<typeof hologram>;
-  ring: ReturnType<typeof pitchRing>;
+  metal: ReturnType<typeof gearMetal>;
+  xray: ReturnType<typeof xray>;
+  pitchLine: ReturnType<typeof ink>;
 }
 
 interface ShaftView {
@@ -62,8 +55,7 @@ interface ShaftView {
 interface ContactView {
   mesh: GearMesh;
   group: Group;
-  sprites: Sprite[];
-  glow: ReturnType<typeof glow>;
+  dots: Mesh[];
 }
 
 export interface Frame {
@@ -73,7 +65,7 @@ export interface Frame {
   delta: number;
   explode: number;
   look: Look;
-  overlay: boolean;
+  annotations: boolean;
   selected: string | null;
 }
 
@@ -89,10 +81,11 @@ export class MachineView {
   private readonly jewels: { group: Group; front: boolean }[] = [];
   private readonly pillars: Mesh[];
   private readonly layers: number;
-  private readonly glass = sapphire();
-  private look: Look = 'metal';
-  /** Metal of every frame part, with the hologram that stands in for it. */
-  private readonly swaps: { mesh: Mesh; metal: Material; holo: Material }[] = [];
+  private look: Look = 'solid';
+  /** Every frame part with its own metal, to put back after the x-ray look. */
+  private readonly frameParts: { mesh: Mesh; metal: Material }[] = [];
+  private readonly frameXray = xray(new Color('#6a5b4d'));
+  private readonly hitboxes: Mesh[] = [];
 
   constructor(private readonly train: Drivetrain) {
     const { machine } = train;
@@ -102,24 +95,21 @@ export class MachineView {
     this.shafts = train.shafts.map((node) => this.buildShaft(node));
     this.contacts = train.meshes.map((mesh) => this.buildContact(mesh));
 
-    this.motor = motorBody(energyColor(0));
+    this.motor = motorBody();
     const m = train.shaft(machine.motor.shaftId).spec;
     this.motor.group.position.set(m.x, m.y, 0);
 
-    this.brake = brakeUnit(energyColor(1));
+    this.brake = brakeUnit();
     const b = train.shaft(machine.brake.shaftId).spec;
     this.brake.calipers.position.set(b.x, b.y, 0);
     this.shafts.find((s) => s.node.spec === b)?.spin.add(this.brake.disc);
 
-    const dark = plainMetal('#525c64', 0.3);
-    this.back = framePlate(machine, 9, 15, -5, 5, dark);
-    this.front = framePlate(machine, 8, 14, -3, 3, this.glass);
-    this.front.traverse((o) => {
-      o.castShadow = false;
-    });
-    this.addFeet(dark);
+    const plate = frameMetal('#d3cdc4', 0.42, 0.7);
+    this.back = framePlate(machine, 6.5, 13, -4, 4, plate);
+    this.front = framePlate(machine, 3.6, 10.5, -2.4, 2.4, plate);
+    this.addFeet(plate);
     this.pillars = machine.pillars.map((p) => {
-      const pillar = solid(rod(4, 0, 1), plainMetal('#d9dfe3', 0.18));
+      const pillar = solid(rod(3, 0, 1), frameMetal('#b8b2aa', 0.3));
       pillar.position.set(p.x, p.y, 0);
       return pillar;
     });
@@ -130,6 +120,9 @@ export class MachineView {
         this.jewels.push({ group, front });
       }
     }
+
+    this.addHitbox(MOTOR, 33, 0, 62, this.motor.group);
+    this.addHitbox(BRAKE, 52, -6, 10, this.brake.calipers);
 
     this.root.add(
       this.motor.group,
@@ -144,13 +137,9 @@ export class MachineView {
     const own = new Set<Object3D>(
       this.shafts.flatMap((s) => s.gears.flatMap((g) => [g.teeth, g.body ?? g.teeth])),
     );
-    const ghost = hologram(energyColor(0));
-    // The motor alone stacks dozens of surfaces, so each one has to stay faint.
-    ghost.strength.value = 0.32;
-    const frameHolo = ghost.material;
     this.root.traverse((o) => {
       if (o instanceof Mesh && o.castShadow && !own.has(o)) {
-        this.swaps.push({ mesh: o, metal: o.material as Material, holo: frameHolo });
+        this.frameParts.push({ mesh: o, metal: o.material as Material });
       }
     });
   }
@@ -175,7 +164,7 @@ export class MachineView {
   private buildShaft(node: ShaftNode): ShaftView {
     const spin = new Group();
     spin.position.set(node.spec.x, node.spec.y, 0);
-    const bar = solid(rod(BORE, 0, 1, 40), plainMetal('#e3e8eb', 0.14));
+    const bar = solid(rod(BORE, 0, 1, 40), frameMetal('#b8b2aa', 0.28));
     spin.add(bar);
     const gears = node.gears.map((g) => this.buildGear(g));
     spin.add(...gears.map((g) => g.group));
@@ -184,17 +173,16 @@ export class MachineView {
 
   private buildGear(spec: GearSpec): GearView {
     const tint = energyColor(energyLevel(this.train, spec.shaftId));
-    const metal = turnedMetal(spec.finish);
-    metal.tint.value.copy(tint);
-    const holo = hologram(tint);
+    const metal = gearMetal(spec.finish);
+    const ghost = xray(tint);
     const half = spec.width / 2;
     const root = rootRadius(spec);
     const chamfer = 0.16 * spec.module;
     // A whisper of backlash, as any real pair needs, so flanks never flicker through each other.
     const outline = gearOutline(spec, 0.04 * spec.module);
     const isWheel = root > 45;
-    const rimInner = root - 2.4 * spec.module;
-    const hub = BORE + 9;
+    const rimInner = root - 5;
+    const hub = BORE + 8;
 
     const group = new Group();
     const teeth = solid(
@@ -205,11 +193,11 @@ export class MachineView {
 
     let body: Mesh | null = null;
     let bodySmear: Mesh | null = null;
-    const windows = root > 90 ? 7 : 5;
+    const windows = root > 90 ? 8 : 6;
     const smear = motionSmear(spec.finish);
     if (isWheel) {
       const web = half * 0.42;
-      const cut = spokeWindows(hub + 5, rimInner - 5, windows, spec.module * 4, root > 90 ? 0.34 : 0.26);
+      const cut = spokeWindows(hub + 5, rimInner - 3.5, windows, root > 90 ? 8 : 6.5, 0);
       body = solid(extrude(circle(rimInner + 0.5), cut, -web, web, 0.6), metal.material);
       const boss = solid(extrude(circle(hub), [], -half * 1.02, half * 1.02, 1), metal.material);
       body.add(boss);
@@ -226,20 +214,23 @@ export class MachineView {
     teethSmear.visible = false;
     group.add(teethSmear);
 
-    const ring = pitchRing(spec.teeth, tint);
+    const pitchLine = ink(tint);
     const rp = pitchRadius(spec);
-    const band = 0.13 * spec.module;
-    const pitchLine = new Mesh(new RingGeometry(rp - band, rp + band, spec.teeth * 6), ring.material);
-    pitchLine.position.z = half + 0.25;
-    group.add(pitchLine);
+    const line = new Mesh(new RingGeometry(rp - 0.32, rp + 0.32, 192), pitchLine.material);
+    line.position.z = half + 0.3;
+    // One mark on each wheel, so its rotation is easy to follow.
+    const index = new Mesh(new PlaneGeometry(isWheel ? 7 : 4, 1), pitchLine.material);
+    index.position.set((isWheel ? rimInner : rp * 0.72) + (isWheel ? 1 : 0), 0, half + 0.3);
+    group.add(line, index);
 
     const pick = new Mesh(
       new CylinderGeometry(tipRadius(spec), tipRadius(spec), spec.width, 48).rotateX(Math.PI / 2),
     );
     pick.visible = false;
-    pick.userData.gearId = spec.id;
+    pick.userData.partId = spec.id;
+    this.hitboxes.push(pick);
     group.add(pick);
-    return { spec, group, teeth, body, teethSmear, bodySmear, windows, pick, metal, holo, ring };
+    return { spec, group, teeth, body, teethSmear, bodySmear, windows, metal, xray: ghost, pitchLine };
   }
 
   private buildContact(mesh: GearMesh): ContactView {
@@ -247,33 +238,50 @@ export class MachineView {
     const tint = energyColor(energyLevel(this.train, mesh.driven.shaftId));
     const group = new Group();
     group.position.set(from.x, from.y, 0);
-    const spark = glow(tint);
-    const sprites = Array.from({ length: GLOWS_PER_MESH }, () => {
-      const sprite = new Sprite(spark.material);
-      sprite.scale.setScalar(7 * mesh.driver.module);
-      sprite.renderOrder = 10;
-      return sprite;
+    const contact = ink(INK, true).material;
+    const dots = Array.from({ length: MAX_CONTACTS }, () => {
+      const dot = new Mesh(new CircleGeometry(1.5, 32), contact);
+      dot.renderOrder = 11;
+      return dot;
     });
-    group.add(...sprites);
 
     // The line of action: every contact between these two gears happens somewhere along it.
     const sense = this.train.shaft(from.id).ratio > 0 ? 1 : -1;
-    const along = mesh.direction + sense * (Math.PI / 2 - mesh.driver.pressureAngle);
     const rp = pitchRadius(mesh.driver);
-    const beam = beamLine(tint);
-    const line = new Mesh(
-      new PlaneGeometry(26 * mesh.driver.module, 0.18 * mesh.driver.module),
-      beam.material,
-    );
+    const line = new Mesh(new PlaneGeometry(34, 0.5), ink(tint, true).material);
+    line.renderOrder = 10;
     line.position.set(rp * Math.cos(mesh.direction), rp * Math.sin(mesh.direction), 0);
-    line.rotation.z = along;
-    group.add(line);
-    return { mesh, group, sprites, glow: spark };
+    line.rotation.z = mesh.direction + sense * (Math.PI / 2 - mesh.driver.pressureAngle);
+    group.add(line, ...dots);
+    return { mesh, group, dots };
+  }
+
+  private addHitbox(id: string, radius: number, z0: number, z1: number, parent: Group) {
+    const box = new Mesh(rod(radius, z0, z1, 32));
+    box.visible = false;
+    box.userData.partId = id;
+    this.hitboxes.push(box);
+    parent.add(box);
+  }
+
+  /** Where the number of a part sits, in world space. */
+  anchor(id: string, out: Vector3): Vector3 {
+    if (id === MOTOR) out.set(0, 25, 63).applyMatrix4(this.motor.group.matrixWorld);
+    else if (id === BRAKE) out.set(-26, -26, 5).applyMatrix4(this.brake.calipers.matrixWorld);
+    else {
+      const gear = this.shafts.flatMap((s) => s.gears).find((g) => g.spec.id === id);
+      const spec = gear?.spec;
+      if (!gear || !spec) return out;
+      const { x, y } = this.train.shaft(spec.shaftId).spec;
+      // Wheels carry their number near the top of the rim, pinions on the lower half of the face.
+      const drop = rootRadius(spec) > 45 ? pitchRadius(spec) - 12 : -pitchRadius(spec) + 6;
+      out.set(x, y + drop, gear.group.position.z + spec.width / 2).applyMatrix4(this.root.matrixWorld);
+    }
+    return out;
   }
 
   pick(raycaster: Raycaster): string | null {
-    const targets = this.shafts.flatMap((s) => s.gears.map((g) => g.pick));
-    return (raycaster.intersectObjects(targets, false)[0]?.object.userData.gearId as string) ?? null;
+    return (raycaster.intersectObjects(this.hitboxes, false)[0]?.object.userData.partId as string) ?? null;
   }
 
   /** Middle of the machine from back plate to brake, in world units. */
@@ -290,23 +298,22 @@ export class MachineView {
     const frontZ = layerZ(this.layers) + 20 + spread * 0.8;
     const brakeZ = frontZ + 15 + spread * 0.5;
     const motorZ = 13 + spread;
-    const { machine, readings } = this.train;
+    const { machine } = this.train;
 
     this.back.position.z = backZ;
     this.front.position.z = frontZ;
     this.motor.group.position.z = motorZ;
     this.brake.calipers.position.z = brakeZ;
     this.brake.disc.position.z = brakeZ;
-    for (const j of this.jewels) j.group.position.z = j.front ? frontZ + 3.4 : backZ + 5.4;
+    for (const j of this.jewels) j.group.position.z = j.front ? frontZ + 2.8 : backZ + 4.4;
     for (const p of this.pillars) {
       p.position.z = backZ;
       p.scale.z = frontZ - backZ;
     }
 
-    const peak = (machine.motor.stallTorque * machine.motor.noLoadRpm * Math.PI) / 30 / 4;
-    const powerOf = (id: string) => Math.min(1, Math.max(0, (readings.get(id)?.power ?? 0) / peak));
-    this.motor.coils.value = 0.08 + 1.1 * powerOf(machine.motor.shaftId);
-    this.brake.heat.value = 0.75 * powerOf(machine.brake.shaftId) ** 1.4;
+    const isGear = frame.selected !== null && frame.selected !== MOTOR && frame.selected !== BRAKE;
+    frameFade.value += ((isGear ? 1 : 0) - frameFade.value) * 0.18;
+    this.frameXray.strength.value = isGear ? 0.35 : 0.7;
 
     for (const s of this.shafts) {
       const { ratio, phase } = s.node;
@@ -318,15 +325,13 @@ export class MachineView {
       const end = s.node.spec.id === machine.brake.shaftId ? brakeZ + 9 : frontZ + 5;
       s.bar.scale.z = end - backZ;
 
-      const power = powerOf(s.node.spec.id);
       for (const g of s.gears) {
         const selected = g.spec.id === frame.selected;
-        const dimmed = frame.selected !== null && !selected;
+        const background = frame.selected !== null && !selected;
         g.group.position.z = layerZ(g.spec.layer);
-        g.metal.highlight.value = selected ? 1.5 : 0;
-        g.holo.strength.value = selected ? 2.2 : dimmed ? 0.6 : 1;
-        const show = frame.overlay || selected;
-        g.ring.strength.value = show ? (selected ? 2.4 : dimmed ? 0.25 : 0.35 + 0.9 * power) : 0;
+        g.metal.fade.value += ((background ? 1 : 0) - g.metal.fade.value) * 0.18;
+        g.xray.strength.value = selected ? 1.5 : background ? 0.35 : 1;
+        g.pitchLine.opacity.value = selected ? 1 : !frame.annotations ? 0 : background ? 0.25 : 0.9;
 
         const smearTeeth = (moved * g.spec.teeth) / TAU > ALIASING_LIMIT;
         const smearBody = (moved * g.windows) / TAU > ALIASING_LIMIT;
@@ -342,26 +347,25 @@ export class MachineView {
     for (const c of this.contacts) {
       const { driver, driven, direction } = c.mesh;
       const node = this.train.shaft(driver.shaftId);
-      c.group.visible = frame.overlay;
+      c.group.visible = frame.annotations;
       c.group.position.z = layerZ(driver.layer) + Math.min(driver.width, driven.width) / 2 + 0.6;
-      c.glow.strength.value = 0.15 + 1.1 * powerOf(driven.shaftId);
       const angle = node.phase + frame.angle * node.ratio;
       const points = contactPoints(driver, angle, driven, direction, node.ratio > 0 ? 1 : -1);
-      c.sprites.forEach((sprite, i) => {
+      c.dots.forEach((dot, i) => {
         const p = points[i];
-        sprite.visible = p !== undefined;
-        if (p) sprite.position.set(p[0], p[1], 0);
+        dot.visible = p !== undefined;
+        if (p) dot.position.set(p[0], p[1], 0);
       });
     }
   }
 
   private applyLook(look: Look) {
     this.look = look;
-    const holo = look === 'hologram';
-    for (const s of this.swaps) s.mesh.material = holo ? s.holo : s.metal;
+    const ghosted = look === 'xray';
+    for (const p of this.frameParts) p.mesh.material = ghosted ? this.frameXray.material : p.metal;
     for (const { gears } of this.shafts) {
       for (const g of gears) {
-        const material = holo ? g.holo.material : g.metal.material;
+        const material = ghosted ? g.xray.material : g.metal.material;
         g.teeth.material = material;
         g.body?.traverse((o) => {
           (o as Mesh).material = material;

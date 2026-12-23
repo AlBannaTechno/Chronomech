@@ -106,6 +106,11 @@ export class Drivetrain {
     return this.speed === 0;
   }
 
+  /** Motor torque needed to hold a given brake torque at steady speed, mesh losses included. */
+  reflectedLoad(loadTorque: number): number {
+    return this.demand(loadTorque, 0);
+  }
+
   /** Walks outwards from the motor and works out which gear drives which. */
   private link() {
     this.source.ratio = 1;

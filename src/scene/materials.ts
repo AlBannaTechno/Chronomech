@@ -1,157 +1,78 @@
+import { abs, cameraPosition, color, float, mix, normalWorld, positionWorld, uniform } from 'three/tsl';
 import {
-  abs,
-  atan,
-  cameraPosition,
-  color,
-  float,
-  fract,
-  length,
-  mix,
-  mx_noise_float,
-  normalWorld,
-  positionLocal,
-  positionWorld,
-  smoothstep,
-  uniform,
-  uv,
-  vec2,
-} from 'three/tsl';
-import {
-  AdditiveBlending,
-  Color,
+  type Color,
   DoubleSide,
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
-  SpriteNodeMaterial,
+  type Node,
 } from 'three/webgpu';
 import type { GearFinish } from '../engine/machine';
-import { falloff } from './shaderMath';
 
+/** Machined and anodised metals: satin, never mirror-like. */
 const FINISHES: Record<GearFinish, { color: string; roughness: number }> = {
-  steel: { color: '#d9dfe3', roughness: 0.16 },
-  titanium: { color: '#a9b5be', roughness: 0.27 },
-  gold: { color: '#dba46f', roughness: 0.24 },
-  graphite: { color: '#69737c', roughness: 0.25 },
+  steel: { color: '#c2beb8', roughness: 0.3 },
+  titanium: { color: '#aaa59d', roughness: 0.36 },
+  bronze: { color: '#d6ae88', roughness: 0.32 },
+  umber: { color: '#a4968a', roughness: 0.36 },
 };
+
+/** What parts fade towards when another part is in focus. */
+const PAPER = '#e2d7c8';
+
+/** 0 when nothing is selected, 1 when the frame should step back behind a selected part. */
+export const frameFade = uniform(0);
 
 const toCamera = cameraPosition.sub(positionWorld).normalize();
 const rim = float(1).sub(abs(normalWorld.dot(toCamera)));
 
-/** Lathe-turned metal: fine rings vary the roughness, so highlights break up as the gear spins. */
-export function turnedMetal(finish: GearFinish) {
-  const { color: base, roughness } = FINISHES[finish];
-  const material = new MeshPhysicalNodeMaterial({ color: base, metalness: 1 });
-  const radius = length(positionLocal.xy);
-  const rings = mx_noise_float(vec2(radius.mul(0.9), positionLocal.z.mul(0.2)));
-  material.roughnessNode = rings.mul(0.05).add(roughness);
-
-  const highlight = uniform(0);
-  const tint = uniform(new Color());
-  material.emissiveNode = tint.mul(rim.pow(2.2)).mul(highlight);
-  return { material, highlight, tint };
-}
-
-export function plainMetal(hex: string, roughness: number, metalness = 1) {
-  return new MeshPhysicalNodeMaterial({ color: hex, roughness, metalness });
-}
-
-/** Clear plate that is nearly invisible face-on and lights up along its edges. */
-export function sapphire() {
-  const material = new MeshPhysicalNodeMaterial({
-    color: '#cfeefa',
-    roughness: 0.04,
-    metalness: 0,
-    clearcoat: 1,
-    transparent: true,
-    depthWrite: false,
-  });
-  material.opacityNode = rim.pow(1.6).mul(0.6).add(0.07);
+function satin(hex: string, roughness: number, metalness: number, fade: Node<'float'>) {
+  const material = new MeshPhysicalNodeMaterial({ roughness });
+  material.colorNode = mix(color(hex), color(PAPER), fade.mul(0.8));
+  material.metalnessNode = float(metalness).mul(fade.oneMinus());
   return material;
 }
 
-/** Glowing edges and drifting scan lines. Drawn additively, so parts show through each other. */
-export function hologram(tint: Color) {
-  const material = new MeshBasicNodeMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-    blending: AdditiveBlending,
-  });
-  const lines = smoothstep(0.35, 0.5, abs(fract(positionWorld.y.mul(26)).sub(0.5)));
+export function gearMetal(finish: GearFinish) {
+  const { color: hex, roughness } = FINISHES[finish];
+  const fade = uniform(0);
+  return { material: satin(hex, roughness, 1, fade), fade };
+}
+
+export const frameMetal = (hex: string, roughness: number, metalness = 0.9) =>
+  satin(hex, roughness, metalness, frameFade);
+
+/** Pencil-drawing view: outlines are dark, faces nearly clear, so inner parts stay visible. */
+export function xray(tint: Color) {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const strength = uniform(1);
-  material.colorNode = uniform(tint)
-    .mul(rim.pow(2.5).mul(0.55).add(lines.mul(0.05)).add(0.022))
-    .mul(strength);
+  material.colorNode = uniform(tint);
+  material.opacityNode = rim.pow(2.4).mul(0.8).add(0.07).mul(strength);
   return { material, strength };
 }
 
-/** Flat ring with one dash per tooth, laid along the pitch circle. */
-export function pitchRing(teeth: number, tint: Color) {
+/** Flat drafting ink for lines laid over the parts. */
+export function ink(tint: Color, onTop = false) {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
+    depthTest: !onTop,
     side: DoubleSide,
-    blending: AdditiveBlending,
   });
-  const strength = uniform(0);
-  const turn = atan(positionLocal.y, positionLocal.x).mul(teeth / (2 * Math.PI));
-  const dash = smoothstep(0.16, 0.22, abs(fract(turn).sub(0.5)));
-  material.colorNode = uniform(tint)
-    .mul(mix(0.25, 1.6, dash))
-    .mul(strength);
-  return { material, strength };
-}
-
-/** Thin bar of light that fades out towards both ends. */
-export function beamLine(tint: Color) {
-  const material = new MeshBasicNodeMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
-    blending: AdditiveBlending,
-  });
-  material.colorNode = uniform(tint)
-    .mul(falloff(0, 0.5, abs(uv().x.sub(0.5))))
-    .mul(0.9);
-  return { material };
-}
-
-/** Soft round glow that always faces the viewer. */
-export function glow(tint: Color) {
-  const material = new SpriteNodeMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
-    blending: AdditiveBlending,
-  });
-  const strength = uniform(0);
-  const d = length(uv().sub(0.5)).mul(2);
-  const core = falloff(0, 0.22, d).mul(5);
-  const halo = float(1).sub(d).clamp(0, 1).pow(3).mul(0.7);
-  material.colorNode = mix(uniform(tint), color('#ffffff'), falloff(0, 0.25, d))
-    .mul(core.add(halo))
-    .mul(strength);
-  return { material, strength };
-}
-
-/** Matt surface that glows evenly, for coils, brake discs and light guides. */
-export function emitter(base: string, tint: Color, roughness = 0.4, metalness = 0.6) {
-  const material = new MeshPhysicalNodeMaterial({ color: base, roughness, metalness });
-  const strength = uniform(0);
-  // Unlit faces keep some shape because the glow is weaker where they turn away.
-  material.emissiveNode = uniform(tint).mul(strength).mul(rim.oneMinus().mul(0.75).add(0.25));
-  return { material, strength };
+  const opacity = uniform(1);
+  material.colorNode = uniform(tint);
+  material.opacityNode = opacity;
+  return { material, opacity };
 }
 
 /** Smear left by teeth or spokes that move too fast to draw one by one. */
 export function motionSmear(finish: GearFinish) {
+  const { color: hex, roughness } = FINISHES[finish];
   return new MeshPhysicalNodeMaterial({
-    color: FINISHES[finish].color,
-    metalness: 1,
-    roughness: 0.35,
+    color: hex,
+    metalness: 0.5,
+    roughness,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.45,
     depthWrite: false,
-    side: DoubleSide,
   });
 }

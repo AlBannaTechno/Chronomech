@@ -19,7 +19,7 @@ export interface ShaftSpec {
   y: number;
 }
 
-export type GearFinish = 'steel' | 'titanium' | 'gold' | 'graphite';
+export type GearFinish = 'steel' | 'titanium' | 'bronze' | 'umber';
 
 export interface GearSpec extends ToothSpec {
   id: string;
@@ -31,6 +31,22 @@ export interface GearSpec extends ToothSpec {
   width: number;
   finish: GearFinish;
 }
+
+/** One entry in the numbered parts list. */
+export interface Part {
+  id: string;
+  label: string;
+}
+
+export const MOTOR = 'motor';
+export const BRAKE = 'brake';
+
+/** Everything a person can select, in the order power flows through it. */
+export const partsOf = (machine: Machine): Part[] => [
+  { id: MOTOR, label: 'Motor' },
+  ...machine.gears.map(({ id, label }) => ({ id, label })),
+  { id: BRAKE, label: 'Brake' },
+];
 
 /** Permanent-magnet DC motor: torque falls in a straight line from stall to no-load speed. */
 export interface MotorSpec {

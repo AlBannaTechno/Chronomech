@@ -1,7 +1,6 @@
 import {
   BoxGeometry,
   type BufferGeometry,
-  type Color,
   CylinderGeometry,
   Group,
   type Material,
@@ -10,7 +9,7 @@ import {
 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
 import type { Machine } from '../engine/machine';
-import { emitter, plainMetal } from './materials';
+import { frameMetal } from './materials';
 import { capsule, circle, extrude, spokeWindows } from './solids';
 
 /** Cylinder along z between two depths. */
@@ -60,92 +59,85 @@ export function framePlate(
   return group;
 }
 
-/** Synthetic ruby bearing in a polished collar, the way watchmakers have done it since 1704. */
+/** Garnet bearing in a bronze collar, as in a watch plate. */
 export function jewel(boreRadius: number) {
   const group = new Group();
-  const ruby = plainMetal('#d4123f', 0.08, 0.15);
-  ruby.clearcoat = 1;
-  ruby.emissive.set('#5a0318');
-  group.add(solid(new TorusGeometry(boreRadius + 3, 2.4, 20, 64), ruby));
-  group.add(solid(new TorusGeometry(boreRadius + 6.4, 1.1, 16, 64), plainMetal('#e6c59c', 0.15)));
+  group.add(solid(new TorusGeometry(boreRadius + 1.6, 1.5, 16, 64), frameMetal('#7d2f2a', 0.3, 0.1)));
+  group.add(solid(new TorusGeometry(boreRadius + 4, 0.9, 12, 64), frameMetal('#b99c74', 0.32)));
   return group;
 }
 
-/** Open-frame motor. The coils stay visible, and glow with the power going through them. */
-export function motorBody(tint: Color) {
+/** Open-frame motor with its copper windings on show. */
+export function motorBody() {
   const group = new Group();
-  const shell = plainMetal('#66717a', 0.26);
-  const trim = plainMetal('#d9dfe3', 0.14);
-  const coils = emitter('#c0703a', tint, 0.3, 1);
-  const vents = spokeWindows(14, 25, 9, 4, 0.25);
+  const shell = frameMetal('#a0978d', 0.36);
+  const trim = frameMetal('#c9c3ba', 0.32);
+  const copper = frameMetal('#b0714c', 0.36);
+  const vents = spokeWindows(15, 24, 12, 3.4, 0);
 
   group.add(solid(extrude(circle(32), vents, 0, 6, 0.8), shell));
   group.add(solid(extrude(circle(32), vents, 56, 62, 0.8), shell));
-  group.add(solid(extrude(circle(33), [circle(29.5)], 5, 9, 0.6), trim));
-  group.add(solid(extrude(circle(33), [circle(29.5)], 53, 57, 0.6), trim));
-  for (let i = 0; i < 9; i++) {
-    const angle = (i / 9) * Math.PI * 2;
+  group.add(solid(extrude(circle(32.8), [circle(30)], 5, 9, 0.5), trim));
+  group.add(solid(extrude(circle(32.8), [circle(30)], 53, 57, 0.5), trim));
+  // Stacked steel laminations, the ribbed belt around the middle of a real motor.
+  for (let z = 13; z <= 49; z += 3) {
+    group.add(solid(extrude(circle(31, 96), [circle(27.5, 96)], z - 0.95, z + 0.95, 0.25), shell));
+  }
+  for (let i = 0; i < 12; i++) {
     const coil = new Group();
-    for (const [radius, width] of [
-      [19.5, 6.2],
-      [23, 7.4],
-      [26.5, 8.6],
-    ] as const) {
-      const winding = solid(new TorusGeometry(1, 0.24, 12, 40), coils.material);
-      winding.scale.set(21, width * 0.72, 6.6);
-      winding.rotation.set(0, Math.PI / 2, 0);
-      winding.position.set(radius, 0, 31);
-      coil.add(winding);
-    }
-    const strut = solid(new BoxGeometry(2.2, 2.6, 46), shell);
-    strut.position.set(30.4 * Math.cos(Math.PI / 9), 30.4 * Math.sin(Math.PI / 9), 31);
-    coil.add(strut);
-    coil.rotation.z = angle;
+    const winding = solid(new TorusGeometry(1, 0.3, 10, 36), copper);
+    winding.scale.set(23, 5.2, 8);
+    winding.rotation.set(0, Math.PI / 2, 0);
+    winding.position.set(22, 0, 31);
+    coil.add(winding);
+    coil.rotation.z = (i / 12) * Math.PI * 2;
     group.add(coil);
   }
 
   const rotor = new Group();
-  rotor.add(solid(rod(12, 7, 55), plainMetal('#aeb8bf', 0.22)));
-  for (let i = 0; i < 8; i++) {
-    const slot = solid(new BoxGeometry(1.4, 1.6, 44), shell);
-    const a = (i / 8) * Math.PI * 2;
-    slot.position.set(12 * Math.cos(a), 12 * Math.sin(a), 31);
-    slot.rotation.z = a;
-    rotor.add(slot);
-  }
+  rotor.add(solid(rod(12, 7, 55), frameMetal('#b8b2aa', 0.3)));
   group.add(rotor);
-  return { group, rotor, coils: coils.strength };
+  return { group, rotor };
 }
 
-/** Magnetic brake: a drilled disc that heats up as it absorbs the output power. */
-export function brakeUnit(tint: Color) {
+/** Magnetic brake: a drilled steel disc held between two fixed calipers. */
+export function brakeUnit() {
   const disc = new Group();
-  const hot = emitter('#6b7278', tint, 0.3, 1);
-  const holes = [30, 40].flatMap((radius, ring) =>
-    Array.from({ length: 18 }, (_, i): Vec2[] => {
-      const a = ((i + ring * 0.5) / 18) * Math.PI * 2;
-      return circle(2.1, 20).map(([x, y]): Vec2 => [x + radius * Math.cos(a), y + radius * Math.sin(a)]);
+  const holes = [31, 41].flatMap((radius, ring) =>
+    Array.from({ length: 24 }, (_, i): Vec2[] => {
+      const a = ((i + ring * 0.5) / 24) * Math.PI * 2;
+      return circle(1.7, 20).map(([x, y]): Vec2 => [x + radius * Math.cos(a), y + radius * Math.sin(a)]);
     }),
   );
-  disc.add(solid(extrude(circle(50), [circle(22), ...holes], 0, 5, 0.7), hot.material));
-  const hat = extrude(circle(23), spokeWindows(10, 19, 5, 4, 0), -1.5, 6.5, 0.8);
-  disc.add(solid(hat, plainMetal('#d9dfe3', 0.16)));
+  const plate = extrude(circle(50), [circle(22), ...holes], 0, 4, 0.5);
+  disc.add(solid(plate, frameMetal('#b9b4ac', 0.3, 1)));
+  const hat = extrude(circle(23), spokeWindows(11, 19, 6, 4, 0), -1.5, 5.5, 0.6);
+  disc.add(solid(hat, frameMetal('#857b71', 0.36)));
 
   const calipers = new Group();
+  const body = frameMetal('#7d4c3e', 0.45, 0.5);
   for (const angle of [0.55, 0.55 + Math.PI]) {
     const caliper = new Group();
-    const body = plainMetal('#4a545c', 0.26);
-    const pad = solid(new BoxGeometry(19, 28, 5), body);
-    pad.position.set(43, 0, 9.5);
-    const back = solid(new BoxGeometry(19, 28, 5), body);
-    back.position.set(43, 0, -4.5);
-    const bridge = solid(new BoxGeometry(6, 28, 19), body);
-    bridge.position.set(55.5, 0, 2.5);
-    const mark = solid(new BoxGeometry(11, 2, 0.6), hot.material);
-    mark.position.set(43, 0, 12.2);
-    caliper.add(pad, back, bridge, mark);
+    const shoe = extrude(
+      Array.from({ length: 64 }, (_, i): Vec2 => {
+        const a = (i / 64) * Math.PI * 2;
+        const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.3;
+        return [44 + 10 * round(Math.cos(a)), 13 * round(Math.sin(a))];
+      }),
+      [],
+      0,
+      4.5,
+      0.8,
+    );
+    const front = solid(shoe, body);
+    front.position.z = 5.5;
+    const rear = solid(shoe, body);
+    rear.position.z = -6;
+    const bridge = solid(new BoxGeometry(4, 20, 14), body);
+    bridge.position.set(53, 0, 2);
+    caliper.add(front, rear, bridge);
     caliper.rotation.z = angle;
     calipers.add(caliper);
   }
-  return { disc, calipers, heat: hot.strength };
+  return { disc, calipers };
 }

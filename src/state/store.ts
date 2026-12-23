@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ShaftReading } from '../engine/drivetrain';
 
-export type Look = 'metal' | 'hologram';
+export type Look = 'solid' | 'xray';
 export type CameraPreset = 'overview' | 'front' | 'side';
 
 export interface Telemetry {
@@ -17,8 +17,9 @@ interface State {
   slowdown: number;
   explode: number;
   look: Look;
-  overlay: boolean;
-  selectedGear: string | null;
+  annotations: boolean;
+  /** Id of a part, as listed by `partsOf`. */
+  selected: string | null;
   /** A new object each time a view is asked for, so asking twice moves the camera twice. */
   camera: { preset: CameraPreset };
   telemetry: Telemetry;
@@ -29,11 +30,11 @@ export const useStore = create<State>()((set) => ({
   running: true,
   throttle: 1,
   loadTorque: 18,
-  slowdown: 60,
+  slowdown: 120,
   explode: 0,
-  look: 'metal',
-  overlay: true,
-  selectedGear: null,
+  look: 'solid',
+  annotations: true,
+  selected: null,
   camera: { preset: 'overview' },
   telemetry: { shafts: {}, stalled: true },
   set,

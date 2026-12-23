@@ -2,10 +2,9 @@ import { Color } from 'three/webgpu';
 import type { Drivetrain } from '../engine/drivetrain';
 
 /**
- * One colour scale for the whole app: fast and light is ice, slow and strong is ember.
- * It passes through warm white, like the colour temperature of hot metal.
+ * One colour scale for the whole app: fast and light is petrol, slow and strong is sienna.
  */
-const STOPS = ['#5fd4ff', '#ffe9d2', '#ff6a2b'] as const;
+const STOPS = ['#0f7a83', '#a98544', '#b0472a'] as const;
 
 export function energyColor(t: number): Color {
   const x = Math.min(1, Math.max(0, t)) * 2;

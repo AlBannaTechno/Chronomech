@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { Drivetrain } from '../engine/drivetrain';
 import { reductionDrive } from '../engine/machines/reductionDrive';
 import { useStore } from '../state/store';
-import { Controls } from './Controls';
-import { fixed } from './format';
+import { Dock } from './Dock';
 import { Inspector } from './Inspector';
-import { PowerRibbon } from './PowerRibbon';
+import { PartsList } from './PartsList';
+import { ShaftBand } from './ShaftBand';
 import { Stage } from './Stage';
 import { ViewBar } from './ViewBar';
 
@@ -22,7 +22,7 @@ export function App() {
         e.preventDefault();
         set({ running: !running });
       }
-      if (e.code === 'Escape') set({ selectedGear: null });
+      if (e.code === 'Escape') set({ selected: null });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -31,16 +31,19 @@ export function App() {
   return (
     <main>
       <Stage machine={machine} />
-      <header className="title">
-        <h1>Chronomech</h1>
-        <p>
-          {machine.name}, {fixed(train.reduction, 0)} to 1
-        </p>
-      </header>
+      <div className="left">
+        <header>
+          <h1>Chronomech</h1>
+          <p>{machine.name}</p>
+        </header>
+        <PartsList machine={machine} />
+      </div>
       <ViewBar />
-      <Controls machine={machine} />
       <Inspector train={train} />
-      <PowerRibbon train={train} />
+      <footer>
+        <ShaftBand train={train} />
+        <Dock machine={machine} />
+      </footer>
     </main>
   );
 }

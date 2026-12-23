@@ -7,28 +7,25 @@ const PRESETS: { id: CameraPreset; label: string }[] = [
 ];
 
 export function ViewBar() {
-  const { look, overlay, set } = useStore();
+  const { look, annotations, set } = useStore();
   return (
-    <nav className="viewbar" aria-label="View">
-      <div>
-        {PRESETS.map((p) => (
-          <button type="button" key={p.id} onClick={() => set({ camera: { preset: p.id } })}>
-            {p.label}
-          </button>
-        ))}
-      </div>
-      <div>
-        <button
-          type="button"
-          aria-pressed={look === 'hologram'}
-          onClick={() => set({ look: look === 'hologram' ? 'metal' : 'hologram' })}
-        >
-          Hologram
+    <section className="viewbar" aria-label="View">
+      {PRESETS.map((p) => (
+        <button type="button" key={p.id} onClick={() => set({ camera: { preset: p.id } })}>
+          {p.label}
         </button>
-        <button type="button" aria-pressed={overlay} onClick={() => set({ overlay: !overlay })}>
-          Force lines
-        </button>
-      </div>
-    </nav>
+      ))}
+      <i />
+      <button
+        type="button"
+        aria-pressed={look === 'xray'}
+        onClick={() => set({ look: look === 'xray' ? 'solid' : 'xray' })}
+      >
+        X-ray
+      </button>
+      <button type="button" aria-pressed={annotations} onClick={() => set({ annotations: !annotations })}>
+        Annotations
+      </button>
+    </section>
   );
 }

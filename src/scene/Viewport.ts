@@ -1,8 +1,8 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { float, length, pass, screenUV, vec4 } from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { builtinAOContext, mrt, normalView, pass, screenUV } from 'three/tsl';
 import {
-  ACESFilmicToneMapping,
+  NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   Raycaster,
@@ -16,7 +16,6 @@ import { Drivetrain } from '../engine/drivetrain';
 import type { Machine } from '../engine/machine';
 import { type CameraPreset, useStore } from '../state/store';
 import { MachineView } from './MachineView';
-import { falloff } from './shaderMath';
 import { buildStudio, FLOOR_Y } from './studio';
 
 const PHYSICS_STEP = 1 / 240;
@@ -26,10 +25,17 @@ const VIEWS: Record<CameraPreset, Vector3> = {
   front: new Vector3(0, 0.03, 1),
   side: new Vector3(-1, 0.16, 0.22),
 };
-const VIEW_DISTANCE = 8.4;
+const VIEW_DISTANCE = 8.2;
 const MIN_PIXEL_RATIO = 0.75;
-/** Cap for the glow, so one mirror-like glint cannot flood the picture. */
-const BRIGHTEST = 3;
+/** Space the side panels cover, matching the wide layout in app.css. */
+const PANELS = { width: 560, from: 1100 };
+
+export interface ViewportOptions {
+  forceWebGL: boolean;
+  onDeviceLost: () => void;
+  /** Holds one element per part, marked with `data-part`, to be kept over that part. */
+  markers: HTMLElement;
+}
 
 /** Owns the canvas: runs the simulation clock, draws the machine and handles the camera. */
 export class Viewport {
@@ -52,6 +58,9 @@ export class Viewport {
     null;
   private cameraRequest = useStore.getState().camera;
 
+  private readonly anchorPoint = new Vector3();
+  private fitted = 0;
+
   private pixelRatio = Math.min(window.devicePixelRatio, 2);
   private frameTime = 1 / 60;
   private sinceQualityCheck = 0;
@@ -59,7 +68,7 @@ export class Viewport {
   constructor(
     private readonly host: HTMLElement,
     machine: Machine,
-    options: { forceWebGL: boolean; onDeviceLost: () => void },
+    private readonly options: ViewportOptions,
   ) {
     this.train = new Drivetrain(machine);
     this.view = new MachineView(this.train);
@@ -71,8 +80,8 @@ export class Viewport {
     this.renderer.onDeviceLost = () => {
       if (!this.cleanup.signal.aborted) options.onDeviceLost();
     };
-    this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
 
@@ -117,29 +126,37 @@ export class Viewport {
   }
 
   private buildPipeline() {
-    const scenePass = pass(this.scene, this.camera, { samples: 4 });
-    const image = scenePass.getTextureNode();
-    // Only light brighter than the display can show spills over, so metal stays crisp.
-    const spill = bloom(image.min(BRIGHTEST), 0.42, 0.55, 1);
-    const vignette = float(1).sub(
-      falloff(0.25, 0.85, length(screenUV.sub(0.5)))
-        .oneMinus()
-        .mul(0.55),
-    );
+    // A first pass finds depth and normals, from which corners and crevices get their soft shade.
+    const shapes = pass(this.scene, this.camera);
+    shapes.transparent = false;
+    shapes.setMRT(mrt({ output: normalView }));
+    const shade = ao(shapes.getTextureNode('depth'), shapes.getTextureNode(), this.camera);
+    shade.resolutionScale = 0.5;
+    shade.radius.value = 0.32;
+
+    const image = pass(this.scene, this.camera, { samples: 4 });
+    image.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
     const pipeline = new RenderPipeline(this.renderer);
-    pipeline.outputNode = vec4(image.rgb.add(spill.rgb).mul(vignette), 1);
+    pipeline.outputNode = image;
     return pipeline;
+  }
+
+  /** How much further back the camera stands so the machine fits between the panels. */
+  private fit(): number {
+    const { clientWidth: width, clientHeight: height } = this.host;
+    const free = width >= PANELS.from ? width - PANELS.width : width;
+    return Math.max(1, 1.36 / (free / Math.max(1, height)));
   }
 
   /** What the camera looks at. Moves forward as the layers separate. */
   private centre(): Vector3 {
-    return new Vector3(-0.2, -0.12, this.view.middle(useStore.getState().explode));
+    return new Vector3(-0.2, -0.24, this.view.middle(useStore.getState().explode));
   }
 
   private presetPosition(preset: CameraPreset): Vector3 {
     // Step back on narrow windows, so the whole machine still fits.
     const spread = 1 + 0.22 * useStore.getState().explode;
-    const distance = VIEW_DISTANCE * spread * Math.max(1, 1.62 / this.camera.aspect);
+    const distance = VIEW_DISTANCE * spread * this.fit();
     return VIEWS[preset].clone().normalize().multiplyScalar(distance).add(this.centre());
   }
 
@@ -199,11 +216,12 @@ export class Viewport {
       delta,
       explode: this.explode,
       look: state.look,
-      overlay: state.overlay,
-      selected: state.selectedGear,
+      annotations: state.annotations,
+      selected: state.selected,
     });
     this.updateCamera(dt);
     this.pipeline?.render();
+    this.placeMarkers();
 
     this.sinceTelemetry += dt;
     if (this.sinceTelemetry >= TELEMETRY_INTERVAL) {
@@ -212,6 +230,15 @@ export class Viewport {
       state.set({ telemetry: { shafts, stalled: this.train.stalled } });
     }
     this.adaptQuality(raw);
+  }
+
+  private placeMarkers() {
+    const { clientWidth: width, clientHeight: height } = this.host;
+    for (const marker of this.options.markers.children) {
+      if (!(marker instanceof HTMLElement) || !marker.dataset.part) continue;
+      const p = this.view.anchor(marker.dataset.part, this.anchorPoint).project(this.camera);
+      marker.style.transform = `translate(${((p.x + 1) / 2) * width}px, ${((1 - p.y) / 2) * height}px)`;
+    }
   }
 
   /** Lowers the resolution on slow machines instead of dropping frames. */
@@ -230,16 +257,17 @@ export class Viewport {
   private resize() {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) return;
-    const before = this.camera.aspect;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(width, height);
-    if (Math.abs(before - this.camera.aspect) > 0.01 && !this.flight) {
+    const fit = this.fit();
+    if (this.fitted === 0) this.camera.position.copy(this.presetPosition('overview'));
+    else if (Math.abs(fit - this.fitted) > 0.01 && !this.flight) {
       const offset = this.camera.position.clone().sub(this.controls.target);
-      const change = Math.max(1, 1.62 / this.camera.aspect) / Math.max(1, 1.62 / before);
-      this.camera.position.copy(this.controls.target).addScaledVector(offset, change);
+      this.camera.position.copy(this.controls.target).addScaledVector(offset, fit / this.fitted);
     }
+    this.fitted = fit;
   }
 
   private listen() {
@@ -248,7 +276,7 @@ export class Viewport {
     const raycaster = new Raycaster();
     const pointer = new Vector2();
     let pressed = { x: 0, y: 0 };
-    const gearAt = (e: PointerEvent) => {
+    const partAt = (e: PointerEvent) => {
       const box = canvas.getBoundingClientRect();
       pointer.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
       raycaster.setFromCamera(pointer, this.camera);
@@ -266,14 +294,14 @@ export class Viewport {
       'pointerup',
       (e) => {
         if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 5) return; // It was a drag.
-        useStore.getState().set({ selectedGear: gearAt(e) });
+        useStore.getState().set({ selected: partAt(e) });
       },
       { signal },
     );
     canvas.addEventListener(
       'pointermove',
       (e) => {
-        if (e.buttons === 0) canvas.style.cursor = gearAt(e) ? 'pointer' : 'grab';
+        if (e.buttons === 0) canvas.style.cursor = partAt(e) ? 'pointer' : 'grab';
       },
       { signal },
     );
