@@ -15,6 +15,7 @@ import {
 import { TEMPLATES } from '../engine/templates';
 import { useStore } from '../state/store';
 import { useAnalysis } from '../state/useTrain';
+import { Back } from './Back';
 import { briefly, duration, fixed, ratio, significant, torque } from './format';
 import { beats, describe, runTime, turnTime } from './guide';
 import { Icon, type IconName } from './Icon';
@@ -24,7 +25,7 @@ import { startTour, Tour } from './Tour';
 /** The card on the right: the machine, the selected part, or the guided tour. */
 export function Inspector() {
   const { train } = useAnalysis();
-  const { selected, tour, set } = useStore();
+  const { selected, tour } = useStore();
   const { machine } = train;
   const part = partsOf(machine).find((p) => p.id === selected);
   const gear = machine.gears.find((g) => g.id === selected);
@@ -33,11 +34,9 @@ export function Inspector() {
   if (!part) return <About train={train} />;
   return (
     <aside className="inspector card" aria-label="Details" data-part="true">
+      <Back />
       <header>
         <h2>{part.label}</h2>
-        <button type="button" className="round" aria-label="Show all" onClick={() => set({ selected: null })}>
-          <Icon name="close" />
-        </button>
       </header>
       <p className="about">{describe(train, part.id)}</p>
       {machine.clock ? (
@@ -55,7 +54,7 @@ export function Inspector() {
 
 function About({ train }: { train: Drivetrain }) {
   const { machine } = train;
-  const template = TEMPLATES.find((t) => t.machine.name === machine.name);
+  const template = TEMPLATES.find((t) => !machine.id && t.machine.name === machine.name);
   const faults = useAnalysis().issues.filter((i) => i.level === 'error').length;
   const set = useStore((s) => s.set);
   return (
@@ -70,7 +69,8 @@ function About({ train }: { train: Drivetrain }) {
         </button>
       )}
       <button type="button" className="main" onClick={() => set({ mode: 'design' })}>
-        Change it
+        <Icon name="back" />
+        Back to building
       </button>
       <button type="button" className="link again" onClick={() => startTour(train)}>
         How it works, step by step

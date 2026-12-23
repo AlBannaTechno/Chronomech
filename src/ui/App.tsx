@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { canRemove, removePart } from '../engine/edit';
 import { type Mode, useStore } from '../state/store';
+import { Back } from './Back';
 import { Choice } from './Choice';
 import { DesignDock } from './DesignDock';
 import { Dock } from './Dock';
 import { Editor } from './Editor';
+import { Icon } from './Icon';
 import { Inspector } from './Inspector';
-import { Library } from './Library';
+import { closeTop, goHome, useBrowserBack } from './navigate';
 import { PartsList } from './PartsList';
 import { Rail } from './Rail';
 import { ShaftBand } from './ShaftBand';
@@ -20,25 +22,20 @@ const MODES = [
   { value: 'design', label: 'Build' },
   { value: 'run', label: 'Run' },
 ] as const;
-type Panel = 'add' | 'machines' | 'parts';
+type Panel = 'add' | 'parts';
 const PANELS: { id: Panel; label: string }[] = [
   { id: 'add', label: 'Add' },
   { id: 'parts', label: 'Parts' },
-  { id: 'machines', label: 'Designs' },
 ];
 
 function onKey(e: KeyboardEvent) {
-  const { mode, machine, selected, running, tour, wide, start, carry, set, edit, undo, redo } =
-    useStore.getState();
+  const { mode, machine, selected, running, tour, start, set, edit, undo, redo } = useStore.getState();
   const target = e.target instanceof Element ? e.target : null;
   if (target?.closest('select, input:not([type="range"], [type="radio"])')) return;
 
   if (start) return;
   if (e.code === 'Escape') {
-    if (carry) set({ carry: null });
-    else if (tour !== null) endTour();
-    else if (selected) set({ selected: null });
-    else if (wide) set({ wide: false });
+    closeTop();
   } else if (tour !== null && e.code === 'ArrowRight' && !target?.closest('input')) moveTour(1);
   else if (tour !== null && e.code === 'ArrowLeft' && !target?.closest('input')) moveTour(-1);
   else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -54,6 +51,7 @@ function onKey(e: KeyboardEvent) {
 }
 
 export function App() {
+  useBrowserBack();
   const { mode, wide, tour, selected, start, set } = useStore();
   const [panel, setPanel] = useState<Panel | null>(() => 'add');
 
@@ -89,8 +87,11 @@ export function App() {
     >
       <Stage />
       <div className="left card">
-        <h1>Chronomech</h1>
-        <Choice name="mode" legend="Mode" quiet value={mode} options={MODES} onChange={change} />
+        <div className="top">
+          <Back label="Home" onClick={goHome} />
+          <h1>Chronomech</h1>
+          <Choice name="mode" legend="Mode" quiet value={mode} options={MODES} onChange={change} />
+        </div>
         <div className="tabs">
           {PANELS.filter((p) => mode === 'design' || p.id !== 'add').map((p) => (
             <button
@@ -102,11 +103,25 @@ export function App() {
               {p.label}
             </button>
           ))}
+          {panel && (
+            <button
+              type="button"
+              className="round"
+              aria-label="Hide this list"
+              onClick={() => setPanel(null)}
+            >
+              <Icon name="hide" />
+            </button>
+          )}
         </div>
         {panel === 'add' && mode === 'design' && <Tray />}
-        {panel === 'machines' && <Library />}
         {panel === 'parts' && <PartsList />}
       </div>
+      {wide && (
+        <div className="leave card">
+          <Back />
+        </div>
+      )}
       <Rail />
       <ViewBar />
       {mode === 'design' ? <Editor /> : <Inspector />}

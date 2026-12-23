@@ -582,7 +582,7 @@ export class Viewport {
         clock.setTime(state.setHands.seconds === 'now' ? localTime() : state.setHands.seconds);
     }
     const before = clock.turned;
-    if (state.running && state.mode === 'run') clock.step(dt * state.pace, state);
+    if (state.running && state.mode === 'run' && !state.start) clock.step(dt * state.pace, state);
     const beat = Math.floor(clock.released + 0.5);
     if (beat !== this.released) {
       this.released = beat;

@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { blank } from '../engine/build';
+import type { Machine } from '../engine/machine';
 import { TEMPLATES } from '../engine/templates';
-import { loadDesigns } from '../state/designs';
-import { resumed, useStore } from '../state/store';
-import { PICTURES, Sketch } from './Library';
+import { deleteDesign, freeName, loadDesigns, saveDesign, storeCurrent } from '../state/designs';
+import { useStore } from '../state/store';
+import { Back } from './Back';
+import { Icon } from './Icon';
+import { Sketch } from './Sketch';
 
 const KINDS = [
   {
@@ -22,31 +26,45 @@ const KINDS = [
   },
 ] as const;
 
-/** The first screen: what to build, before anything else. */
+const PICTURES = import.meta.glob<string>('./pictures/*.webp', {
+  eager: true,
+  import: 'default',
+  query: '?inline',
+});
+
+/** The first screen: what to build, before anything else. The way in to every design. */
 export function Start() {
-  const { machine, open, set, past } = useStore();
-  const designs = loadDesigns();
-  const taken = new Set(designs.map((d) => d.name));
+  const { machine, opened, open, set } = useStore();
+  const [designs, setDesigns] = useState(loadDesigns);
+  const [deleted, setDeleted] = useState<Machine | null>(null);
 
   const begin = (kind: (typeof KINDS)[number]['kind']) => {
     const fresh = blank(kind);
-    let name = fresh.name;
-    for (let n = 2; taken.has(name); n++) name = `${fresh.name} ${n}`;
-    open({ ...fresh, name });
-    set({ mode: 'design' });
+    open({ ...fresh, name: freeName(fresh.name) });
   };
-  const goOn = resumed || past.length > 0;
+  const discard = (design: Machine) => {
+    deleteDesign(design.id ?? '');
+    setDesigns(loadDesigns());
+    setDeleted(design);
+    if (design.id !== machine.id) return;
+    storeCurrent(null);
+    set({ opened: false });
+  };
+  const restore = (design: Machine) => {
+    saveDesign(design);
+    setDesigns(loadDesigns());
+    setDeleted(null);
+    if (design.id !== machine.id) return;
+    storeCurrent(design);
+    set({ opened: true });
+  };
 
   return (
     <section className="start scroll" aria-label="Start">
       <div>
         <header>
+          {opened && <Back label={`Back to ${machine.name}`} onClick={() => set({ start: false })} />}
           <h1>Chronomech</h1>
-          {goOn && (
-            <button type="button" className="link" onClick={() => set({ start: false, mode: 'design' })}>
-              Continue with {machine.name}
-            </button>
-          )}
         </header>
         <h2>What do you want to build?</h2>
         <ul className="kinds">
@@ -61,25 +79,45 @@ export function Start() {
             </li>
           ))}
         </ul>
-        <h3>Or open a finished one and change it</h3>
-        <ul className="finished">
-          {[...designs, ...TEMPLATES.map((t) => t.machine)].map((m) => {
-            const id = TEMPLATES.find((t) => t.machine === m)?.id;
-            return (
-              <li key={m.name + (id ?? '')}>
+        {(designs.length > 0 || deleted) && <h3>Your designs</h3>}
+        {designs.length > 0 && (
+          <ul className="finished">
+            {designs.map((d) => (
+              <li key={d.id}>
+                <button type="button" onClick={() => open(d)}>
+                  <Sketch machine={d} />
+                  <span>{d.name}</span>
+                </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    open(m);
-                    set({ mode: 'design' });
-                  }}
+                  className="round"
+                  aria-label={`Delete ${d.name}`}
+                  onClick={() => discard(d)}
                 >
-                  {id ? <img src={PICTURES[`./pictures/${id}.webp`]} alt="" /> : <Sketch machine={m} />}
-                  <span>{m.name}</span>
+                  <Icon name="close" />
                 </button>
               </li>
-            );
-          })}
+            ))}
+          </ul>
+        )}
+        {deleted && (
+          <p className="deleted" role="status">
+            {deleted.name} is deleted.{' '}
+            <button type="button" className="link" onClick={() => restore(deleted)}>
+              Bring it back
+            </button>
+          </p>
+        )}
+        <h3>Or open a finished one and change it</h3>
+        <ul className="finished">
+          {TEMPLATES.map((t) => (
+            <li key={t.id}>
+              <button type="button" onClick={() => open(t.machine)}>
+                <img src={PICTURES[`./pictures/${t.id}.webp`]} alt="" />
+                <span>{t.machine.name}</span>
+              </button>
+            </li>
+          ))}
         </ul>
       </div>
     </section>

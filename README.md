@@ -5,7 +5,9 @@ A 3D workshop for gearboxes, watches and clocks that runs in the browser. Drag p
 - **Build**: start a gearbox, a watch or a wall clock from almost nothing, or open a finished one and change it. Drag gears, springs, weights, pendulums and hands from the tray. Gears snap into mesh, and a clock's escapement finds its own place. One line at the bottom says what to do next, and can do it for you: fix what collides, add a pair of gears, or find the tooth counts that keep time. Every change can be undone.
 - **Run**: drive a gearbox with a motor and a brake, or wind a clock, regulate it, speed up time and try it on the Moon. Cut the model open, pull its layers apart, look inside with x-ray, or follow how it works step by step.
 
-Designs are saved in the browser, so they stay on that computer.
+Every change is saved in the browser at once, so no way out of a design loses it. Designs stay on that computer, and a finished machine is copied with its first change.
+
+The way back is always an arrow at the top left of what it closes. Escape closes what is on top, and the Back button of the browser goes back one step at a time (`src/ui/navigate.ts`).
 
 ## Run it
 

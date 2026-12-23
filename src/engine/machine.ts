@@ -3,6 +3,8 @@ import type { ToothSpec } from './gear';
 
 /** A machine is plain data, so it can be saved, shared and edited without touching the solver. */
 export interface Machine {
+  /** Given to a design of one's own, under which its changes are kept. The finished machines have none. */
+  id?: string;
   name: string;
   shafts: ShaftSpec[];
   gears: GearSpec[];

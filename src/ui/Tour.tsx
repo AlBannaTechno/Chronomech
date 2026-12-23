@@ -1,8 +1,8 @@
 import type { Drivetrain } from '../engine/drivetrain';
 import { useStore } from '../state/store';
 import { analyse, useAnalysis } from '../state/useTrain';
+import { Back } from './Back';
 import { type Step, tourOf } from './guide';
-import { Icon } from './Icon';
 
 function show(step: Step, index: number) {
   const { camera, set } = useStore.getState();
@@ -51,13 +51,11 @@ export function Tour() {
   if (!step) return null;
   return (
     <aside className="inspector card tour" aria-label="How it works" data-part="true">
+      <Back label="Leave the tour" />
       <header>
         <p>
           Step {index + 1} of {steps.length}
         </p>
-        <button type="button" className="round" aria-label="End the tour" onClick={endTour}>
-          <Icon name="close" />
-        </button>
       </header>
       <div aria-live="polite">
         <h2>{step.title}</h2>
@@ -70,7 +68,7 @@ export function Tour() {
       </div>
       <div className="turnpage">
         <button type="button" disabled={index === 0} onClick={() => moveTour(-1)}>
-          Back
+          Previous
         </button>
         <button type="button" className="main" onClick={() => moveTour(1)}>
           {index === steps.length - 1 ? 'Finish' : 'Next'}

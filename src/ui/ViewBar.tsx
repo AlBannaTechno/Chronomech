@@ -4,7 +4,7 @@ const PRESETS: { id: CameraPreset; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'front', label: 'Front' },
   { id: 'side', label: 'Side' },
-  { id: 'back', label: 'Back' },
+  { id: 'back', label: 'Rear' },
 ];
 
 export function ViewBar() {

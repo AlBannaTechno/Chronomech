@@ -29,13 +29,14 @@ import {
   partsOf,
   ringTeeth,
 } from '../engine/machine';
+import { lasting } from '../state/designs';
 import { useStore } from '../state/store';
 import { useAnalysis } from '../state/useTrain';
+import { Back } from './Back';
 import { Choice } from './Choice';
 import { NumberField, TextField } from './Fields';
 import { duration, ratio } from './format';
 import { runTime } from './guide';
-import { Icon } from './Icon';
 
 const FINISHES: { id: GearFinish; label: string; swatch: string }[] = [
   { id: 'steel', label: 'Steel', swatch: '#b5b0a9' },
@@ -46,12 +47,12 @@ const FINISHES: { id: GearFinish; label: string; swatch: string }[] = [
 
 const SIDES = [
   { value: 'front', label: 'Front' },
-  { value: 'back', label: 'Back' },
+  { value: 'back', label: 'Rear' },
 ] as const;
 
 /** Right-hand panel in design mode: everything that can be changed about the selected part. */
 export function Editor() {
-  const { machine, selected, set } = useStore();
+  const { machine, selected } = useStore();
   const { train } = useAnalysis();
   const part = partsOf(machine).find((p) => p.id === selected);
   const gear = machine.gears.find((g) => g.id === selected);
@@ -59,19 +60,11 @@ export function Editor() {
 
   return (
     <aside className="inspector card" aria-label="Edit part" data-part={part !== undefined}>
+      {part && <Back />}
       <header>
         <h2>{part?.label ?? machine.name}</h2>
-        {part && (
-          <button
-            type="button"
-            className="round"
-            aria-label="Show all"
-            onClick={() => set({ selected: null })}
-          >
-            <Icon name="close" />
-          </button>
-        )}
       </header>
+      {!part && <Kept />}
       {gear && <GearEditor key={gear.id} gear={gear} train={train} />}
       {planetary && <PlanetaryEditor key={planetary.id} stage={planetary} />}
       {!gear && !planetary && machine.clock && (
@@ -92,6 +85,30 @@ export function Editor() {
         </Overview>
       )}
     </aside>
+  );
+}
+
+/** The name of the design, and what happens to it when it is left. */
+function Kept() {
+  const { machine, edit } = useStore();
+  return (
+    <>
+      <div className="fields">
+        <TextField
+          id="design-name"
+          label="Name"
+          value={machine.name}
+          onChange={(name) => edit({ ...machine, name })}
+        />
+      </div>
+      <p className="hint" role="status">
+        {!machine.id
+          ? 'Your changes will be kept as a design of your own.'
+          : lasting()
+            ? 'Every change is saved in this browser.'
+            : 'This browser does not allow saving, so your designs last until you close the page.'}
+      </p>
+    </>
   );
 }
 

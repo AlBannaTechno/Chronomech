@@ -51,7 +51,8 @@ const DRAWINGS = {
       <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
     </>
   ),
-  add: <path d="M12 5.5v13M5.5 12h13" />,
+  back: <path d="M19 12H5.5M11 6l-6 6 6 6" />,
+  hide: <path d="m17.5 6.5-5.5 5.5 5.5 5.5M11 6.5 5.5 12l5.5 5.5" />,
   planetary: (
     <>
       <circle cx="12" cy="12" r="8.6" />

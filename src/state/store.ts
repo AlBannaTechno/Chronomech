@@ -4,7 +4,8 @@ import { pocket } from '../engine/clocks';
 import { type ClockReading, EARTH_GRAVITY } from '../engine/clockwork';
 import { Drivetrain, type ShaftReading } from '../engine/drivetrain';
 import { type Machine, partsOf } from '../engine/machine';
-import { loadCurrent, storeCurrent } from './designs';
+import { TEMPLATES } from '../engine/templates';
+import { freeName, loadCurrent, saveDesign, storeCurrent } from './designs';
 
 export type Mode = 'run' | 'design';
 export type Look = 'solid' | 'xray';
@@ -61,6 +62,8 @@ interface State {
   tour: number | null;
   /** The first screen, where a person picks what to build. */
   start: boolean;
+  /** Whether there is a machine to go back to from the first screen. */
+  opened: boolean;
   /** One line about what just happened, or why it did not. */
   notice: string | null;
   /** A part on its way from the tray to the model. */
@@ -84,7 +87,7 @@ interface State {
   set: (patch: Partial<Settings>) => void;
   /** Replaces the machine with a changed version that can be undone. */
   edit: (machine: Machine, selected?: string | null) => void;
-  /** Starts over from another machine. Can be undone as well. */
+  /** Leaves this machine for another one, to build on. */
   open: (machine: Machine) => void;
   /** Selects a part, or none. Ends the tour, because the person has gone their own way. */
   select: (id: string | null) => void;
@@ -106,15 +109,24 @@ const easyLoad = (machine: Machine) => {
 };
 const stored = loadCurrent();
 const first = stored ?? pocket;
-/** Whether there is work from an earlier visit to go on with. */
-export const resumed = stored !== null;
+
+/** A finished or new machine becomes a design of one's own with its first change. */
+function own(machine: Machine): Machine {
+  if (machine.id) return machine;
+  const finished = TEMPLATES.some((t) => t.machine.name === machine.name);
+  const name = finished ? `My ${machine.name.charAt(0).toLowerCase()}${machine.name.slice(1)}` : machine.name;
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return { ...machine, id, name: freeName(name) };
+}
 
 const hasPart = (machine: Machine, id: string | null) =>
   id === null || partsOf(machine).some((p) => p.id === id);
 
 export const useStore = create<State>()((set) => {
   const swap = (s: State, machine: Machine, past: Machine[], future: Machine[], selected = s.selected) => {
+    // Every change is kept, so that no way out of a design can lose it.
     storeCurrent(machine);
+    if (machine.id) saveDesign(machine);
     return { machine, past, future, selected: hasPart(machine, selected) ? selected : null };
   };
   return {
@@ -136,6 +148,7 @@ export const useStore = create<State>()((set) => {
     wide: false,
     tour: null,
     start: true,
+    opened: stored !== null,
     notice: null,
     carry: null,
     before: { pace: 1, slowdown: 120 },
@@ -150,17 +163,20 @@ export const useStore = create<State>()((set) => {
     telemetry: { shafts: {}, stalled: true, clock: null },
     set,
     edit: (machine, selected) =>
-      set((s) =>
-        machine === s.machine
-          ? s
-          : {
-              ...swap(s, refit(machine), [...s.past, s.machine].slice(-HISTORY), [], selected),
-              notice: null,
-            },
-      ),
+      set((s) => {
+        if (machine === s.machine) return s;
+        const before = own(s.machine);
+        const name = machine.name === s.machine.name ? before.name : machine.name;
+        const next = { ...refit(machine), id: before.id, name };
+        return { ...swap(s, next, [...s.past, before].slice(-HISTORY), [], selected), notice: null };
+      }),
     open: (machine) =>
       set((s) => ({
-        ...swap(s, machine, [...s.past, s.machine].slice(-HISTORY), [], null),
+        ...swap(s, machine, [], [], null),
+        mode: 'design',
+        opened: true,
+        wide: false,
+        notice: null,
         loadTorque: easyLoad(machine),
         running: true,
         start: false,
