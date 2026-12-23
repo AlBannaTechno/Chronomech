@@ -31,9 +31,9 @@ export class Piece {
     }
   }
 
-  update(selected: boolean, background: boolean, fault = false) {
+  update(selected: boolean, background: number, fault = false) {
     for (const { fade, fault: blush } of this.skins.values()) {
-      fade.value += ((background ? 1 : 0) - fade.value) * 0.18;
+      fade.value += (background - fade.value) * 0.18;
       blush.value += ((fault ? 1 : 0) - blush.value) * 0.18;
     }
     this.ghost.strength.value = selected ? 1.5 : background ? 0.35 : 1;

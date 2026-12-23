@@ -26,6 +26,7 @@ const gears = (rows: GearRow[]): GearSpec[] =>
     width,
     finish,
     pressureAngle: STANDARD_PRESSURE_ANGLE,
+    ...(shaftId === 'motion' || shaftId === 'hour' || label === 'Cannon pinion' ? { motion: true } : {}),
   }));
 
 type Point = { x: number; y: number };

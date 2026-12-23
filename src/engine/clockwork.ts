@@ -152,8 +152,9 @@ export class Clockwork {
     return trim / period;
   }
 
-  /** Beats the wheels need for one turn of the minute hand. */
+  /** Beats the wheels need for one turn of the minute hand. Without a drive it never comes round. */
   private get beatsPerTurn() {
+    if (this.minute.ratio === 0 || this.escape.ratio === 0) return Number.POSITIVE_INFINITY;
     return 2 * this.escapement.teeth * Math.abs(this.escape.ratio / this.minute.ratio);
   }
 

@@ -1,8 +1,10 @@
 import { rootRadius, tipRadius, type Vec2 } from './gear';
 import {
   BRAKE,
+  type ClockSpec,
   ESCAPE,
   type GearSpec,
+  hasBrake,
   type Machine,
   type PlanetarySpec,
   ringTeeth,
@@ -24,6 +26,7 @@ export const ringOuterRadius = (p: PlanetarySpec) =>
 /** Layers a shaft runs through. Shafts that meet in a planetary stage each take one side of it. */
 export function shaftSpan(machine: Machine, shaftId: string): { from: number; to: number } {
   const shaft = machine.shafts.find((s) => s.id === shaftId);
+  if (machine.clock && shaft?.from === undefined) return clockSpan(machine, machine.clock, shaftId);
   let from = shaft?.from ?? Number.NEGATIVE_INFINITY;
   let to = shaft?.to ?? Number.POSITIVE_INFINITY;
   for (const p of machine.planetaries) {
@@ -31,6 +34,15 @@ export function shaftSpan(machine: Machine, shaftId: string): { from: number; to
     if (p.carrierShaftId === shaftId) from = Math.max(from, p.layer);
   }
   return { from, to };
+}
+
+/** The arbors of a clock are only as long as they need to be, and those with hands reach the dial. */
+function clockSpan(machine: Machine, clock: ClockSpec, shaftId: string): { from: number; to: number } {
+  const layers = machine.gears.filter((g) => g.shaftId === shaftId).map((g) => g.layer);
+  if (shaftId === machine.brake.shaftId) layers.push(clock.escapement.layer);
+  if (layers.length === 0) layers.push(0);
+  const shown = Object.values(clock.hands).includes(shaftId);
+  return { from: Math.min(...layers), to: shown ? topLayer(machine) : Math.max(...layers) };
 }
 
 /** Thinner shafts for smaller gears, so there is always metal left around the bore. */
@@ -89,8 +101,13 @@ export function discsOf(machine: Machine): Disc[] {
   ];
 }
 
-export const topLayer = (machine: Machine) =>
-  Math.max(0, ...machine.gears.map((g) => g.layer), ...machine.planetaries.map((p) => p.layer));
+export function topLayer(machine: Machine): number {
+  const { clock } = machine;
+  const layers = [...machine.gears, ...machine.planetaries].map((p) => p.layer);
+  if (clock) layers.push(clock.escapement.layer);
+  if (clock?.oscillator.type === 'balance') layers.push(clock.oscillator.layer);
+  return Math.max(0, ...layers);
+}
 
 export interface Bounds {
   left: number;
@@ -106,7 +123,11 @@ export function boundsOf(machine: Machine): Bounds {
       x: s.x,
       y: s.y,
       radius:
-        s.id === machine.brake.shaftId ? BRAKE_RADIUS : s.id === machine.motor.shaftId ? MOTOR_RADIUS : 14,
+        s.id === machine.brake.shaftId && hasBrake(machine)
+          ? BRAKE_RADIUS
+          : s.id === machine.motor.shaftId
+            ? MOTOR_RADIUS
+            : 14,
     })),
   ];
   return {

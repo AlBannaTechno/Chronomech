@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { removePart } from '../engine/edit';
-import { BRAKE, MOTOR } from '../engine/machine';
+import { canRemove, removePart } from '../engine/edit';
 import { type Mode, useStore } from '../state/store';
 import { Choice } from './Choice';
 import { DesignDock } from './DesignDock';
@@ -12,26 +11,32 @@ import { PartsList } from './PartsList';
 import { Rail } from './Rail';
 import { ShaftBand } from './ShaftBand';
 import { Stage } from './Stage';
+import { Start } from './Start';
 import { endTour, moveTour } from './Tour';
+import { Carried, Tray } from './Tray';
 import { ViewBar } from './ViewBar';
 
 const MODES = [
+  { value: 'design', label: 'Build' },
   { value: 'run', label: 'Run' },
-  { value: 'design', label: 'Design' },
 ] as const;
-type Panel = 'machines' | 'parts';
+type Panel = 'add' | 'machines' | 'parts';
 const PANELS: { id: Panel; label: string }[] = [
-  { id: 'machines', label: 'Machines' },
+  { id: 'add', label: 'Add' },
   { id: 'parts', label: 'Parts' },
+  { id: 'machines', label: 'Designs' },
 ];
 
 function onKey(e: KeyboardEvent) {
-  const { mode, machine, selected, running, tour, wide, set, edit, undo, redo } = useStore.getState();
+  const { mode, machine, selected, running, tour, wide, start, carry, set, edit, undo, redo } =
+    useStore.getState();
   const target = e.target instanceof Element ? e.target : null;
   if (target?.closest('select, input:not([type="range"], [type="radio"])')) return;
 
+  if (start) return;
   if (e.code === 'Escape') {
-    if (tour !== null) endTour();
+    if (carry) set({ carry: null });
+    else if (tour !== null) endTour();
     else if (selected) set({ selected: null });
     else if (wide) set({ wide: false });
   } else if (tour !== null && e.code === 'ArrowRight' && !target?.closest('input')) moveTour(1);
@@ -40,8 +45,8 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault();
     if (e.shiftKey) redo();
     else undo();
-  } else if (mode === 'design' && !machine.clock && (e.code === 'Backspace' || e.code === 'Delete')) {
-    if (selected && selected !== MOTOR && selected !== BRAKE) edit(removePart(machine, selected), null);
+  } else if (mode === 'design' && (e.code === 'Backspace' || e.code === 'Delete')) {
+    if (selected && canRemove(machine, selected)) edit(removePart(machine, selected), null);
   } else if (mode === 'run' && e.code === 'Space' && !target?.closest('button, input')) {
     e.preventDefault();
     set({ running: !running });
@@ -49,34 +54,45 @@ function onKey(e: KeyboardEvent) {
 }
 
 export function App() {
-  const { mode, wide, tour, selected, set } = useStore();
-  // Closed at first on small windows, where the list would cover the model.
-  const [panel, setPanel] = useState<Panel | null>(() => (window.innerWidth < 1100 ? null : 'machines'));
+  const { mode, wide, tour, selected, start, set } = useStore();
+  const [panel, setPanel] = useState<Panel | null>(() => 'add');
 
   useEffect(() => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // The way back from running to building is also the way back to the tray.
+  useEffect(() => {
+    setPanel((open) => open && (mode === 'design' ? 'add' : 'parts'));
+  }, [mode]);
+
   const change = (next: Mode) => {
     // Leaving the tour puts back what it changed.
     if (tour !== null) endTour();
     set({ mode: next, wide: false, slice: 0 });
-    if (panel) setPanel(next === 'design' ? 'parts' : 'machines');
   };
+  if (start)
+    return (
+      <main>
+        <Stage />
+        <Start />
+      </main>
+    );
 
   return (
     <main
       data-mode={mode}
       data-wide={wide}
-      data-detail={mode === 'design' || tour !== null || selected !== null}
+      data-panel={panel !== null}
+      data-detail={tour !== null || selected !== null}
     >
       <Stage />
       <div className="left card">
         <h1>Chronomech</h1>
         <Choice name="mode" legend="Mode" quiet value={mode} options={MODES} onChange={change} />
         <div className="tabs">
-          {PANELS.map((p) => (
+          {PANELS.filter((p) => mode === 'design' || p.id !== 'add').map((p) => (
             <button
               type="button"
               key={p.id}
@@ -87,6 +103,7 @@ export function App() {
             </button>
           ))}
         </div>
+        {panel === 'add' && mode === 'design' && <Tray />}
         {panel === 'machines' && <Library />}
         {panel === 'parts' && <PartsList />}
       </div>
@@ -94,9 +111,16 @@ export function App() {
       <ViewBar />
       {mode === 'design' ? <Editor /> : <Inspector />}
       <footer className="card">
-        <ShaftBand />
-        {mode === 'design' ? <DesignDock /> : <Dock />}
+        {mode === 'design' ? (
+          <DesignDock />
+        ) : (
+          <>
+            <ShaftBand />
+            <Dock />
+          </>
+        )}
       </footer>
+      <Carried />
     </main>
   );
 }

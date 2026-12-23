@@ -21,7 +21,7 @@ import {
   shaftSpan,
   topLayer,
 } from '../engine/layout';
-import { BRAKE, type GearSpec, MOTOR, type PlanetarySpec, type Side } from '../engine/machine';
+import { BRAKE, type GearSpec, hasBrake, MOTOR, type PlanetarySpec, type Side } from '../engine/machine';
 import { contactPoints } from '../engine/meshing';
 import type { Look } from '../state/store';
 import { energyColor, energyLevel } from './energyColor';
@@ -30,7 +30,7 @@ import { brakeUnit, framePlate, jewel, motorBody, rod, solid } from './hardware'
 import { frameFade, frameMetal, ink, xray } from './materials';
 import { PlanetaryModel } from './PlanetaryModel';
 import { FLOOR_Y } from './studio';
-import { type Frame, MM, type View } from './View';
+import { type Frame, MM, recede, type View } from './View';
 
 const TAU = Math.PI * 2;
 const LAYER_PITCH = 26;
@@ -178,7 +178,8 @@ export class MachineView implements View {
     this.brakeDisc.position.set(b.x, b.y, 0);
     this.brakeDisc.rotation.y = brake.calipers.rotation.y;
     this.addHitbox(MOTOR, MOTOR_RADIUS, 62, m.x, m.y);
-    this.addHitbox(BRAKE, BRAKE_RADIUS - 4, 16, b.x, b.y);
+    brake.calipers.visible = this.brakeDisc.visible = hasBrake(machine);
+    if (hasBrake(machine)) this.addHitbox(BRAKE, BRAKE_RADIUS - 4, 16, b.x, b.y);
 
     this.frame.add(
       this.back,
@@ -307,6 +308,10 @@ export class MachineView implements View {
     return (this.hitbox(id)?.position.z ?? 0) * MM;
   }
 
+  layerDepth(layer: number, explode: number): number {
+    return this.depths(explode).layer(layer) * MM;
+  }
+
   /** Where the number of a part sits, in world space. */
   anchor(id: string, out: Vector3): Vector3 {
     const box = this.hitbox(id);
@@ -360,7 +365,7 @@ export class MachineView implements View {
     const spread = explode * EXPLODED_GAP * 0.5;
     const outside = (side: Side) => {
       const motor = this.sides.motor === side ? 72 : 0;
-      const brake = this.sides.brake === side ? 28 : 0;
+      const brake = hasBrake(this.train.machine) && this.sides.brake === side ? 28 : 0;
       return Math.max(motor, brake, 4) + spread;
     };
     return { back: (back - outside('back')) * MM, front: (front + outside('front')) * MM };
@@ -374,7 +379,7 @@ export class MachineView implements View {
     const { motor, brake } = this.bin;
 
     const selectedInside = frame.selected !== null && frame.selected !== MOTOR && frame.selected !== BRAKE;
-    frameFade.value += ((selectedInside ? 1 : 0) - frameFade.value) * 0.18;
+    frameFade.value += ((selectedInside ? recede(frame, false) : 0) - frameFade.value) * 0.18;
     frameXray.strength.value = selectedInside ? 0.35 : 0.7;
     // The frame is cut to fit once a drag ends; until then it would only be in the way.
     const dragging = frame.drag !== null;
@@ -436,7 +441,7 @@ export class MachineView implements View {
         model.update({
           moved: Math.abs(frame.delta * ratio),
           selected: gear.id === frame.selected,
-          background: frame.selected !== null && gear.id !== frame.selected,
+          background: recede(frame, gear.id === frame.selected),
           annotated: frame.annotations,
           fault: frame.faults.has(gear.id),
         });
@@ -456,7 +461,7 @@ export class MachineView implements View {
       model.update(frame.angle, {
         moved: Math.abs(frame.delta),
         selected: spec.id === frame.selected,
-        background: frame.selected !== null && spec.id !== frame.selected,
+        background: recede(frame, spec.id === frame.selected),
         annotated: frame.annotations,
         fault: frame.faults.has(spec.id),
       });

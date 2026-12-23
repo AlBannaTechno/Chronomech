@@ -1,15 +1,27 @@
+import { mend } from '../state/build';
 import { useStore } from '../state/store';
 import { useAnalysis } from '../state/useTrain';
+import { Icon } from './Icon';
+import { nextStep } from './nextStep';
 
-/** Bottom bar in design mode: history and faults. */
+/** Bottom bar while building: history, the next step, and the way to run it. */
 export function DesignDock() {
-  const { past, future, undo, redo, set } = useStore();
-  const { issues } = useAnalysis();
+  const { machine, past, future, undo, redo, set, edit } = useStore();
+  const { issues, train } = useAnalysis();
+  const step = nextStep(train, issues);
+  const { action } = step;
   const errors = issues.filter((i) => i.level === 'error');
-  const listed = [...errors, ...issues.filter((i) => i.level === 'note')];
+  const loose = issues.filter((i) => i.level === 'note' && i.text.startsWith('Nothing drives'));
+
+  const help = () => {
+    if (!action) return;
+    const next = action.apply?.(machine);
+    if (next) edit(next, null);
+    else if (action.apply || !mend(machine)) set({ notice: action.otherwise });
+  };
 
   return (
-    <section className="design-dock" aria-label="Design tools">
+    <section className="design-dock" aria-label="Build tools">
       <div className="history">
         <button type="button" disabled={past.length === 0} onClick={undo}>
           Undo
@@ -18,27 +30,37 @@ export function DesignDock() {
           Redo
         </button>
       </div>
-      <div className="checks">
-        <h3 data-ok={errors.length === 0}>
-          {errors.length === 0
-            ? 'Ready to run'
-            : `${errors.length} ${errors.length === 1 ? 'problem' : 'problems'} to fix`}
-        </h3>
-        <ul>
-          {listed.map((i) => (
-            <li key={i.text} data-level={i.level}>
-              {i.parts[0] ? (
+      <div className="next" data-fault={errors.length > 0}>
+        <div>
+          <h3 role="status">{step.title}</h3>
+          {step.text && <p>{step.text}</p>}
+          <ul>
+            {[...errors, ...loose].slice(0, 2).map((i) => (
+              <li key={i.text}>
                 <button type="button" onClick={() => set({ selected: i.parts[0] ?? null })}>
                   {i.text}
                 </button>
-              ) : (
-                i.text
-              )}
-            </li>
-          ))}
-          {listed.length === 0 && <li>Every gear meshes and nothing collides.</li>}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {action && (
+          <button type="button" className={errors.length > 0 ? 'help fix' : 'help'} onClick={help}>
+            {action.label}
+          </button>
+        )}
       </div>
+      <button
+        type="button"
+        className="main go"
+        data-ready={step.ready}
+        onClick={() =>
+          set({ mode: 'run', running: true, selected: null, slice: 0, camera: { preset: 'overview' } })
+        }
+      >
+        <Icon name="play" />
+        Run it
+      </button>
     </section>
   );
 }

@@ -595,6 +595,11 @@ h1 {
 .steps [data-done="true"] {
   background: var(--bronze);
 }
+.again {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+}
 .turnpage {
   display: grid;
   grid-template-columns: 1fr 1.6fr;
@@ -606,6 +611,9 @@ h1 {
 }
 .turnpage button:first-child:enabled:hover {
   background: var(--hover);
+}
+.figure[hidden] {
+  display: none;
 }
 .figure {
   margin: 14px 0 12px;
@@ -919,6 +927,15 @@ footer {
   min-height: 40px;
   border-top: 1px solid var(--line);
 }
+.field .choice > div {
+  grid-auto-columns: minmax(38px, 1fr);
+}
+.inspector header + .hint {
+  margin-top: 8px;
+}
+.fields + .hint {
+  margin-top: 14px;
+}
 .field > label,
 .field > span {
   color: var(--quiet);
@@ -965,7 +982,6 @@ footer {
 }
 .stepper button:enabled:hover,
 .actions button:enabled:hover,
-.pair button:enabled:hover,
 .history button:enabled:hover {
   background: #fffaf2;
 }
@@ -1047,11 +1063,10 @@ footer {
 }
 .design-dock {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 32px;
+  grid-template-columns: auto 1fr auto;
+  gap: 28px;
   align-items: center;
-  height: 60px;
-  margin-top: 18px;
+  min-height: 60px;
 }
 .history {
   display: flex;
@@ -1061,33 +1076,234 @@ footer {
   min-height: 42px;
   padding: 0 18px;
 }
-.checks {
-  align-self: start;
+.next {
+  display: flex;
+  align-items: center;
+  gap: 24px;
   min-width: 0;
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
 }
-.checks h3 {
+.next h3 {
+  font: var(--title);
+}
+.next[data-fault="true"] h3 {
   color: var(--sienna);
 }
-.checks h3[data-ok="true"] {
-  color: var(--ink);
-}
-/* Two rows that continue sideways, so the bar keeps its height however long the list is. */
-.checks ul {
-  display: grid;
-  grid-template-rows: repeat(2, 20px);
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
-  column-gap: 32px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.checks li {
+.next :is(p, li) {
   color: var(--quiet);
 }
-.checks li button:hover {
+.next li button {
+  text-align: left;
+}
+.next li button:hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.help {
+  flex: none;
+  min-height: 42px;
+  padding: 0 20px;
+  font: var(--strong);
+  background: var(--chosen);
+  border-radius: 21px;
+}
+.help:hover {
+  background: #d8c8b2;
+}
+.go {
+  min-width: 132px;
+  min-height: 48px;
+  padding: 0 24px 0 16px;
+  border-radius: 24px;
+}
+/* Always there, but it only calls for attention once there is something to run. */
+.go[data-ready="false"] {
+  color: var(--ink);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.go[data-ready="false"]:hover {
+  background: var(--hover);
+}
+
+.tray {
+  margin: 0 -8px;
+  padding: 10px 8px 4px;
+}
+.tray h3 {
+  margin: 14px 0 6px;
+}
+.tray > .hint + h3 {
+  margin-top: 10px;
+}
+.tray h3 + div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.tray button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 64px;
+  padding: 6px 2px;
+  background: var(--hover);
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.tray button:hover {
+  background: var(--chosen);
+}
+.tray [data-in-use="true"] {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--bronze);
+}
+.tray .icon {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 3px;
+  color: var(--bronze);
+  stroke-width: 1.4;
+}
+.gear-picture {
+  width: 44px;
+  height: 44px;
+  fill: #b58453;
+  stroke: #7d5a34;
+}
+.gear-picture[data-small="true"] {
+  fill: #b5b0a9;
+  stroke: #77716a;
+}
+.gear-picture circle {
+  fill: var(--hover);
+}
+.carried {
+  position: fixed;
+  z-index: 10;
+  max-width: 300px;
+  padding: 6px 14px;
+  background: var(--card);
+  border-radius: 9px;
+  box-shadow: 0 2px 10px rgb(80 58 38 / 0.25);
+  pointer-events: none;
+  transform: translate(18px, 14px);
+}
+.carried b {
+  margin-right: 8px;
+  font: var(--strong);
+}
+.new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: calc(100% - 20px);
+  min-height: 38px;
+  margin: 4px 10px 8px;
+  font: var(--strong);
+  background: var(--chosen);
+  border-radius: 19px;
+}
+.new:hover {
+  background: #d8c8b2;
+}
+
+.start {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  padding: 32px;
+  background: var(--paper);
+}
+.start > div {
+  width: min(100%, 1040px);
+  margin: auto;
+}
+.start header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.start h2 {
+  margin: 28px 0 24px;
+  font: var(--figure);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.start h3 {
+  margin: 32px 0 12px;
+}
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.kinds li {
+  display: grid;
+}
+.kinds button {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 14px;
+  text-align: left;
+  transition: translate 0.15s;
+}
+.kinds button:hover {
+  translate: 0 -3px;
+}
+.kinds img {
+  width: 100%;
+  height: 230px;
+  object-fit: cover;
+  margin-bottom: 14px;
+  border-radius: 10px;
+}
+.kinds b,
+.kinds span:not(.main) {
+  padding: 0 8px;
+}
+.kinds b {
+  font: var(--name);
+}
+.kinds span {
+  margin: 4px 0 18px;
+  color: var(--quiet);
+}
+.kinds .main {
+  margin: auto 0 0;
+  color: var(--card);
+}
+.kinds button:hover .main {
+  background: #4a3d33;
+}
+.finished {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.finished button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 18px 0 6px;
+  background: var(--card);
+  border-radius: 26px;
+}
+.finished button:hover {
+  background: var(--chosen);
+}
+.finished :is(img, .sketch) {
+  width: 40px;
+  height: 40px;
+  background: var(--paper);
+  border-radius: 50%;
 }
 .drag-hint {
   position: absolute;
@@ -1120,6 +1336,34 @@ footer {
   .rail button {
     padding: 4px 0 3px;
   }
+  .tray h3 {
+    margin: 8px 0 4px;
+  }
+  .tray button {
+    min-height: 50px;
+    padding: 4px 2px;
+  }
+  .tray .icon {
+    width: 24px;
+    height: 24px;
+    margin-bottom: 0;
+  }
+  .gear-picture {
+    width: 34px;
+    height: 34px;
+  }
+  .start {
+    padding: 20px 32px;
+  }
+  .start h2 {
+    margin: 12px 0 16px;
+  }
+  .start h3 {
+    margin: 20px 0 10px;
+  }
+  .kinds img {
+    height: 190px;
+  }
   .parts button {
     min-height: 30px;
   }
@@ -1140,17 +1384,29 @@ footer {
   }
   main {
     grid-template:
-      "left view" auto
+      "left view" 90px
       "rail clear" minmax(0, 1fr)
       "foot foot" auto / 68px minmax(0, 1fr);
     gap: 10px;
+  }
+  /* An open panel takes the place of the tools, not of the model. */
+  main[data-panel="true"] {
+    grid-template:
+      "left view" 44px
+      "left clear" minmax(0, 1fr)
+      "foot foot" auto / 264px minmax(0, 1fr);
+  }
+  main[data-panel="true"] .rail {
+    display: none;
+  }
+  main[data-panel="false"] .left {
+    height: max-content;
+    max-height: none;
   }
   .left {
     justify-self: start;
     z-index: 4;
     width: 264px;
-    height: max-content;
-    max-height: calc(100dvh - 24px);
   }
   .viewbar {
     justify-self: end;
@@ -1160,7 +1416,7 @@ footer {
     margin-top: 6px;
     border-bottom-color: transparent;
   }
-  h1 {
+  .left h1 {
     display: none;
   }
   .left > .choice {
@@ -1200,6 +1456,13 @@ footer {
   }
   .dock > .choice {
     margin-left: 0;
+  }
+  .design-dock,
+  .next {
+    gap: 14px;
+  }
+  .next {
+    padding-left: 14px;
   }
   .band li {
     gap: 0 12px;

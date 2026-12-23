@@ -3,6 +3,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { builtinAOContext, mrt, normalView, pass, screenUV } from 'three/tsl';
 import {
   ClippingGroup,
+  Color,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
@@ -14,13 +15,18 @@ import {
   Vector3,
   WebGPURenderer,
 } from 'three/webgpu';
+import { addGearAt, blocked, type Spot, spotFor } from '../engine/build';
 import { Clockwork } from '../engine/clockwork';
 import { Drivetrain } from '../engine/drivetrain';
-import { dragGroup, moveShafts, snap } from '../engine/edit';
-import { BRAKE, type Machine, MOTOR } from '../engine/machine';
+import { dragGroup, finishFor, moveShafts, snap } from '../engine/edit';
+import { STANDARD_PRESSURE_ANGLE, tipRadius } from '../engine/gear';
+import { type Machine, partsOf } from '../engine/machine';
+import { meshPhase } from '../engine/meshing';
+import { placePart } from '../state/build';
 import { type CameraPreset, type Look, useStore } from '../state/store';
 import { analyse } from '../state/useTrain';
 import { ClockView } from './ClockView';
+import { GearModel } from './GearModel';
 import { MachineView, PartsBin } from './MachineView';
 import { setSectioned } from './materials';
 import { tick } from './sound';
@@ -38,6 +44,8 @@ const VIEWS: Record<CameraPreset, Vector3> = {
 /** Camera distance for a machine of `VIEW_SIZE`; others scale from it. */
 const VIEW_DISTANCE = 8.2;
 const VIEW_SIZE = { width: 450, height: 270 };
+/** Share of that size below which a gearbox is not framed any closer. */
+const SMALLEST_BENCH = 0.8;
 /** A clock is read from the front, so its first view is turned less. */
 const CLOCK_OVERVIEW = new Vector3(-0.42, 0.1, 1);
 /** Turntable speed, in OrbitControls units: 1 is one turn a minute. */
@@ -50,6 +58,7 @@ const ENTRANCE = 1.15;
 const SNAP_REACH = 16;
 /** Width over height that a machine needs at the default distance. */
 const FULL_ASPECT = 1.3;
+const WARM_UP = 3;
 const MIN_PIXEL_RATIO = 0.75;
 
 interface Drag {
@@ -91,6 +100,8 @@ export class Viewport {
   private studio: Studio | null = null;
   private faults: ReadonlySet<string> = new Set();
   private drag: Drag | null = null;
+  private ghost: { key: string; model: GearModel } | null = null;
+  private readonly raycaster = new Raycaster();
   private viewScale = 1;
   private readonly resizer = new ResizeObserver(() => this.resize());
   private readonly cleanup = new AbortController();
@@ -103,6 +114,8 @@ export class Viewport {
   private entering = false;
   /** Seconds until the turntable may move again. */
   private rest = 0;
+  /** Frames drawn so far. */
+  private warmth = 0;
   private selected: string | null = null;
   private released = 0;
   private windUp = useStore.getState().windUp;
@@ -245,7 +258,9 @@ export class Viewport {
     const closer = this.view.round ? 0.72 : 0.92;
     const width = this.view.size.width * closer;
     const height = this.view.size.height * closer;
-    const size = Math.max(width / VIEW_SIZE.width, height / VIEW_SIZE.height);
+    // A gearbox that has just been started needs room around it for what is still to come.
+    const least = this.view.round ? 0 : SMALLEST_BENCH;
+    const size = Math.max(width / VIEW_SIZE.width, height / VIEW_SIZE.height, least);
     // Small machines are about as deep as large ones, so the camera closes in on them less.
     this.viewScale = Math.max(size, 0.3 + 0.7 * size);
     this.controls.minDistance = 1.6 * Math.min(1, this.viewScale);
@@ -328,6 +343,125 @@ export class Viewport {
       t: 0,
       seconds,
     };
+  }
+
+  /** Shows where a part from the tray would go, and says so. */
+  private preview() {
+    const { carry, machine, set, mode } = useStore.getState();
+    const spot =
+      mode === 'design' && carry?.over && carry.item.teeth ? this.gearSpot(carry.item.teeth, carry) : null;
+    if (!spot || !carry?.item.teeth) {
+      this.ghost?.model.group.removeFromParent();
+      this.ghost = null;
+    } else {
+      const { teeth } = carry.item;
+      const key = `${teeth} ${spot.module}`;
+      if (this.ghost?.key !== key) {
+        this.ghost?.model.group.removeFromParent();
+        const shape = {
+          teeth,
+          module: spot.module,
+          pressureAngle: STANDARD_PRESSURE_ANGLE,
+          width: 10,
+          bore: 3,
+        };
+        this.ghost = { key, model: new GearModel(shape, finishFor(teeth), new Color('#0f7a83')) };
+      }
+      const { model } = this.ghost;
+      model.group.position.set(spot.x, spot.y, this.view.layerDepth(spot.layer, this.explode) / MM);
+      model.group.rotation.z = this.meshAngle(spot, teeth);
+      this.view.root.add(model.group);
+      model.update({
+        moved: 0,
+        selected: true,
+        background: 0,
+        annotated: true,
+        fault: blocked(machine, teeth, spot),
+      });
+    }
+    const label = this.carryHint(spot);
+    if (carry && carry.hint !== label) set({ carry: { ...carry, hint: label } });
+  }
+
+  /** Turns the previewed gear so that its teeth fall into the gaps of the gear it would mesh with. */
+  private meshAngle(spot: Spot, teeth: number): number {
+    if (spot.on !== 'mesh') return 0;
+    const mate = this.machine.gears.find((g) => g.id === spot.gearId);
+    if (!mate) return 0;
+    const node = this.train.shaft(mate.shaftId);
+    const turned = this.clockwork ? this.clockwork.turned : this.angle;
+    const direction = Math.atan2(spot.y - node.spec.y, spot.x - node.spec.x);
+    return meshPhase(mate, node.phase + turned * node.ratio, { ...mate, teeth }, direction);
+  }
+
+  private carryHint(spot: Spot | null): string {
+    const { carry, machine } = useStore.getState();
+    if (!carry) return '';
+    const nameOf = (id: string) => partsOf(machine).find((p) => p.id === id)?.label ?? id;
+    if (!carry.over) return 'Drop it on the model';
+    if (!carry.item.teeth) {
+      const gear = this.gearUnder(carry);
+      return gear ? `Goes on the shaft of ${gear.label}` : 'Hold it over a gear';
+    }
+    if (!spot) return '';
+    if (spot.on === 'mesh')
+      return `${blocked(machine, carry.item.teeth, spot) ? 'Tight here, but meshes' : 'Meshes'} with ${nameOf(spot.gearId)}`;
+    if (spot.on === 'shaft') {
+      const on = machine.gears.find((g) => g.shaftId === spot.shaftId);
+      return `On the same shaft as ${on ? on.label : 'this one'}`;
+    }
+    return 'Stands on its own';
+  }
+
+  /** The ray through a point of the window, met with a layer. In machine millimetres. */
+  private onLayer(at: { x: number; y: number }, layer: number): { x: number; y: number } {
+    const box = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new Vector2(
+      ((at.x - box.left) / box.width) * 2 - 1,
+      1 - ((at.y - box.top) / box.height) * 2,
+    );
+    this.raycaster.setFromCamera(pointer, this.camera);
+    const plane = new Plane(new Vector3(0, 0, 1), -this.view.layerDepth(layer, this.explode));
+    const hit = this.raycaster.ray.intersectPlane(plane, new Vector3());
+    return hit ? this.view.root.worldToLocal(hit) : { x: 0, y: 0 };
+  }
+
+  private gearSpot(teeth: number, at: { x: number; y: number }): Spot {
+    return spotFor(
+      this.machine,
+      teeth,
+      (layer) => this.onLayer(at, layer),
+      SNAP_REACH * 1.5 * this.viewScale,
+    );
+  }
+
+  /** The gear whose shaft is nearest to a point that lies on or close to it. */
+  private gearUnder(at: { x: number; y: number }) {
+    const near = this.machine.gears
+      .filter((g) => !g.motion)
+      .map((gear) => {
+        const s = this.train.shaft(gear.shaftId).spec;
+        const p = this.onLayer(at, gear.layer);
+        return { gear, share: Math.hypot(p.x - s.x, p.y - s.y) / (tipRadius(gear) + 12) };
+      })
+      .sort((a, b) => a.share - b.share)[0];
+    return near && near.share < 1.1 ? near.gear : null;
+  }
+
+  /** Puts a part from the tray where it was let go. */
+  private drop() {
+    const { carry, machine, edit, set } = useStore.getState();
+    if (!carry) return;
+    const { item, over, moved } = carry;
+    set({ carry: null });
+    if (!over || !moved) return;
+    if (item.teeth) {
+      const made = addGearAt(machine, item.teeth, this.gearSpot(item.teeth, carry));
+      edit(made.machine, made.id);
+      return;
+    }
+    const gear = this.gearUnder(carry);
+    if (gear) placePart(item, gear.shaftId);
   }
 
   private updateCamera(dt: number) {
@@ -413,10 +547,15 @@ export class Viewport {
       annotations: state.annotations,
       selected: state.selected,
       faults: this.faults,
+      building: state.mode === 'design',
       drag: this.drag?.active ? this.drag : null,
     });
+    this.preview();
     this.updateCamera(dt);
-    this.pipeline?.render();
+    // Nothing of the model shows behind the start screen. A few frames are drawn all the same, so that the
+    // materials are ready and the first machine opens without a wait.
+    if (!state.start || this.warmth < WARM_UP) this.pipeline?.render();
+    this.warmth++;
     this.placeMarkers();
 
     this.sinceTelemetry += dt;
@@ -517,7 +656,7 @@ export class Viewport {
   private listen() {
     const canvas = this.renderer.domElement;
     const { signal } = this.cleanup;
-    const raycaster = new Raycaster();
+    const { raycaster } = this;
     const pointer = new Vector2();
     let pressed = { x: 0, y: 0 };
 
@@ -538,23 +677,28 @@ export class Viewport {
       return hit && this.view.root.worldToLocal(hit);
     };
 
-    canvas.addEventListener(
+    /** Takes hold of a gear, with everything it drives. */
+    const grab = (e: PointerEvent, part: string | null) => {
+      pressed = { x: e.clientX, y: e.clientY };
+      const { mode, machine } = useStore.getState();
+      if (mode !== 'design' || e.button !== 0 || !part) return;
+      const gear = machine.gears.find((g) => g.id === part);
+      const shaftId = gear?.shaftId ?? machine.planetaries.find((p) => p.id === part)?.sunShaftId;
+      const from = onPlane(e, part);
+      if (!shaftId || gear?.motion || !from) return;
+      this.controls.enabled = false;
+      canvas.setPointerCapture(e.pointerId);
+      this.drag = { part, shaftId, shafts: dragGroup(machine, shaftId), from, dx: 0, dy: 0, active: false };
+    };
+    canvas.addEventListener('pointerdown', (e) => grab(e, partAt(e)), { signal, capture: true });
+    // The dots lie on the gears, so they are handles as well.
+    this.options.markers.addEventListener(
       'pointerdown',
       (e) => {
-        pressed = { x: e.clientX, y: e.clientY };
-        const { mode, machine } = useStore.getState();
-        const part = mode === 'design' && !machine.clock && e.button === 0 ? partAt(e) : null;
-        const shaftId =
-          machine.gears.find((g) => g.id === part)?.shaftId ??
-          machine.planetaries.find((p) => p.id === part)?.sunShaftId;
-        if (!part || !shaftId || part === MOTOR || part === BRAKE) return;
-        const from = onPlane(e, part);
-        if (!from) return;
-        this.controls.enabled = false;
-        canvas.setPointerCapture(e.pointerId);
-        this.drag = { part, shaftId, shafts: dragGroup(machine, shaftId), from, dx: 0, dy: 0, active: false };
+        const dot = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-part]') : null;
+        grab(e, dot?.dataset.part ?? null);
       },
-      { signal, capture: true },
+      { signal },
     );
     canvas.addEventListener(
       'pointermove',
@@ -593,12 +737,29 @@ export class Viewport {
         set({ drag: null });
         if (e.type === 'pointerup') edit(moveShafts(machine, drag.shafts, drag.dx, drag.dy), drag.part);
       } else if (e.type === 'pointerup' && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) <= 5) {
-        select(partAt(e));
+        select(drag?.part ?? partAt(e));
       }
     };
     canvas.addEventListener('pointerleave', () => useStore.getState().set({ hovered: null }), { signal });
     canvas.addEventListener('pointerup', release, { signal });
     canvas.addEventListener('pointercancel', release, { signal });
+
+    // Parts from the tray are carried over the whole window, whatever they pass on the way.
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        const { carry, set } = useStore.getState();
+        if (!carry) return;
+        const moved = carry.moved || Math.hypot(e.clientX - carry.x, e.clientY - carry.y) > 5;
+        if (!moved) return;
+        const over =
+          e.target === canvas || document.elementFromPoint(e.clientX, e.clientY)?.closest('.stage') !== null;
+        set({ carry: { ...carry, x: e.clientX, y: e.clientY, moved, over } });
+      },
+      { signal },
+    );
+    window.addEventListener('pointerup', () => this.drop(), { signal });
+    window.addEventListener('pointercancel', () => useStore.getState().set({ carry: null }), { signal });
   }
 }
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { type End, type Power, refit } from '../engine/build';
 import { pocket } from '../engine/clocks';
 import { type ClockReading, EARTH_GRAVITY } from '../engine/clockwork';
 import { Drivetrain, type ShaftReading } from '../engine/drivetrain';
@@ -13,6 +14,24 @@ export interface Telemetry {
   shafts: Record<string, ShaftReading>;
   stalled: boolean;
   clock: ClockReading | null;
+}
+
+/** What the tray offers. Gears have a tooth count, everything else goes on a shaft. */
+export interface TrayItem {
+  id: 'gear' | Power | End | 'hands' | 'stage' | 'planetary';
+  label: string;
+  teeth?: number;
+}
+
+export interface Carry {
+  item: TrayItem;
+  /** Pointer in the window. */
+  x: number;
+  y: number;
+  /** Whether it has left the spot where it was picked up. Until then it may still be a click. */
+  moved: boolean;
+  over: boolean;
+  hint: string;
 }
 
 interface State {
@@ -40,6 +59,12 @@ interface State {
   wide: boolean;
   /** Step of the guided tour, or null when it is closed. */
   tour: number | null;
+  /** The first screen, where a person picks what to build. */
+  start: boolean;
+  /** One line about what just happened, or why it did not. */
+  notice: string | null;
+  /** A part on its way from the tray to the model. */
+  carry: Carry | null;
   /** Speeds chosen before the tour, put back when it ends. */
   before: { pace: number; slowdown: number };
   look: Look;
@@ -79,7 +104,10 @@ const easyLoad = (machine: Machine) => {
   const { capacity } = new Drivetrain(machine);
   return Number.isFinite(capacity) ? Number((capacity * 0.26).toPrecision(2)) : 0;
 };
-const first = loadCurrent() ?? pocket;
+const stored = loadCurrent();
+const first = stored ?? pocket;
+/** Whether there is work from an earlier visit to go on with. */
+export const resumed = stored !== null;
 
 const hasPart = (machine: Machine, id: string | null) =>
   id === null || partsOf(machine).some((p) => p.id === id);
@@ -93,7 +121,7 @@ export const useStore = create<State>()((set) => {
     machine: first,
     past: [],
     future: [],
-    mode: 'run',
+    mode: 'design',
     running: true,
     throttle: 1,
     loadTorque: easyLoad(first),
@@ -107,6 +135,9 @@ export const useStore = create<State>()((set) => {
     sound: false,
     wide: false,
     tour: null,
+    start: true,
+    notice: null,
+    carry: null,
     before: { pace: 1, slowdown: 120 },
     look: 'solid',
     annotations: true,
@@ -120,13 +151,19 @@ export const useStore = create<State>()((set) => {
     set,
     edit: (machine, selected) =>
       set((s) =>
-        machine === s.machine ? s : swap(s, machine, [...s.past, s.machine].slice(-HISTORY), [], selected),
+        machine === s.machine
+          ? s
+          : {
+              ...swap(s, refit(machine), [...s.past, s.machine].slice(-HISTORY), [], selected),
+              notice: null,
+            },
       ),
     open: (machine) =>
       set((s) => ({
         ...swap(s, machine, [...s.past, s.machine].slice(-HISTORY), [], null),
         loadTorque: easyLoad(machine),
         running: true,
+        start: false,
         pace: 1,
         trim: 0,
         gravity: EARTH_GRAVITY,

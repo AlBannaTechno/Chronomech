@@ -62,7 +62,8 @@ export interface GearState {
   /** How far the gear turned since the last frame, radians. */
   moved: number;
   selected: boolean;
-  background: boolean;
+  /** How far it steps back while another part is selected, 0 to 1. */
+  background: number;
   annotated: boolean;
   fault: boolean;
 }
@@ -128,7 +129,7 @@ export class GearModel {
   }
 
   update({ moved, selected, background, annotated, fault }: GearState) {
-    this.metal.fade.value += ((background ? 1 : 0) - this.metal.fade.value) * EASE;
+    this.metal.fade.value += (background - this.metal.fade.value) * EASE;
     this.metal.fault.value += ((fault ? 1 : 0) - this.metal.fault.value) * EASE;
     this.ghost.strength.value = selected ? 1.5 : background ? 0.35 : 1;
     this.line.opacity.value = selected ? 1 : !annotated ? 0 : background ? 0.25 : 0.9;

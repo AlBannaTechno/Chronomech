@@ -21,7 +21,10 @@ export interface ShaftSpec {
   /** Position of the axis in the plane of the gears, mm. */
   x: number;
   y: number;
-  /** First and last layer the shaft runs through. Left out, it reaches both plates. */
+  /**
+   * First and last layer the shaft runs through. Left out, it reaches both plates of a gearbox, and in a
+   * clock just far enough for what it carries.
+   */
   from?: number;
   to?: number;
 }
@@ -37,6 +40,8 @@ export interface GearSpec extends ToothSpec {
   /** Face width, mm. */
   width: number;
   finish: GearFinish;
+  /** One of the four wheels under the dial that drive the hour hand. They come with the hands. */
+  motion?: boolean;
 }
 
 /**
@@ -154,7 +159,7 @@ const gearParts = (machine: Machine): Part[] =>
     id: g.id,
     label: g.label,
     teeth: String(g.teeth),
-    minor: machine.clock && (g.teeth < 16 || g.layer >= 4 || g.shaftId === machine.motor.shaftId),
+    minor: machine.clock && (g.teeth < 16 || g.motion || g.shaftId === machine.motor.shaftId),
   }));
 
 const clockParts = (machine: Machine, clock: ClockSpec): Part[] => [
@@ -165,6 +170,8 @@ const clockParts = (machine: Machine, clock: ClockSpec): Part[] => [
   { id: BRAKE, label: clock.oscillator.type === 'balance' ? 'Balance wheel' : 'Pendulum' },
   { id: HANDS, label: 'Hands' },
 ];
+
+export const hasBrake = (machine: Machine) => machine.motor.shaftId !== machine.brake.shaftId;
 
 /** Everything a person can select. */
 export const partsOf = (machine: Machine): Part[] =>
@@ -178,5 +185,6 @@ export const partsOf = (machine: Machine): Part[] =>
           label: p.label,
           teeth: `${p.sunTeeth}/${p.planetTeeth}/${ringTeeth(p)}`,
         })),
-        { id: BRAKE, label: 'Brake' },
+        // Until the train has two ends there is nothing for the brake to do.
+        ...(hasBrake(machine) ? [{ id: BRAKE, label: 'Brake' }] : []),
       ];

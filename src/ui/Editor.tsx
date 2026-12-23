@@ -1,9 +1,9 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { setHands, turnBalance } from '../engine/build';
 import type { Drivetrain } from '../engine/drivetrain';
 import {
   addGearOnShaft,
   addMeshingGear,
-  addPlanetary,
   attachBrake,
   attachMotor,
   directionOf,
@@ -15,11 +15,14 @@ import {
   updateGear,
   updatePlanetary,
 } from '../engine/edit';
-import { mountingSides, shaftSpan } from '../engine/layout';
+import { mountingSides } from '../engine/layout';
 import {
   BRAKE,
+  type ClockSpec,
   type GearFinish,
   type GearSpec,
+  HANDS,
+  hasBrake,
   type Machine,
   MOTOR,
   type PlanetarySpec,
@@ -57,7 +60,7 @@ export function Editor() {
   return (
     <aside className="inspector card" aria-label="Edit part" data-part={part !== undefined}>
       <header>
-        <h2>{part?.label ?? 'Design'}</h2>
+        <h2>{part?.label ?? machine.name}</h2>
         {part && (
           <button
             type="button"
@@ -72,13 +75,7 @@ export function Editor() {
       {gear && <GearEditor key={gear.id} gear={gear} train={train} />}
       {planetary && <PlanetaryEditor key={planetary.id} stage={planetary} />}
       {!gear && !planetary && machine.clock && (
-        <>
-          <p className="about">
-            One winding lasts {duration(runTime(train, machine.clock))}. Select a wheel to change its teeth,
-            tooth size or metal. The hands will show at once whether the clock still keeps time.
-          </p>
-          <p className="hint">The spring, the escapement and the balance come with the clock.</p>
-        </>
+        <ClockEditor clock={machine.clock} part={selected} train={train} />
       )}
       {!gear && !planetary && !machine.clock && (
         <Overview train={train}>
@@ -88,8 +85,8 @@ export function Editor() {
             <Mounted name="brake" />
           ) : (
             <p className="hint">
-              Select a gear to change it or to build on from it. Drag a gear to move it. It snaps into mesh,
-              and everything it drives comes along.
+              Click a gear to change its teeth or remove it. Drag a gear to move it: it snaps into mesh, and
+              everything it drives comes along.
             </p>
           )}
         </Overview>
@@ -99,10 +96,13 @@ export function Editor() {
 }
 
 function Overview({ train, children }: { train: Drivetrain; children: ReactNode }) {
-  const { reduction } = train;
+  const { reduction, machine } = train;
   return (
     <>
-      <p className="figure">
+      <p
+        className="figure"
+        hidden={machine.gears.length + machine.planetaries.length < 2 && !hasBrake(machine)}
+      >
         {reduction === null ? 'None' : ratio(reduction)}
         <span>{reduction !== null && reduction < 1 ? 'speed increase' : 'speed reduction'}</span>
       </p>
@@ -130,9 +130,7 @@ function Mounted({ name }: { name: 'motor' | 'brake' }) {
           />
         </div>
       </div>
-      <p className="hint">
-        To move the {name} to another shaft, select a gear on that shaft and use “Mount on this shaft”.
-      </p>
+      <p className="hint">To move the {name}, drag it from the tray onto another gear.</p>
     </>
   );
 }
@@ -171,10 +169,10 @@ function GearEditor({ gear, train }: { gear: GearSpec; train: Drivetrain }) {
           max={MAX_LAYER + 1}
           onChange={(layer) => change({ layer: layer - 1 })}
         />
-        {direction !== null && !machine.clock && (
+        {direction !== null && !gear.motion && (
           <NumberField
             id="direction"
-            label="Angle from driver"
+            label="Angle"
             unit="°"
             value={Math.round(direction)}
             min={0}
@@ -185,10 +183,12 @@ function GearEditor({ gear, train }: { gear: GearSpec; train: Drivetrain }) {
         )}
         <FinishField value={gear.finish} onChange={(finish) => change({ finish })} />
       </div>
-      {!machine.clock && (
+      {gear.motion ? (
+        <p className="hint">This wheel comes with the hands. It turns the hour hand once in twelve hours.</p>
+      ) : (
         <>
-          <Build shaftId={gear.shaftId} gearId={gear.id} />
           <Remove id={gear.id} />
+          <Build shaftId={gear.shaftId} gearId={gear.id} />
         </>
       )}
     </>
@@ -242,8 +242,8 @@ function PlanetaryEditor({ stage }: { stage: PlanetarySpec }) {
         />
         <FinishField value={stage.finish} onChange={(finish) => change({ finish })} />
       </div>
-      <Build shaftId={stage.carrierShaftId} />
       <Remove id={stage.id} />
+      <Build shaftId={stage.carrierShaftId} />
     </>
   );
 }
@@ -255,11 +255,13 @@ function ModuleField({ value, onChange }: { value: number; onChange: (v: number)
         Tooth size<small> mm</small>
       </label>
       <select id="module" value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {MODULES.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
+        {[...new Set([...MODULES, value])]
+          .sort((a, b) => a - b)
+          .map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
       </select>
     </div>
   );
@@ -282,65 +284,130 @@ function FinishField({ value, onChange }: { value: GearFinish; onChange: (v: Gea
   );
 }
 
-/** Ways to grow the machine from the selected part. */
+/** Ways to grow the machine from the selected part, for those who would rather click than drag. */
 function Build({ shaftId, gearId }: { shaftId: string; gearId?: string }) {
-  const { machine, edit } = useStore();
-  const [problem, setProblem] = useState('');
-  useEffect(() => setProblem(''), [machine]);
-
-  const attempt = (made: { machine: Machine; id: string } | null, otherwise: string) => {
+  const { machine, edit, set } = useStore();
+  const { clock } = machine;
+  const attempt = (made: { machine: Machine; id: string } | null) => {
     if (made) edit(made.machine, made.id);
-    else setProblem(otherwise);
+    else set({ notice: 'There is no free layer for another gear here.' });
   };
-  const endsInStage = Number.isFinite(shaftSpan(machine, shaftId).to);
+  const mounts = [
+    { name: clock ? partName(machine, MOTOR) : 'Motor', on: machine.motor.shaftId, move: attachMotor },
+    { name: clock ? 'Escape wheel' : 'Brake', on: machine.brake.shaftId, move: attachBrake },
+    ...(clock ? [{ name: 'Hands', on: clock.hands.minute, move: setHands }] : []),
+  ];
 
   return (
     <div className="actions">
-      <h3>Add</h3>
+      <h3>Build on from here</h3>
       {gearId && (
-        <button type="button" onClick={() => attempt(addMeshingGear(machine, gearId), '')}>
-          Gear that meshes with this one
+        <button type="button" onClick={() => attempt(addMeshingGear(machine, gearId))}>
+          Add a gear that meshes
         </button>
       )}
-      <button
-        type="button"
-        onClick={() =>
-          attempt(addGearOnShaft(machine, shaftId), 'There is no free layer for another gear here.')
-        }
-      >
-        Gear on {gearId ? 'the same' : 'the output'} shaft
+      <button type="button" onClick={() => attempt(addGearOnShaft(machine, shaftId))}>
+        Add a gear on {gearId ? 'the same' : 'the output'} shaft
       </button>
-      {!endsInStage && (
-        <button
-          type="button"
-          onClick={() =>
-            attempt(addPlanetary(machine, shaftId), 'There is no room for a planetary stage here.')
-          }
-        >
-          Planetary stage
-        </button>
-      )}
-      <h3>Mount on this shaft</h3>
+      <h3>Move to this shaft</h3>
       <div className="pair">
-        <button
-          type="button"
-          disabled={machine.motor.shaftId === shaftId}
-          onClick={() => edit(attachMotor(machine, shaftId))}
-        >
-          Motor
-        </button>
-        <button
-          type="button"
-          disabled={machine.brake.shaftId === shaftId}
-          onClick={() => edit(attachBrake(machine, shaftId))}
-        >
-          Brake
-        </button>
+        {mounts.map((m) => (
+          <button
+            type="button"
+            key={m.name}
+            disabled={m.on === shaftId}
+            onClick={() => edit(m.move(machine, shaftId))}
+          >
+            {m.name}
+          </button>
+        ))}
       </div>
-      <p role="status" className="problem">
-        {problem}
-      </p>
     </div>
+  );
+}
+
+const partName = (machine: Machine, id: string) => partsOf(machine).find((p) => p.id === id)?.label ?? id;
+
+const TICKS = [
+  { value: 2.5, label: '5' },
+  { value: 3, label: '6' },
+  { value: 4, label: '8' },
+];
+
+/** What drives a clock and what keeps its time. Shows only what belongs to the selected part, if any. */
+function ClockEditor(props: { clock: ClockSpec; part: string | null; train: Drivetrain }) {
+  const { clock, part, train } = props;
+  const { machine, edit } = useStore();
+  const { source, oscillator, escapement } = clock;
+  const change = (patch: Partial<ClockSpec>) => edit({ ...machine, clock: { ...clock, ...patch } });
+  if (part === HANDS)
+    return <p className="hint">To move the hands, drag them from the tray onto another gear.</p>;
+
+  const wind = (turns: number) =>
+    change({
+      source:
+        source.type === 'weight'
+          ? { ...source, turns, drop: (source.drop * turns) / source.turns }
+          : { ...source, turns },
+    });
+  return (
+    <>
+      <p className="about">One winding lasts {duration(runTime(train, clock))}.</p>
+      <div className="fields">
+        {part === null || part === MOTOR ? (
+          <NumberField
+            id="turns"
+            label={source.type === 'spring' ? 'Spring turns' : 'Turns of cord'}
+            value={source.turns}
+            min={1.5}
+            max={source.type === 'spring' ? 9 : 4}
+            step={0.5}
+            onChange={wind}
+          />
+        ) : null}
+        {part === MOTOR ? null : oscillator.type === 'balance' ? (
+          <>
+            <div className="field">
+              <span aria-hidden="true">Ticks a second</span>
+              <Choice
+                name="ticks"
+                legend="Ticks a second"
+                quiet
+                value={oscillator.hz}
+                options={TICKS}
+                onChange={(hz) => change({ oscillator: { ...oscillator, hz } })}
+              />
+            </div>
+            <NumberField
+              id="axis"
+              label="Balance angle"
+              unit="°"
+              value={Math.round((((escapement.axis * 180) / Math.PI) % 360) + 360) % 360}
+              min={0}
+              max={350}
+              step={10}
+              onChange={(deg) => edit(turnBalance(machine, deg))}
+            />
+          </>
+        ) : (
+          <NumberField
+            id="length"
+            label="Pendulum length"
+            unit="mm"
+            value={Number(oscillator.length.toFixed(1))}
+            min={150}
+            max={400}
+            step={0.1}
+            onChange={(length) => change({ oscillator: { ...oscillator, length } })}
+          />
+        )}
+      </div>
+      <p className="hint">
+        {part === null
+          ? 'Click a gear to change its teeth or remove it. Drag a gear to move it: it snaps into mesh, and everything it drives comes along.'
+          : `To move the ${part === MOTOR ? (source.type === 'spring' ? 'spring' : 'weight') : 'escape wheel and what it drives'}, drag ${part === MOTOR ? 'it' : oscillator.type === 'balance' ? 'the balance' : 'the pendulum'} from the tray onto another gear.`}
+      </p>
+    </>
   );
 }
 

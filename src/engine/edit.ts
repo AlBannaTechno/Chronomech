@@ -1,7 +1,7 @@
 import { Drivetrain } from './drivetrain';
 import { STANDARD_PRESSURE_ANGLE, tipRadius } from './gear';
 import { CLEARANCE, type Disc, discsOf, ringOuterRadius, shaftRadius, shaftSpan } from './layout';
-import type { GearSpec, Machine, PlanetarySpec, ShaftSpec } from './machine';
+import type { GearFinish, GearSpec, Machine, PlanetarySpec, ShaftSpec } from './machine';
 import { centreDistance } from './meshing';
 
 /**
@@ -14,16 +14,23 @@ export const TEETH = { min: 8, max: 200 };
 export const MAX_LAYER = 9;
 const DEFAULT_TEETH = 20;
 
-const nextId = (machine: Machine, prefix: string) => {
+export const nextId = (machine: Machine, prefix: string) => {
   const taken = new Set([...machine.shafts, ...machine.gears, ...machine.planetaries].map((p) => p.id));
   let n = 1;
   while (taken.has(`${prefix}${n}`)) n++;
   return `${prefix}${n}`;
 };
 
-const shaftOf = (machine: Machine, id: string) => machine.shafts.find((s) => s.id === id) as ShaftSpec;
+/** The next free number, whatever has been removed or renamed. */
+export function nextLabel(machine: Machine): string {
+  const taken = machine.gears.map((g) => Number(/^Gear (\d+)$/.exec(g.label)?.[1] ?? 0));
+  const named = machine.gears.filter((g) => !g.motion).length;
+  return `Gear ${Math.max(named, ...taken) + 1}`;
+}
 
-const place = (machine: Machine, moved: Map<string, { x: number; y: number }>): Machine => ({
+export const shaftOf = (machine: Machine, id: string) => machine.shafts.find((s) => s.id === id) as ShaftSpec;
+
+export const place = (machine: Machine, moved: Map<string, { x: number; y: number }>): Machine => ({
   ...machine,
   shafts: machine.shafts.map((s) => ({ ...s, ...moved.get(s.id) })),
 });
@@ -127,7 +134,7 @@ export function setDirection(machine: Machine, shaftId: string, degrees: number)
 }
 
 /** Shafts on the same axis, joined by planetary stages. They can only move together. */
-function coaxial(machine: Machine, shaftId: string): Set<string> {
+export function coaxial(machine: Machine, shaftId: string): Set<string> {
   const group = new Set([shaftId]);
   for (let size = 0; size !== group.size; ) {
     size = group.size;
@@ -203,7 +210,7 @@ export function moveShafts(machine: Machine, ids: Set<string>, dx: number, dy: n
 }
 
 /** Room left around a new disc: negative when it would hit another part. */
-function roomFor(machine: Machine, disc: Omit<Disc, 'partId'>, mates: string[]): number {
+export function roomFor(machine: Machine, disc: Omit<Disc, 'partId'>, mates: string[]): number {
   let room = Number.POSITIVE_INFINITY;
   for (const d of discsOf(machine)) {
     if (d.layer !== disc.layer || d.shaftId === disc.shaftId || mates.includes(d.partId)) continue;
@@ -230,6 +237,9 @@ function roomForShaft(machine: Machine, x: number, y: number, mate: string): num
 const followOutput = (machine: Machine, from: string, to: string): Machine =>
   machine.brake.shaftId === from ? { ...machine, brake: { ...machine.brake, shaftId: to } } : machine;
 
+/** Small gears wear the most, so they are steel. */
+export const finishFor = (teeth: number): GearFinish => (teeth <= 25 ? 'steel' : 'bronze');
+
 /** Sizes tried for a new gear. Beside a large wheel only a large gear keeps its shaft clear of the rim. */
 const NEW_GEAR_TEETH = [40, 50, 60, 75, 90, 120, 150, 200];
 
@@ -248,10 +258,18 @@ export function addMeshingGear(
   const shaftId = nextId(machine, 's');
   const id = nextId(machine, 'g');
   const incoming = directionOf(new Drivetrain(machine), mate.shaftId) ?? 0;
-  const label = `Gear ${machine.gears.length + 1}`;
+  const label = nextLabel(machine);
 
   const options = (teeth ? [teeth] : NEW_GEAR_TEETH).map((count) => {
-    const gear: GearSpec = { ...mate, id, label, shaftId, teeth: count, finish: 'titanium' };
+    const gear: GearSpec = {
+      ...mate,
+      id,
+      label,
+      shaftId,
+      teeth: count,
+      finish: finishFor(count),
+      motion: undefined,
+    };
     const distance = centreDistance(mate, gear);
     const spots = Array.from({ length: 48 }, (_, i) => {
       const turn = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 7.5;
@@ -286,7 +304,7 @@ function freeLayer(machine: Machine, shaftId: string, radius: number, above: num
   const upwards = Array.from({ length: MAX_LAYER - above }, (_, i) => above + 1 + i);
   const downwards = Array.from({ length: above }, (_, i) => above - 1 - i);
   for (const layer of [...upwards, ...downwards]) {
-    if (taken.has(layer) || layer <= span.from || layer >= span.to) continue;
+    if (taken.has(layer) || (!machine.clock && (layer <= span.from || layer >= span.to))) continue;
     if (roomFor(machine, { shaftId, x, y, layer, radius }, []) > 0) return layer;
   }
   return null;
@@ -300,18 +318,22 @@ const topOf = (machine: Machine, shaftId: string) =>
   );
 
 /** Adds a second gear to a shaft, turning a single gear into a compound one. */
-export function addGearOnShaft(machine: Machine, shaftId: string): { machine: Machine; id: string } | null {
-  const sample = machine.gears.find((g) => g.shaftId === shaftId) ?? machine.gears[0];
+export function addGearOnShaft(
+  machine: Machine,
+  shaftId: string,
+  teeth = DEFAULT_TEETH,
+): { machine: Machine; id: string } | null {
+  const sample = machine.gears.find((g) => g.shaftId === shaftId && !g.motion) ?? machine.gears[0];
   const gear: GearSpec = {
     id: nextId(machine, 'g'),
-    label: `Gear ${machine.gears.length + 1}`,
+    label: nextLabel(machine),
     shaftId,
     layer: 0,
-    teeth: DEFAULT_TEETH,
+    teeth,
     module: sample?.module ?? 1.5,
     pressureAngle: STANDARD_PRESSURE_ANGLE,
     width: sample?.width ?? 16,
-    finish: 'steel',
+    finish: finishFor(teeth),
   };
   const layer = freeLayer(machine, shaftId, tipRadius(gear), topOf(machine, shaftId));
   if (layer === null) return null;
@@ -357,6 +379,10 @@ export function addPlanetary(machine: Machine, shaftId: string): { machine: Mach
 }
 
 /** Removes a gear or planetary stage, and any shaft left with nothing on it. */
+/** The spring, the escapement and the hands belong to every clock. They can be moved, not taken out. */
+export const canRemove = (machine: Machine, id: string): boolean =>
+  machine.gears.some((g) => g.id === id && !g.motion) || machine.planetaries.some((p) => p.id === id);
+
 export function removePart(machine: Machine, id: string): Machine {
   const gears = machine.gears.filter((g) => g.id !== id);
   const planetaries = machine.planetaries.filter((p) => p.id !== id);

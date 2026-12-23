@@ -16,7 +16,7 @@ import type { Clockwork } from '../engine/clockwork';
 import type { Drivetrain, ShaftNode } from '../engine/drivetrain';
 import { escapeWheelOutline, palletDistance, palletShapes } from '../engine/escapement';
 import { pitchRadius, rootRadius, tipRadius, type Vec2 } from '../engine/gear';
-import { shaftRadius, shaftSpan, topLayer } from '../engine/layout';
+import { discsOf, shaftRadius, shaftSpan, topLayer } from '../engine/layout';
 import {
   BRAKE,
   type ClockSpec,
@@ -38,7 +38,7 @@ import { Piece } from './Piece';
 import { Ribbon } from './Ribbon';
 import { capsule, circle, extrude, spokeWindows } from './solids';
 import { FLOOR_Y } from './studio';
-import { type Frame, MM, type View } from './View';
+import { type Frame, MM, recede, type View } from './View';
 
 const TAU = Math.PI * 2;
 const EXPLODED_GAP = 46;
@@ -91,6 +91,8 @@ export class ClockView implements View {
   private look: Look = 'solid';
   private cleared: string | null = null;
   private readonly outer = new Group();
+  /** The case, or the board of a wall clock. */
+  private readonly shell = new Group();
   private readonly dial = new Group();
   private readonly dialRing: Mesh;
 
@@ -102,6 +104,7 @@ export class ClockView implements View {
   private readonly swinging = new Group();
   private readonly spokes: Mesh[] = [];
   private smear: Mesh | null = null;
+  private springHolder: Group | null = null;
   private readonly hairspring: Ribbon | null = null;
   private readonly hands: { which: 'hour' | 'minute' | 'second'; group: Group; lift: number }[] = [];
   private readonly rotor: Group | null = null;
@@ -142,6 +145,7 @@ export class ClockView implements View {
 
     this.home = { x: 0, y: FLOOR_Y + (GROUND_GAP - box.bottom) * MM };
     this.size = { width: box.width, height: box.top - box.bottom };
+    this.outer.add(this.shell);
     this.root.add(this.fixed, this.outer, this.dial, this.palletGroup, this.swinging);
     for (const g of [this.fixed, this.outer, this.dial])
       g.traverse((mesh) => {
@@ -208,8 +212,8 @@ export class ClockView implements View {
   /** Open drum on the first wheel, with the spring coiled inside. */
   private buildBarrel(piece: Piece): Ribbon {
     const { shaftId } = this.train.machine.motor;
-    const wheel = this.train.machine.gears.find((g) => g.shaftId === shaftId) as GearSpec;
-    const wall = rootRadius(wheel) * 0.86;
+    const wheel = this.train.machine.gears.find((g) => g.shaftId === shaftId);
+    const wall = Math.max(26, wheel ? rootRadius(wheel) * 0.86 : 40);
     piece.add(extrude(circle(wall + 2.2), [circle(wall)], 3, 15, 0.5), GOLD);
     piece.add(rod(8, 2, 16), STEEL);
     const spring = new Ribbon(900, 0.8, 9);
@@ -382,6 +386,7 @@ export class ClockView implements View {
     // The strip is bent in fixed space, because its outer end is pinned to the frame.
     strip.removeFromParent();
     const holder = new Group();
+    this.springHolder = holder;
     holder.position.set(o.x, o.y, 0);
     holder.add(strip);
     this.layered.push({ group: holder, depth: (z) => z(o.layer) + 6.5 });
@@ -427,7 +432,7 @@ export class ClockView implements View {
     for (const s of this.spins) {
       const { x, y, id } = s.node.spec;
       const key = `${x.toFixed(1)} ${y.toFixed(1)}`;
-      const motion = shaftSpan(machine, id).from >= 3 && s.node.gears.length <= 2;
+      const motion = s.node.gears.length > 0 && s.node.gears.every((g) => g.motion);
       if (coaxial.has(key) || motion) continue;
       coaxial.add(key);
       // The centre is held just in front of the train, under the wheels that drive the hands.
@@ -461,6 +466,9 @@ export class ClockView implements View {
     for (const a of arbors) {
       if (a.id === PALLETS && style !== 'wall') continue;
       const foot = this.freeRim(a, arbors, taken, rim - 7);
+      a.to = this.clearLayer(a, foot);
+      const spin = this.spins.find((s) => s.node.spec.id === a.id);
+      if (spin) spin.to = Math.max(spin.to, a.to + 0.62);
       taken.push({ to: a.to, a, b: foot });
       const bridge = new Group();
       const width = a.id === BRAKE ? 5.5 : 4.6;
@@ -485,9 +493,23 @@ export class ClockView implements View {
     }
   }
 
+  /** Nearest layer in front of an arbor where its bridge passes no wheel. */
+  private clearLayer(a: Point & { to: number }, foot: Point): number {
+    const discs = discsOf(this.train.machine);
+    for (let to = a.to; to < topLayer(this.train.machine); to++) {
+      const ahead = discs.filter((d) => d.layer === Math.floor(to) + 1);
+      // A wheel over the arbor itself cannot be passed, only a wheel beside it.
+      if (ahead.some((d) => Math.hypot(d.x - a.x, d.y - a.y) < d.radius + 4)) return a.to;
+      if (!ahead.some((d) => distanceTo(d, a, foot) < d.radius + 4)) return to;
+    }
+    return a.to;
+  }
+
   private motionLayers(): number[] {
     const { hands } = this.spec;
-    const hour = this.train.machine.gears.filter((g) => g.shaftId === hands.hour).map((g) => g.layer);
+    const hour = this.train.machine.gears
+      .filter((g) => g.motion && g.shaftId === hands.hour)
+      .map((g) => g.layer);
     return hour.length > 0 ? hour.map((l) => l - 1) : [topLayer(this.train.machine)];
   }
 
@@ -624,7 +646,7 @@ export class ClockView implements View {
       const o = this.spec.oscillator as Pendulum;
       const bottom = this.palletPivot.y - o.length - o.bobRadius - 60;
       const top = dial.outer + 30;
-      const half = 92;
+      const half = Math.max(92, dial.outer * 0.84);
       const board = Array.from({ length: 160 }, (_, i): Vec2 => {
         const a = (i / 160) * TAU;
         const soft = (v: number) => Math.sign(v) * Math.abs(v) ** 0.14;
@@ -632,7 +654,7 @@ export class ClockView implements View {
       });
       const wood = frameMetal('#8f7a68', 0.75, 0);
       const panel = solid(extrude(board, [], -pitch - 52, -pitch - 44, 2), wood);
-      this.outer.add(panel);
+      this.shell.add(panel);
       for (const [x, y] of [
         [-62, 62],
         [62, 62],
@@ -641,17 +663,17 @@ export class ClockView implements View {
       ] as const) {
         const post = solid(rod(4.5, -pitch - 46, -pitch - 3, 40), frameMetal('#b8b2aa', 0.3));
         post.position.set(x, y, 0);
-        this.outer.add(post);
+        this.shell.add(post);
       }
       const foot = solid(new BoxGeometry(half * 1.5, 10, 62), wood);
       foot.position.set(0, bottom - 3, -pitch - 40);
       const legs = solid(new BoxGeometry(half * 1.1, GROUND_GAP, 7), wood);
       legs.position.set(0, bottom - GROUND_GAP / 2, -pitch - 48);
-      this.outer.add(foot, legs);
+      this.shell.add(foot, legs);
       return { width: 2 * dial.outer, top, bottom };
     }
 
-    this.outer.add(ring(-pitch - 12, front + 4, 13, 4));
+    this.shell.add(ring(-pitch - 12, front + 4, 13, 4));
     if (style === 'pocket') {
       const neck = solid(rod(10, 0, 20).rotateX(-Math.PI / 2), gold);
       neck.position.set(0, r + 10, middle);
@@ -660,20 +682,20 @@ export class ClockView implements View {
       const bow = solid(new TorusGeometry(31, 3.6, 24, 96, Math.PI * 1.62), gold);
       bow.position.set(0, r + 40, middle);
       bow.rotation.z = -Math.PI * 0.31;
-      this.outer.add(neck, crown, bow);
+      this.shell.add(neck, crown, bow);
       this.addStand(-r - 14, middle);
       return { width: 2 * r + 30, top: r + 74, bottom: -r - 17 };
     }
     const crown = solid(turned(17, 15).rotateY(Math.PI / 2), gold);
     crown.position.set(r + 15, 0, middle);
-    this.outer.add(crown);
+    this.shell.add(crown);
     const leather = frameMetal('#6d5444', 0.75, 0);
     for (const side of [1, -1]) {
       for (const x of [-82, 82]) {
         const lug = solid(extrude(capsule(0, 0, 0, 44, 11), [], -13, 13, 3), gold);
         lug.position.set(x, side * (r - 16), middle);
         if (side < 0) lug.rotation.z = Math.PI;
-        this.outer.add(lug);
+        this.shell.add(lug);
       }
       // A short length of strap, falling away to the back in one curve.
       const edge = (offset: number): Vec2[] =>
@@ -691,7 +713,7 @@ export class ClockView implements View {
         new Matrix4().makeBasis(new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 0)),
       );
       strap.position.z = middle;
-      this.outer.add(strap);
+      this.shell.add(strap);
     }
     this.addStand(-r - 14, middle);
     return { width: 2 * r + 60, top: r + 120, bottom: -r - 130 };
@@ -738,6 +760,10 @@ export class ClockView implements View {
     return (this.spots.get(id)?.mesh.position.z ?? 0) * MM;
   }
 
+  layerDepth(layer: number, explode: number): number {
+    return this.depths(explode)(layer) * MM;
+  }
+
   anchor(id: string, out: Vector3): Vector3 {
     const spot = this.spots.get(id);
     if (!spot) return out;
@@ -778,9 +804,15 @@ export class ClockView implements View {
     const layer = this.depths(frame.explode);
     const top = topLayer(this.train.machine);
     const picked = frame.selected;
-    frameFade.value += ((picked ? 1 : 0) - frameFade.value) * 0.18;
+    frameFade.value += (recede(frame, !picked) - frameFade.value) * 0.18;
     frameGhost.strength.value = picked ? 0.35 : 0.7;
     this.outer.position.z = -frame.explode * EXPLODED_GAP * 1.4;
+
+    const { building, drag } = frame;
+    this.shell.visible = !building;
+    this.dial.visible = !building;
+    for (const b of this.bridges) b.group.visible = !building;
+    for (const p of this.posts) p.mesh.visible = !building;
 
     for (const { group, depth } of this.layered) group.position.z = depth(layer);
     for (const { mesh, to } of this.posts) {
@@ -792,6 +824,10 @@ export class ClockView implements View {
     for (const s of this.spins) {
       const angle = (s.node.phase + turned * s.node.ratio) % TAU;
       s.group.rotation.z = angle;
+      const { id, x, y } = s.node.spec;
+      const moved = drag?.shafts.has(id) ? drag : { dx: 0, dy: 0 };
+      s.group.position.set(x + moved.dx, y + moved.dy, 0);
+      s.bar.position.set(x + moved.dx, y + moved.dy, 0);
       const z0 = layer(s.from);
       s.bar.position.z = z0;
       s.bar.scale.z = Math.max(0.1, layer(s.to) - z0);
@@ -800,10 +836,13 @@ export class ClockView implements View {
       const z = layer(gear.layer);
       model.group.position.z = z;
       this.place(gear.id, z);
+      const held = this.spots.get(gear.id)?.mesh;
+      const moved = drag?.shafts.has(gear.shaftId) ? drag : { dx: 0, dy: 0 };
+      held?.position.setX(node.spec.x + moved.dx).setY(node.spec.y + moved.dy);
       model.update({
         moved: Math.abs(frame.delta * node.ratio),
         selected: gear.id === picked,
-        background: picked !== null && gear.id !== picked,
+        background: recede(frame, gear.id === picked),
         annotated: false,
         fault: frame.faults.has(gear.id),
       });
@@ -811,11 +850,21 @@ export class ClockView implements View {
     for (const [id, piece] of this.pieces) {
       const owner = id === 'drum' ? MOTOR : id;
       const shown = owner === picked || (ACTION.has(owner) && ACTION.has(picked ?? ''));
-      piece.update(shown, picked !== null && !shown, frame.faults.has(owner));
+      piece.update(shown, recede(frame, shown), frame.faults.has(owner));
     }
 
     this.poseSource(layer);
     this.poseEscapement(layer);
+    // Until the drop shows where they belong, the escapement and hands would only hang in the air.
+    const loose = (id: string | undefined) => drag !== null && id !== undefined && drag.shafts.has(id);
+    const { brake, motor } = this.train.machine;
+    this.palletGroup.visible = this.swinging.visible = !loose(brake.shaftId);
+    for (const id of [ESCAPE, HANDS]) {
+      const piece = this.pieces.get(id);
+      if (piece) piece.group.visible = !loose(id === ESCAPE ? brake.shaftId : spec.hands.minute);
+    }
+    if (this.weight) this.weight.hang.visible = this.weight.cord.visible = !loose(motor.shaftId);
+    if (this.springHolder) this.springHolder.visible = this.swinging.visible;
     const front = layer(top + 1);
     for (const h of this.hands) {
       h.group.rotation.z = clockwork.hand(h.which) % TAU;

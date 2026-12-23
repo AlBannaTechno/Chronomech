@@ -6,7 +6,7 @@ import { useStore } from '../state/store';
 import { TextField } from './Fields';
 import { Icon } from './Icon';
 
-const PICTURES = import.meta.glob<string>('./pictures/*.webp', {
+export const PICTURES = import.meta.glob<string>('./pictures/*.webp', {
   eager: true,
   import: 'default',
   query: '?inline',
@@ -14,7 +14,7 @@ const PICTURES = import.meta.glob<string>('./pictures/*.webp', {
 
 /** All machines that can be opened, with a picture of each. */
 export function Library() {
-  const { machine, mode, edit, open } = useStore();
+  const { machine, mode, edit, open, set } = useStore();
   const [designs, setDesigns] = useState<Machine[]>(loadDesigns);
   const [message, setMessage] = useState('');
 
@@ -45,6 +45,10 @@ export function Library() {
         </div>
       )}
       <div className="scroll">
+        <button type="button" className="new" onClick={() => set({ start: true })}>
+          <Icon name="add" />
+          New design
+        </button>
         <ul>
           {TEMPLATES.map((t) => (
             <li key={t.id}>
@@ -93,7 +97,7 @@ export function Library() {
 }
 
 /** A design of one's own has no photograph, so its gears are drawn from the plan instead. */
-function Sketch({ machine }: { machine: Machine }) {
+export function Sketch({ machine }: { machine: Machine }) {
   const wheels = [
     ...machine.gears.map((g) => ({ id: g.id, shaft: g.shaftId, r: (g.teeth * g.module) / 2 })),
     ...machine.planetaries.map((p) => ({

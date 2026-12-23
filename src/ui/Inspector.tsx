@@ -66,12 +66,14 @@ function About({ train }: { train: Drivetrain }) {
       <p className="about">{template?.about ?? 'Your own design.'}</p>
       {faults > 0 && (
         <button type="button" className="link faults" onClick={() => set({ mode: 'design' })}>
-          {faults} {faults === 1 ? 'problem' : 'problems'} to fix in Design
+          {faults} {faults === 1 ? 'problem' : 'problems'} to fix in Build
         </button>
       )}
-      <button type="button" className="main" onClick={() => startTour(train)}>
-        <Icon name="play" />
-        How it works
+      <button type="button" className="main" onClick={() => set({ mode: 'design' })}>
+        Change it
+      </button>
+      <button type="button" className="link again" onClick={() => startTour(train)}>
+        How it works, step by step
       </button>
       {machine.clock ? (
         <ClockFacts train={train} clock={machine.clock} />

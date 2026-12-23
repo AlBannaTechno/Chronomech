@@ -132,10 +132,4 @@ export const TEMPLATES: Template[] = [
     about:
       'Small gears circle inside a fixed ring and share the load. This is how robot joints fit so much torque in little space.',
   },
-  {
-    id: 'starter',
-    machine: starter,
-    kind: 'Blank, to build on',
-    about: 'One small gear turns one large one. Switch to Design and build on from here.',
-  },
 ];

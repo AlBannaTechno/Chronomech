@@ -51,6 +51,48 @@ const DRAWINGS = {
       <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
     </>
   ),
+  add: <path d="M12 5.5v13M5.5 12h13" />,
+  planetary: (
+    <>
+      <circle cx="12" cy="12" r="8.6" />
+      <circle cx="12" cy="12" r="2.6" />
+      <circle cx="12" cy="6.4" r="2.6" />
+      <circle cx="7.2" cy="14.8" r="2.6" />
+      <circle cx="16.8" cy="14.8" r="2.6" />
+    </>
+  ),
+  motor: (
+    <>
+      <rect x="3.5" y="7" width="12.5" height="10" rx="2" />
+      <path d="M16 10.500h2v3h-2M18 12h3.500M7 10v4M10 10v4M13 10v4" />
+    </>
+  ),
+  weight: (
+    <>
+      <path d="M12 2.500V10" />
+      <path d="M9 10h6v9.500a1.5 1.5 0 0 1-1.5 1.500h-3A1.5 1.5 0 0 1 9 19.500z" />
+    </>
+  ),
+  load: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.2" />
+      <path d="M12 3.500v3M12 17.500v3M3.5 12h3M17.5 12h3" />
+    </>
+  ),
+  balance: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17" />
+      <path d="M12 12a1.7 1.7 0 1 1-1.7 1.800c0-2.3 1.9-3.8 4-3.2" />
+    </>
+  ),
+  pendulum: (
+    <>
+      <path d="M8 3h8M12 3l3.2 11.8" />
+      <circle cx="16" cy="17.6" r="3" />
+    </>
+  ),
   close: <path d="m6 6 12 12M18 6 6 18" />,
   wind: (
     <path d="M12 12a1.6 1.6 0 0 1 3 .8c0 2-2 3.4-4 3a4.9 4.9 0 0 1-3.8-5.6C7.7 7 10.6 5 13.7 5.600a7.3 7.3 0 0 1 5.6 7.8" />

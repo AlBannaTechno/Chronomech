@@ -13,7 +13,13 @@ export function Stage() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   // WebGPU is still young. If the graphics driver drops it, carry on with WebGL.
   const [forceWebGL, setForceWebGL] = useState(false);
-  const { machine, annotations, selected, hovered, drag, set, select } = useStore();
+  const { machine, annotations, selected, hovered, drag, notice, set, select } = useStore();
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => set({ notice: null }), 6000);
+    return () => clearTimeout(timer);
+  }, [notice, set]);
 
   useEffect(() => {
     if (!host.current || !markers.current || !clear.current) return;
@@ -70,6 +76,11 @@ export function Stage() {
             );
           })}
         </div>
+        {notice && !drag && (
+          <p className="drag-hint" role="status">
+            {notice}
+          </p>
+        )}
         {drag && (
           <p className="drag-hint" role="status">
             {drag.partners.length > 0
