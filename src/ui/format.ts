@@ -11,3 +11,6 @@ export function significant(value: number): string {
 
 export const fixed = (value: number, digits: 0 | 1 | 2) =>
   (formats[digits] as Intl.NumberFormat).format(value);
+
+/** "4:1", "3.75:1". Decimals only where they say something. */
+export const ratio = (value: number) => `${Number(value.toFixed(2))}:1`;

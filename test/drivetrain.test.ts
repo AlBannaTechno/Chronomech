@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Drivetrain, MESH_EFFICIENCY, type ShaftReading } from '../src/engine/drivetrain';
+import {
+  Drivetrain,
+  MESH_EFFICIENCY,
+  PLANETARY_EFFICIENCY,
+  type ShaftReading,
+} from '../src/engine/drivetrain';
 import { STANDARD_PRESSURE_ANGLE } from '../src/engine/gear';
 import type { GearSpec, Machine } from '../src/engine/machine';
-import { reductionDrive } from '../src/engine/machines/reductionDrive';
+import { planetaryHead, reductionDrive } from '../src/engine/templates';
 
 const read = (d: Drivetrain, id: string) => d.readings.get(id) as ShaftReading;
 const settle = (d: Drivetrain, throttle: number, loadTorque: number, seconds = 20) => {
@@ -15,31 +20,31 @@ describe('the reduction drive', () => {
     expect(d.meshes).toHaveLength(3);
     expect(d.conflicts).toHaveLength(0);
     expect(d.reduction).toBeCloseTo(60, 9);
-    expect(d.shaft('d').ratio).toBeCloseTo(-1 / 60, 12);
+    expect(d.shaft('s4').ratio).toBeCloseTo(-1 / 60, 12);
   });
 
   it('settles where motor torque equals the reflected load', () => {
     const d = new Drivetrain(reductionDrive);
     settle(d, 1, 18);
     const motorTorque = 18 / 60 / MESH_EFFICIENCY ** 3;
-    expect(read(d, 'd').torque).toBeCloseTo(18, 4);
-    expect(read(d, 'a').torque).toBeCloseTo(motorTorque, 4);
-    expect(read(d, 'a').rpm).toBeCloseTo(6000 * (1 - motorTorque / 1.2), 1);
-    expect(read(d, 'd').rpm).toBeCloseTo(-read(d, 'a').rpm / 60, 6);
+    expect(read(d, 's4').torque).toBeCloseTo(18, 4);
+    expect(read(d, 's1').torque).toBeCloseTo(motorTorque, 4);
+    expect(read(d, 's1').rpm).toBeCloseTo(6000 * (1 - motorTorque / 1.2), 1);
+    expect(read(d, 's4').rpm).toBeCloseTo(-read(d, 's1').rpm / 60, 6);
   });
 
   it('loses exactly the mesh friction between motor and output', () => {
     const d = new Drivetrain(reductionDrive);
     settle(d, 1, 18);
-    expect(read(d, 'd').power / read(d, 'a').power).toBeCloseTo(MESH_EFFICIENCY ** 3, 6);
+    expect(read(d, 's4').power / read(d, 's1').power).toBeCloseTo(MESH_EFFICIENCY ** 3, 6);
   });
 
   it('stalls under too much load and starts again when it is lifted', () => {
     const d = new Drivetrain(reductionDrive);
     settle(d, 1, 80);
     expect(d.stalled).toBe(true);
-    expect(read(d, 'a').torque).toBeCloseTo(1.2, 6);
-    expect(read(d, 'd').torque).toBeCloseTo(1.2 * 60 * MESH_EFFICIENCY ** 3, 6);
+    expect(read(d, 's1').torque).toBeCloseTo(1.2, 6);
+    expect(read(d, 's4').torque).toBeCloseTo(1.2 * 60 * MESH_EFFICIENCY ** 3, 6);
     settle(d, 1, 10);
     expect(d.stalled).toBe(false);
   });
@@ -54,7 +59,7 @@ describe('the reduction drive', () => {
       slowest = d.speed;
     }
     expect(d.speed).toBe(0);
-    expect(read(d, 'd').torque).toBe(0);
+    expect(read(d, 's4').torque).toBe(0);
   });
 
   it('reaches the same speed whatever the time step', () => {
@@ -64,6 +69,16 @@ describe('the reduction drive', () => {
     for (let i = 0; i < 20; i++) coarse.step(0.05, { throttle: 1, loadTorque: 10 });
     expect(coarse.speed / fine.speed).toBeCloseTo(1, 1);
   });
+});
+
+it('drives a planetary gearhead at the textbook ratio, without reversing', () => {
+  const d = new Drivetrain(planetaryHead);
+  expect(d.reduction).toBeCloseTo((1 + 70 / 20) ** 2, 9);
+  expect(d.path).toHaveLength(3);
+  settle(d, 1, 5);
+  const [input, , output] = d.path.map((s) => read(d, s.spec.id));
+  expect(output?.rpm).toBeGreaterThan(0);
+  expect((output?.power ?? 0) / (input?.power ?? 1)).toBeCloseTo(PLANETARY_EFFICIENCY ** 2, 6);
 });
 
 it('reports a jam when three gears all touch each other', () => {
@@ -82,11 +97,11 @@ it('reports a jam when three gears all touch each other', () => {
   const machine: Machine = {
     ...reductionDrive,
     shafts: [
-      { id: 'a', label: 'a', x: 0, y: 0 },
-      { id: 'b', label: 'b', x: side, y: 0 },
-      { id: 'd', label: 'd', x: side / 2, y: (side * Math.sqrt(3)) / 2 },
+      { id: 's1', x: 0, y: 0 },
+      { id: 's2', x: side, y: 0 },
+      { id: 's4', x: side / 2, y: (side * Math.sqrt(3)) / 2 },
     ],
-    gears: [g('a'), g('b'), g('d')],
+    gears: [g('s1'), g('s2'), g('s4')],
   };
   const d = new Drivetrain(machine);
   expect(d.conflicts).toHaveLength(1);

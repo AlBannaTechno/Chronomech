@@ -18,6 +18,7 @@ const FINISHES: Record<GearFinish, { color: string; roughness: number }> = {
 
 /** What parts fade towards when another part is in focus. */
 const PAPER = '#e2d7c8';
+const FAULT = '#b0472a';
 
 /** 0 when nothing is selected, 1 when the frame should step back behind a selected part. */
 export const frameFade = uniform(0);
@@ -32,22 +33,34 @@ function satin(hex: string, roughness: number, metalness: number, fade: Node<'fl
   return material;
 }
 
+/** Gear metal that can step back, or blush when the part is at fault. */
 export function gearMetal(finish: GearFinish) {
   const { color: hex, roughness } = FINISHES[finish];
   const fade = uniform(0);
-  return { material: satin(hex, roughness, 1, fade), fade };
+  const fault = uniform(0);
+  const material = satin(hex, roughness, 1, fade);
+  material.colorNode = mix(material.colorNode as Node<'color'>, color(FAULT), fault.mul(0.7));
+  return { material, fade, fault };
 }
 
-export const frameMetal = (hex: string, roughness: number, metalness = 0.9) =>
-  satin(hex, roughness, metalness, frameFade);
+const frameMetals = new Map<string, MeshPhysicalNodeMaterial>();
+
+/** Shared by every part of the same finish, so rebuilding a machine compiles nothing new. */
+export function frameMetal(hex: string, roughness: number, metalness = 0.9) {
+  const key = `${hex} ${roughness} ${metalness}`;
+  const material = frameMetals.get(key) ?? satin(hex, roughness, metalness, frameFade);
+  frameMetals.set(key, material);
+  return material;
+}
 
 /** Pencil-drawing view: outlines are dark, faces nearly clear, so inner parts stay visible. */
 export function xray(tint: Color) {
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const strength = uniform(1);
-  material.colorNode = uniform(tint);
+  const hue = uniform(tint.clone());
+  material.colorNode = hue;
   material.opacityNode = rim.pow(2.4).mul(0.8).add(0.07).mul(strength);
-  return { material, strength };
+  return { material, strength, tint: hue };
 }
 
 /** Flat drafting ink for lines laid over the parts. */
@@ -59,9 +72,10 @@ export function ink(tint: Color, onTop = false) {
     side: DoubleSide,
   });
   const opacity = uniform(1);
-  material.colorNode = uniform(tint);
+  const hue = uniform(tint.clone());
+  material.colorNode = hue;
   material.opacityNode = opacity;
-  return { material, opacity };
+  return { material, opacity, tint: hue };
 }
 
 /** Smear left by teeth or spokes that move too fast to draw one by one. */

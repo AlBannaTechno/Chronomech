@@ -5,6 +5,7 @@ import {
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
+  Plane,
   Raycaster,
   RenderPipeline,
   Scene,
@@ -13,10 +14,12 @@ import {
   WebGPURenderer,
 } from 'three/webgpu';
 import { Drivetrain } from '../engine/drivetrain';
-import type { Machine } from '../engine/machine';
-import { type CameraPreset, useStore } from '../state/store';
-import { MachineView } from './MachineView';
-import { buildStudio, FLOOR_Y } from './studio';
+import { dragGroup, moveShafts, snap } from '../engine/edit';
+import { BRAKE, type Machine, MOTOR } from '../engine/machine';
+import { type CameraPreset, type Look, useStore } from '../state/store';
+import { analyse } from '../state/useTrain';
+import { MachineView, MM, PartsBin } from './MachineView';
+import { buildStudio, FLOOR_Y, type Studio } from './studio';
 
 const PHYSICS_STEP = 1 / 240;
 const TELEMETRY_INTERVAL = 0.1;
@@ -25,10 +28,26 @@ const VIEWS: Record<CameraPreset, Vector3> = {
   front: new Vector3(0, 0.03, 1),
   side: new Vector3(-1, 0.16, 0.22),
 };
+/** Camera distance for a machine of `VIEW_SIZE`; others scale from it. */
 const VIEW_DISTANCE = 8.2;
+const VIEW_SIZE = { width: 450, height: 270 };
+/** How close a dragged gear has to come before it snaps into mesh, in mm at the default distance. */
+const SNAP_REACH = 16;
 const MIN_PIXEL_RATIO = 0.75;
 /** Space the side panels cover, matching the wide layout in app.css. */
 const PANELS = { width: 560, from: 1100 };
+
+interface Drag {
+  part: string;
+  /** Shaft under the pointer, and everything that moves with it. */
+  shaftId: string;
+  shafts: Set<string>;
+  /** Pointer position on the plane of the gear when the drag began, mm. */
+  from: Vector3;
+  dx: number;
+  dy: number;
+  active: boolean;
+}
 
 export interface ViewportOptions {
   forceWebGL: boolean;
@@ -44,8 +63,15 @@ export class Viewport {
   private readonly camera = new PerspectiveCamera(30, 1, 0.1, 60);
   private readonly controls: OrbitControls;
   private pipeline: RenderPipeline | null = null;
-  private readonly train: Drivetrain;
-  private readonly view: MachineView;
+  private readonly bin = new PartsBin();
+  private train: Drivetrain;
+  private view: MachineView;
+  private machine: Machine;
+  private look: Look;
+  private studio: Studio | null = null;
+  private faults: ReadonlySet<string> = new Set();
+  private drag: Drag | null = null;
+  private viewScale = 1;
   private readonly resizer = new ResizeObserver(() => this.resize());
   private readonly cleanup = new AbortController();
 
@@ -54,8 +80,14 @@ export class Viewport {
   private physicsDebt = 0;
   private sinceTelemetry = 0;
   private explode = 0;
-  private flight: { from: Vector3; to: Vector3; targetFrom: Vector3; targetTo: Vector3; t: number } | null =
-    null;
+  private flight: {
+    from: Vector3;
+    to: Vector3;
+    targetFrom: Vector3;
+    targetTo: Vector3;
+    t: number;
+    seconds: number;
+  } | null = null;
   private cameraRequest = useStore.getState().camera;
 
   private readonly anchorPoint = new Vector3();
@@ -67,11 +99,13 @@ export class Viewport {
 
   constructor(
     private readonly host: HTMLElement,
-    machine: Machine,
     private readonly options: ViewportOptions,
   ) {
-    this.train = new Drivetrain(machine);
-    this.view = new MachineView(this.train);
+    const state = useStore.getState();
+    this.machine = state.machine;
+    this.look = state.look;
+    this.train = new Drivetrain(this.machine);
+    this.view = new MachineView(this.train, this.bin, this.look);
     this.renderer = new WebGPURenderer({
       antialias: true,
       powerPreference: 'high-performance',
@@ -88,8 +122,7 @@ export class Viewport {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
-    this.controls.minDistance = 1.6;
-    this.controls.maxDistance = 16;
+    this.settle();
     this.controls.target.copy(this.centre());
     this.camera.position.copy(this.presetPosition('overview'));
   }
@@ -99,7 +132,8 @@ export class Viewport {
     await this.renderer.init();
     if (this.cleanup.signal.aborted) return;
     this.host.appendChild(this.renderer.domElement);
-    buildStudio(this.scene, this.renderer);
+    this.studio = buildStudio(this.scene, this.renderer);
+    this.studio.fit(this.view.size.width * MM, this.view.size.height * MM);
     this.scene.add(this.view.root);
     this.pipeline = this.buildPipeline();
     this.resizer.observe(this.host);
@@ -141,6 +175,40 @@ export class Viewport {
     return pipeline;
   }
 
+  /** Works out faults and viewing distance, and puts the machine on its plinth. */
+  private settle() {
+    this.faults = new Set(
+      analyse(this.machine)
+        .issues.filter((i) => i.level === 'error')
+        .flatMap((i) => i.parts),
+    );
+    const { width, height } = this.view.size;
+    const size = Math.max(width / VIEW_SIZE.width, height / VIEW_SIZE.height);
+    // Small machines are about as deep as large ones, so the camera closes in on them less.
+    this.viewScale = Math.max(size, 0.3 + 0.7 * size);
+    this.controls.minDistance = 1.6 * Math.min(1, this.viewScale);
+    this.controls.maxDistance = 16 * Math.max(1, this.viewScale);
+    this.view.root.position.set(this.view.home.x, this.view.home.y, 0);
+  }
+
+  private setMachine(machine: Machine) {
+    const before = { speed: this.train.speed, scale: this.viewScale };
+    this.machine = machine;
+    this.train = new Drivetrain(machine);
+    this.train.speed = before.speed;
+    this.view.dispose();
+    this.view = new MachineView(this.train, this.bin, this.look);
+    this.scene.add(this.view.root);
+    this.settle();
+    this.studio?.fit(this.view.size.width * MM, this.view.size.height * MM);
+
+    const change = this.viewScale / before.scale;
+    if (Math.abs(change - 1) > 0.02) {
+      const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(change);
+      this.glideTo(this.centre().add(offset), 0.5);
+    }
+  }
+
   /** How much further back the camera stands so the machine fits between the panels. */
   private fit(): number {
     const { clientWidth: width, clientHeight: height } = this.host;
@@ -150,18 +218,22 @@ export class Viewport {
 
   /** What the camera looks at. Moves forward as the layers separate. */
   private centre(): Vector3 {
-    return new Vector3(-0.2, -0.24, this.view.middle(useStore.getState().explode));
+    const middle = FLOOR_Y + (this.view.size.height / 2 + 20) * MM;
+    return new Vector3(0, middle - 0.14 * this.viewScale, this.view.middle(useStore.getState().explode));
   }
 
   private presetPosition(preset: CameraPreset): Vector3 {
     // Step back on narrow windows, so the whole machine still fits.
     const spread = 1 + 0.22 * useStore.getState().explode;
-    const distance = VIEW_DISTANCE * spread * this.fit();
+    const distance = VIEW_DISTANCE * this.viewScale * spread * this.fit();
     return VIEWS[preset].clone().normalize().multiplyScalar(distance).add(this.centre());
   }
 
   private flyTo(preset: CameraPreset) {
-    const to = this.presetPosition(preset);
+    this.glideTo(this.presetPosition(preset), 1.1);
+  }
+
+  private glideTo(to: Vector3, seconds: number) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.camera.position.copy(to);
       this.controls.target.copy(this.centre());
@@ -173,6 +245,7 @@ export class Viewport {
       targetFrom: this.controls.target.clone(),
       targetTo: this.centre(),
       t: 0,
+      seconds,
     };
   }
 
@@ -184,7 +257,7 @@ export class Viewport {
     }
     if (this.flight) {
       const f = this.flight;
-      f.t = Math.min(1, f.t + dt / 1.1);
+      f.t = Math.min(1, f.t + dt / f.seconds);
       const eased = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
       this.camera.position.lerpVectors(f.from, f.to, eased);
       this.controls.target.lerpVectors(f.targetFrom, f.targetTo, eased);
@@ -199,6 +272,11 @@ export class Viewport {
     this.lastTime = now;
     const dt = Math.min(raw, 0.05);
     const state = useStore.getState();
+    if (state.machine !== this.machine) this.setMachine(state.machine);
+    if (state.look !== this.look) {
+      this.look = state.look;
+      this.view.setLook(state.look);
+    }
 
     this.physicsDebt += dt;
     let turned = 0;
@@ -207,7 +285,8 @@ export class Viewport {
       turned += this.train.step(PHYSICS_STEP, controls);
       this.physicsDebt -= PHYSICS_STEP;
     }
-    const delta = turned / state.slowdown;
+    // While designing, the gears hold still so they can be handled. The physics carries on.
+    const delta = state.mode === 'design' ? 0 : turned / state.slowdown;
     this.angle += delta;
     this.explode += (state.explode - this.explode) * (1 - Math.exp(-dt * 9));
 
@@ -215,9 +294,10 @@ export class Viewport {
       angle: this.angle,
       delta,
       explode: this.explode,
-      look: state.look,
       annotations: state.annotations,
       selected: state.selected,
+      faults: this.faults,
+      drag: this.drag?.active ? this.drag : null,
     });
     this.updateCamera(dt);
     this.pipeline?.render();
@@ -276,34 +356,81 @@ export class Viewport {
     const raycaster = new Raycaster();
     const pointer = new Vector2();
     let pressed = { x: 0, y: 0 };
-    const partAt = (e: PointerEvent) => {
+
+    const aim = (e: PointerEvent) => {
       const box = canvas.getBoundingClientRect();
       pointer.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
       raycaster.setFromCamera(pointer, this.camera);
+    };
+    const partAt = (e: PointerEvent) => {
+      aim(e);
       return this.view.pick(raycaster);
     };
+    /** Where the pointer meets the plane a part turns in, in machine millimetres. */
+    const onPlane = (e: PointerEvent, part: string): Vector3 | null => {
+      aim(e);
+      const plane = new Plane(new Vector3(0, 0, 1), -this.view.depthOf(part));
+      const hit = raycaster.ray.intersectPlane(plane, new Vector3());
+      return hit && this.view.root.worldToLocal(hit);
+    };
+
     canvas.addEventListener(
       'pointerdown',
       (e) => {
         pressed = { x: e.clientX, y: e.clientY };
         this.flight = null;
+        const { mode, machine } = useStore.getState();
+        const part = mode === 'design' && e.button === 0 ? partAt(e) : null;
+        const shaftId =
+          machine.gears.find((g) => g.id === part)?.shaftId ??
+          machine.planetaries.find((p) => p.id === part)?.sunShaftId;
+        if (!part || !shaftId || part === MOTOR || part === BRAKE) return;
+        const from = onPlane(e, part);
+        if (!from) return;
+        this.controls.enabled = false;
+        canvas.setPointerCapture(e.pointerId);
+        this.drag = { part, shaftId, shafts: dragGroup(machine, shaftId), from, dx: 0, dy: 0, active: false };
       },
-      { signal },
-    );
-    canvas.addEventListener(
-      'pointerup',
-      (e) => {
-        if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 5) return; // It was a drag.
-        useStore.getState().set({ selected: partAt(e) });
-      },
-      { signal },
+      { signal, capture: true },
     );
     canvas.addEventListener(
       'pointermove',
       (e) => {
-        if (e.buttons === 0) canvas.style.cursor = partAt(e) ? 'pointer' : 'grab';
+        const { drag } = this;
+        const { machine, set } = useStore.getState();
+        if (!drag) {
+          if (e.buttons === 0) canvas.style.cursor = partAt(e) ? 'pointer' : 'grab';
+          return;
+        }
+        if (!drag.active && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) <= 5) return;
+        const at = onPlane(e, drag.part);
+        const shaft = machine.shafts.find((s) => s.id === drag.shaftId);
+        if (!at || !shaft) return;
+        drag.active = true;
+        canvas.style.cursor = 'grabbing';
+        const x = shaft.x + at.x - drag.from.x;
+        const y = shaft.y + at.y - drag.from.y;
+        const spot = snap(machine, drag.shaftId, drag.shafts, x, y, SNAP_REACH * this.viewScale);
+        drag.dx = spot.x - shaft.x;
+        drag.dy = spot.y - shaft.y;
+        set({ drag: { part: drag.part, partners: spot.partners } });
       },
       { signal },
     );
+    const release = (e: PointerEvent) => {
+      const { drag } = this;
+      this.drag = null;
+      this.controls.enabled = true;
+      canvas.style.cursor = 'grab';
+      const { machine, set, edit } = useStore.getState();
+      if (drag?.active) {
+        set({ drag: null });
+        if (e.type === 'pointerup') edit(moveShafts(machine, drag.shafts, drag.dx, drag.dy), drag.part);
+      } else if (e.type === 'pointerup' && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) <= 5) {
+        set({ selected: partAt(e) });
+      }
+    };
+    canvas.addEventListener('pointerup', release, { signal });
+    canvas.addEventListener('pointercancel', release, { signal });
   }
 }

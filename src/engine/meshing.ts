@@ -24,6 +24,15 @@ export function meshPhase(a: ToothSpec, aAngle: number, b: ToothSpec, direction:
 }
 
 /**
+ * Rotation of a ring gear outline (see `ringOutline`) whose spaces take the teeth of `planet`.
+ * `direction` is the angle from the centre of the ring to the centre of the planet.
+ */
+export function ringPhase(planet: ToothSpec, planetAngle: number, teeth: number, direction: number): number {
+  const pitches = ((direction - planetAngle) * planet.teeth) / TAU;
+  return mod(direction - (pitches * TAU) / teeth, TAU);
+}
+
+/**
  * Where the teeth of `a` press on `b` right now, relative to the centre of `a`.
  * All contacts lie on the line of action, the common tangent of both base circles.
  * `sense` is +1 when `a` drives counter-clockwise, -1 when it drives clockwise.

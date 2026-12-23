@@ -15,6 +15,8 @@ export const STANDARD_PRESSURE_ANGLE = (20 * Math.PI) / 180;
 const ADDENDUM = 1;
 const DEDENDUM = 1.25;
 const ROOT_FILLET = 0.38;
+/** Ring gear teeth are cut a little short, so their tips clear the roots of the planets. */
+const RING_ADDENDUM = 0.9;
 
 export const pitchRadius = (g: ToothSpec) => (g.module * g.teeth) / 2;
 export const baseRadius = (g: ToothSpec) => pitchRadius(g) * Math.cos(g.pressureAngle);
@@ -38,11 +40,35 @@ export const minTeethWithoutUndercut = (pressureAngle: number) =>
  * Closed counter-clockwise outline, with tooth 0 centred on angle 0.
  * `backlash` is the total clearance along the pitch circle for a pair cut this way.
  */
-export function gearOutline(g: ToothSpec, backlash = 0, flankSteps = 8): Vec2[] {
-  const rTip = tipRadius(g);
-  const rRoot = rootRadius(g);
+export const gearOutline = (g: ToothSpec, backlash = 0, flankSteps = 8): Vec2[] =>
+  toothedOutline(g, tipRadius(g), rootRadius(g), ROOT_FILLET, backlash, flankSteps);
+
+/**
+ * The hole in a ring gear. Its spaces have the shape of external teeth, so the outline is that of
+ * a gear with tip and root clearance swapped. Space 0 is centred on angle 0.
+ */
+export function ringOutline(g: ToothSpec, backlash = 0, flankSteps = 8): Vec2[] {
+  const rp = pitchRadius(g);
+  return toothedOutline(
+    g,
+    rp + DEDENDUM * g.module,
+    rp - RING_ADDENDUM * g.module,
+    0.04,
+    -backlash,
+    flankSteps,
+  );
+}
+
+function toothedOutline(
+  g: ToothSpec,
+  rTip: number,
+  rRoot: number,
+  filletSize: number,
+  backlash: number,
+  flankSteps: number,
+): Vec2[] {
   const rb = baseRadius(g);
-  const fillet = ROOT_FILLET * g.module;
+  const fillet = filletSize * g.module;
   const rFilletEnd = rRoot + fillet;
   const rInvolute = Math.max(rb, rFilletEnd);
   const rootHalf = toothHalfAngle(g, rFilletEnd, backlash);

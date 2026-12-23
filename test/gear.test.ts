@@ -4,13 +4,14 @@ import {
   gearOutline,
   minTeethWithoutUndercut,
   pitchRadius,
+  ringOutline,
   STANDARD_PRESSURE_ANGLE,
   type ToothSpec,
   tipRadius,
   toothHalfAngle,
   type Vec2,
 } from '../src/engine/gear';
-import { centreDistance, contactPoints, contactRatio, meshPhase } from '../src/engine/meshing';
+import { centreDistance, contactPoints, contactRatio, meshPhase, ringPhase } from '../src/engine/meshing';
 
 const spec = (teeth: number, module = 2): ToothSpec => ({
   teeth,
@@ -104,4 +105,38 @@ describe.each([
     }
     expect(count / 40).toBeCloseTo(contactRatio(a, b), 1);
   });
+});
+
+it('fits every planet between sun and ring, through a full turn of the carrier', () => {
+  const sun = spec(20);
+  const planet = spec(25);
+  const ring = spec(70);
+  const orbit = centreDistance(sun, planet);
+  const phase0 = meshPhase(sun, 0, planet, 0);
+  const hole = place(ringOutline(ring, 0, 20), ringPhase(planet, phase0, 70, 0), 0, 0);
+  for (let i = 0; i < 6; i++) {
+    const carrier = i * 0.37;
+    const sunAngle = carrier * (1 + 70 / 20);
+    const sunNow = place(gearOutline(sun, 0, 20), sunAngle, 0, 0);
+    for (let k = 0; k < 3; k++) {
+      const direction = carrier + (k * 2 * Math.PI) / 3;
+      const angle = meshPhase(sun, sunAngle, planet, direction);
+      const outline = place(
+        gearOutline(planet, 0, 12),
+        angle,
+        orbit * Math.cos(direction),
+        orbit * Math.sin(direction),
+      );
+      let intoSun = Number.NEGATIVE_INFINITY;
+      let intoRing = Number.NEGATIVE_INFINITY;
+      for (const p of outline) {
+        const r = Math.hypot(...p);
+        if (r < tipRadius(sun) + 0.1) intoSun = Math.max(intoSun, depthInside(p, sunNow));
+        if (r > pitchRadius(ring) - 0.9 * ring.module - 0.1)
+          intoRing = Math.max(intoRing, -depthInside(p, hole));
+      }
+      expect(Math.abs(intoSun)).toBeLessThan(0.02);
+      expect(Math.abs(intoRing)).toBeLessThan(0.02);
+    }
+  }
 });

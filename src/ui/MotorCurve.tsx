@@ -20,7 +20,7 @@ export function MotorCurve({ train }: { train: Drivetrain }) {
   const load = train.reflectedLoad(loadTorque);
 
   const yMax = stallTorque * 1.2;
-  const x = (rpm: number) => LEFT + (rpm / noLoadRpm) * (W - LEFT - 6);
+  const x = (rpm: number) => LEFT + (rpm / noLoadRpm) * (W - LEFT - 18);
   const y = (torque: number) =>
     H - BOTTOM - (Math.min(yMax, Math.max(0, torque)) / yMax) * (H - BOTTOM - TOP);
   const rpm = Math.abs(reading?.rpm ?? 0);
@@ -44,12 +44,7 @@ export function MotorCurve({ train }: { train: Drivetrain }) {
           </g>
         ))}
         {[0, 2000, 4000, 6000].map((r) => (
-          <text
-            key={r}
-            x={x(r)}
-            y={H - 3}
-            textAnchor={r === 0 ? 'start' : r === noLoadRpm ? 'end' : 'middle'}
-          >
+          <text key={r} x={x(r)} y={H - 3} textAnchor="middle">
             {fixed(r, 0)}
           </text>
         ))}

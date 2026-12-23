@@ -1,5 +1,5 @@
 import { pitchRadius } from './gear';
-import type { GearSpec, Machine, ShaftSpec } from './machine';
+import { type GearSpec, type Machine, type PlanetarySpec, ringTeeth, type ShaftSpec } from './machine';
 import { centreDistance, contactRatio, meshPhase } from './meshing';
 
 const STEEL_DENSITY = 7850;
@@ -7,6 +7,8 @@ const STEEL_DENSITY = 7850;
 const DISC_FILL = 0.6;
 /** Power kept by one well-lubricated spur mesh, bearings included. */
 export const MESH_EFFICIENCY = 0.98;
+/** Power kept by a planetary stage with a fixed ring. */
+export const PLANETARY_EFFICIENCY = 0.97;
 /** How far, in modules, two gears may sit from the ideal distance and still mesh. */
 const MESH_TOLERANCE = 0.02;
 const RAD_PER_RPM = Math.PI / 30;
@@ -20,13 +22,22 @@ export interface Mesh {
   contactRatio: number;
 }
 
+/** What makes one shaft turn another. */
+export interface Link {
+  from: ShaftNode;
+  /** Speed of the driven shaft per turn of the driving one. Negative when it reverses. */
+  ratio: number;
+  efficiency: number;
+  via: { mesh: Mesh } | { planetary: PlanetarySpec };
+}
+
 export interface ShaftNode {
   spec: ShaftSpec;
   gears: GearSpec[];
   /** Signed speed relative to the motor shaft. Zero when nothing drives it. */
   ratio: number;
-  /** Mesh that drives this shaft, or null for the motor shaft. */
-  drivenBy: Mesh | null;
+  /** Null for the motor shaft and for shafts that nothing drives. */
+  drivenBy: Link | null;
   /** Rotation when the motor shaft is at angle zero, so that every tooth meets a gap. */
   phase: number;
   inertia: number;
@@ -46,9 +57,17 @@ export interface ShaftReading {
   power: number;
 }
 
-const gearInertia = (g: GearSpec) => {
-  const r = pitchRadius(g) / 1000;
-  const mass = Math.PI * r * r * (g.width / 1000) * STEEL_DENSITY * DISC_FILL;
+/** Whether two gears sit at the right distance, on the same layer, with the same tooth size. */
+export function gearsMesh(a: GearSpec, sa: ShaftSpec, b: GearSpec, sb: ShaftSpec): boolean {
+  if (a.shaftId === b.shaftId || a.layer !== b.layer) return false;
+  if (a.module !== b.module || a.pressureAngle !== b.pressureAngle) return false;
+  const gap = Math.hypot(sa.x - sb.x, sa.y - sb.y) - centreDistance(a, b);
+  return Math.abs(gap) <= MESH_TOLERANCE * a.module;
+}
+
+const discInertia = (radiusMm: number, widthMm: number) => {
+  const r = radiusMm / 1000;
+  const mass = Math.PI * r * r * (widthMm / 1000) * STEEL_DENSITY * DISC_FILL;
   return 0.5 * mass * r * r;
 };
 
@@ -59,8 +78,8 @@ const gearInertia = (g: GearSpec) => {
 export class Drivetrain {
   readonly shafts: ShaftNode[];
   readonly meshes: Mesh[] = [];
-  /** Meshes that demand two different speeds of one shaft. Any entry means the train is jammed. */
-  readonly conflicts: Mesh[] = [];
+  /** Links that demand two different speeds of one shaft. Any entry means the train is jammed. */
+  readonly conflicts: Link[] = [];
   /** Motor shaft speed, rad/s. */
   speed = 0;
   readonly readings = new Map<string, ShaftReading>();
@@ -82,13 +101,20 @@ export class Drivetrain {
     }));
     for (const node of this.shafts) {
       this.byId.set(node.spec.id, node);
-      node.inertia = node.gears.reduce((sum, g) => sum + gearInertia(g), 0);
+      node.inertia = node.gears.reduce((sum, g) => sum + discInertia(pitchRadius(g), g.width), 0);
       this.readings.set(node.spec.id, { rpm: 0, torque: 0, power: 0 });
+    }
+    for (const p of machine.planetaries) {
+      this.shaft(p.sunShaftId).inertia += discInertia((p.module * p.sunTeeth) / 2, p.width);
+      this.shaft(p.carrierShaftId).inertia += discInertia(
+        (p.module * (p.sunTeeth + p.planetTeeth)) / 2,
+        p.width,
+      );
     }
     this.source = this.shaft(machine.motor.shaftId);
     this.source.inertia += machine.motor.rotorInertia;
     this.shaft(machine.brake.shaftId).inertia += machine.brake.inertia;
-    this.link();
+    this.connect();
   }
 
   shaft(id: string): ShaftNode {
@@ -97,13 +123,35 @@ export class Drivetrain {
     return node;
   }
 
-  /** Motor turns per turn of the load shaft. */
-  get reduction(): number {
-    return 1 / Math.abs(this.shaft(this.machine.brake.shaftId).ratio);
+  /** Motor turns per turn of the load shaft, or null when the motor does not reach it. */
+  get reduction(): number | null {
+    const { ratio } = this.shaft(this.machine.brake.shaftId);
+    return ratio === 0 ? null : 1 / Math.abs(ratio);
   }
 
   get stalled(): boolean {
     return this.speed === 0;
+  }
+
+  /** Shafts that carry power from the motor to the load, in order. */
+  get path(): ShaftNode[] {
+    const path: ShaftNode[] = [];
+    let node: ShaftNode | undefined = this.shaft(this.machine.brake.shaftId);
+    if (node.ratio === 0) return [this.source];
+    while (node) {
+      path.unshift(node);
+      node = node.drivenBy?.from;
+    }
+    return path;
+  }
+
+  /** The shaft and everything it drives, directly or through others. */
+  downstream(id: string): Set<string> {
+    const found = new Set([id]);
+    for (const node of this.order) {
+      if (node.drivenBy && found.has(node.drivenBy.from.spec.id)) found.add(node.spec.id);
+    }
+    return found;
   }
 
   /** Motor torque needed to hold a given brake torque at steady speed, mesh losses included. */
@@ -111,21 +159,40 @@ export class Drivetrain {
     return this.demand(loadTorque, 0);
   }
 
-  /** Walks outwards from the motor and works out which gear drives which. */
-  private link() {
+  /** Largest brake torque the motor can turn at full throttle. Infinite when they are not connected. */
+  get capacity(): number {
+    return this.reduction === null
+      ? Number.POSITIVE_INFINITY
+      : this.machine.motor.stallTorque / this.demand(1, 0);
+  }
+
+  /** Walks outwards from the motor and works out which shaft drives which. */
+  private connect() {
     this.source.ratio = 1;
     const queue = [this.source];
     const seen = new Set<string>();
-    for (let from = queue.shift(); from; from = queue.shift()) {
-      for (const driver of from.gears) {
-        for (const driven of this.machine.gears) {
-          if (driven.shaftId === driver.shaftId || !this.touches(driver, driven)) continue;
-          const key = [driver.id, driven.id].sort().join('+');
-          if (seen.has(key)) continue;
-          seen.add(key);
+    const join = (to: ShaftNode, link: Link, phase: () => number) => {
+      const ratio = link.from.ratio * link.ratio;
+      if (to.ratio === 0) {
+        to.ratio = ratio;
+        to.drivenBy = link;
+        to.phase = phase();
+        this.order.push(to);
+        queue.push(to);
+      } else if (Math.abs(to.ratio - ratio) > 1e-9) {
+        this.conflicts.push(link);
+      }
+    };
 
+    for (let from = queue.shift(); from; from = queue.shift()) {
+      const node = from;
+      for (const driver of node.gears) {
+        for (const driven of this.machine.gears) {
           const to = this.shaft(driven.shaftId);
-          const direction = Math.atan2(to.spec.y - from.spec.y, to.spec.x - from.spec.x);
+          const key = [driver.id, driven.id].sort().join('+');
+          if (seen.has(key) || !gearsMesh(driver, node.spec, driven, to.spec)) continue;
+          seen.add(key);
+          const direction = Math.atan2(to.spec.y - node.spec.y, to.spec.x - node.spec.x);
           const mesh: Mesh = {
             id: key,
             driver,
@@ -133,28 +200,23 @@ export class Drivetrain {
             direction,
             contactRatio: contactRatio(driver, driven),
           };
-          const ratio = (-from.ratio * driver.teeth) / driven.teeth;
           this.meshes.push(mesh);
-          if (to.ratio === 0) {
-            to.ratio = ratio;
-            to.drivenBy = mesh;
-            to.phase = meshPhase(driver, from.phase, driven, direction);
-            this.order.push(to);
-            queue.push(to);
-          } else if (Math.abs(to.ratio - ratio) > 1e-9) {
-            this.conflicts.push(mesh);
-          }
+          const ratio = -driver.teeth / driven.teeth;
+          join(to, { from: node, ratio, efficiency: MESH_EFFICIENCY, via: { mesh } }, () =>
+            meshPhase(driver, node.phase, driven, direction),
+          );
         }
       }
+      for (const planetary of this.machine.planetaries) {
+        const forward = planetary.sunShaftId === node.spec.id;
+        if (seen.has(planetary.id) || !(forward || planetary.carrierShaftId === node.spec.id)) continue;
+        seen.add(planetary.id);
+        const step = planetary.sunTeeth / (planetary.sunTeeth + ringTeeth(planetary));
+        const to = this.shaft(forward ? planetary.carrierShaftId : planetary.sunShaftId);
+        const ratio = forward ? step : 1 / step;
+        join(to, { from: node, ratio, efficiency: PLANETARY_EFFICIENCY, via: { planetary } }, () => 0);
+      }
     }
-  }
-
-  private touches(a: GearSpec, b: GearSpec): boolean {
-    if (a.layer !== b.layer || a.module !== b.module || a.pressureAngle !== b.pressureAngle) return false;
-    const sa = this.shaft(a.shaftId).spec;
-    const sb = this.shaft(b.shaftId).spec;
-    const gap = Math.hypot(sa.x - sb.x, sa.y - sb.y) - centreDistance(a, b);
-    return Math.abs(gap) <= MESH_TOLERANCE * a.module;
   }
 
   /**
@@ -169,12 +231,12 @@ export class Drivetrain {
     }
     for (let i = this.order.length - 1; i >= 0; i--) {
       const node = this.order[i] as ShaftNode;
-      const parent = this.shaft((node.drivenBy as Mesh).driver.shaftId);
+      const link = node.drivenBy as Link;
       const carried = this.torque.get(node) as number;
       // Friction always costs power, so its sign follows the direction power flows.
-      const efficiency = carried >= 0 ? 1 / MESH_EFFICIENCY : MESH_EFFICIENCY;
-      const reflected = carried * Math.abs(node.ratio / parent.ratio) * efficiency;
-      this.torque.set(parent, (this.torque.get(parent) as number) + reflected);
+      const efficiency = carried >= 0 ? 1 / link.efficiency : link.efficiency;
+      const reflected = carried * Math.abs(link.ratio) * efficiency;
+      this.torque.set(link.from, (this.torque.get(link.from) as number) + reflected);
     }
     return this.torque.get(this.source) as number;
   }

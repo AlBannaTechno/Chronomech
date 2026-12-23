@@ -8,7 +8,6 @@ import {
   TorusGeometry,
 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
-import type { Machine } from '../engine/machine';
 import { frameMetal } from './materials';
 import { capsule, circle, extrude, spokeWindows } from './solids';
 
@@ -29,9 +28,35 @@ export function solid(geometry: BufferGeometry, material: Material): Mesh {
 type Point = { x: number; y: number };
 const separation = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Skeleton plate: arms run shaft to shaft, and from each pillar to its two nearest shafts. */
+/** Shortest set of arms that ties all points together. */
+function spanningArms(points: Point[]): [Point, Point][] {
+  const [first, ...rest] = points;
+  if (!first) return [];
+  const joined = [first];
+  const arms: [Point, Point][] = [];
+  while (rest.length > 0) {
+    let best: [Point, Point] | null = null;
+    for (const a of joined) {
+      for (const b of rest) if (!best || separation(a, b) < separation(...best)) best = [a, b];
+    }
+    if (!best) break;
+    arms.push(best);
+    joined.push(best[1]);
+    rest.splice(rest.indexOf(best[1]), 1);
+  }
+  return arms;
+}
+
+export interface FrameLayout {
+  axes: Point[];
+  pillars: Point[];
+  /** Hoops that carry the fixed rings of planetary stages. */
+  hoops: (Point & { radius: number })[];
+}
+
+/** Skeleton plate that holds every shaft, with thin arms so the gears stay in view. */
 export function framePlate(
-  machine: Machine,
+  layout: FrameLayout,
   arm: number,
   boss: number,
   z0: number,
@@ -39,23 +64,25 @@ export function framePlate(
   material: Material,
 ) {
   const group = new Group();
-  const add = (outline: Vec2[], inset = 0) =>
-    group.add(solid(extrude(outline, [], z0 + inset, z1 - inset, 0.8), material));
-  machine.shafts.slice(1).forEach((s, i) => {
-    const previous = machine.shafts[i] as Point;
-    add(capsule(previous.x, previous.y, s.x, s.y, arm));
-  });
-  for (const p of machine.pillars) {
-    const nearest = [...machine.shafts].sort((a, b) => separation(a, p) - separation(b, p)).slice(0, 2);
-    for (const s of nearest) add(capsule(p.x, p.y, s.x, s.y, arm * 0.62), 0.4);
+  const add = (outline: Vec2[], holes: Vec2[][] = [], inset = 0) =>
+    group.add(solid(extrude(outline, holes, z0 + inset, z1 - inset, 0.6), material));
+  const disc = (p: Point, r: number) => circle(r, 64).map(([x, y]): Vec2 => [x + p.x, y + p.y]);
+
+  for (const [a, b] of spanningArms(layout.axes)) add(capsule(a.x, a.y, b.x, b.y, arm));
+  for (const p of layout.pillars) {
+    const nearest = [...layout.axes].sort((a, b) => separation(a, p) - separation(b, p)).slice(0, 2);
+    for (const s of nearest) add(capsule(p.x, p.y, s.x, s.y, arm * 0.62), [], 0.4);
+    add(disc(p, boss * 0.72), [], -0.6);
   }
-  for (const p of [...machine.shafts, ...machine.pillars.map((q) => ({ ...q, small: true }))]) {
-    const r = 'small' in p ? boss * 0.72 : boss;
-    add(
-      circle(r, 64).map(([x, y]): Vec2 => [x + p.x, y + p.y]),
-      -0.8,
-    );
+  for (const h of layout.hoops) {
+    add(disc(h, h.radius), [disc(h, h.radius - 6)], 0.2);
+    for (let i = 0; i < 3; i++) {
+      const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
+      const r = h.radius - 3;
+      add(capsule(h.x, h.y, h.x + r * Math.cos(a), h.y + r * Math.sin(a), arm * 0.62), [], 0.4);
+    }
   }
+  for (const p of layout.axes) add(disc(p, boss), [], -0.6);
   return group;
 }
 

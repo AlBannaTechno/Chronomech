@@ -42,7 +42,12 @@ function daylightRoom() {
   return room;
 }
 
-export function buildStudio(scene: Scene, renderer: WebGPURenderer) {
+export interface Studio {
+  /** Sizes plinth and shadows for a machine, given its width and depth in world units. */
+  fit: (width: number, height: number) => void;
+}
+
+export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
   const spread = length(screenUV.sub(vec2(0.5, 0.42)).mul(vec2(1.15, 1)));
   scene.backgroundNode = mix(color('#ede5da'), color('#cdbca6'), smoothstep(0.1, 0.85, spread));
 
@@ -56,7 +61,6 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer) {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.radius = 5;
   sun.shadow.normalBias = 0.012;
-  Object.assign(sun.shadow.camera, { left: -3.8, right: 3.8, top: 3.4, bottom: -3.4, near: 1, far: 16 });
   scene.add(sun);
 
   // The ground only catches shadow, so the backdrop runs on without a horizon.
@@ -67,18 +71,37 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = GROUND_Y;
   ground.receiveShadow = true;
-  scene.add(ground, plinth());
+  scene.add(ground);
+
+  let slab: Mesh | null = null;
+  return {
+    fit(width, height) {
+      if (slab) {
+        slab.removeFromParent();
+        slab.geometry.dispose();
+      }
+      slab = plinth(Math.max(1.2, width * 0.55));
+      scene.add(slab);
+
+      const reach = Math.max(1, width / 4.5, height / 2.8);
+      sun.position.set(-3.4, 6.5, 4.6).multiplyScalar(reach);
+      const box = { left: -3.8, right: 3.8, top: 3.4, bottom: -3.4, near: 1, far: 17 };
+      for (const [side, value] of Object.entries(box))
+        Object.assign(sun.shadow.camera, { [side]: value * reach });
+      sun.shadow.camera.updateProjectionMatrix();
+    },
+  };
 }
 
-function plinth() {
+function plinth(half: number) {
   const outline = Array.from({ length: 160 }, (_, i): Vec2 => {
     const a = (i / 160) * Math.PI * 2;
     const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.16;
-    return [2.45 * round(Math.cos(a)), 0.95 * round(Math.sin(a))];
+    return [half * round(Math.cos(a)), 0.95 * round(Math.sin(a))];
   });
   const slab = new Mesh(extrude(outline, [], 0, PLINTH_HEIGHT, 0.012), frameMetal('#b5aa9b', 0.85, 0));
   slab.rotation.x = -Math.PI / 2;
-  slab.position.set(-0.2, GROUND_Y, 0.15);
+  slab.position.set(0, GROUND_Y, 0.15);
   slab.receiveShadow = true;
   slab.castShadow = true;
   return slab;

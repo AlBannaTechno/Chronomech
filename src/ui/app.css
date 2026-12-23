@@ -3,17 +3,23 @@
   --paper: #ede5da;
   --panel: #f3ede4;
   --ink: #2e2620;
-  --quiet: #6a5b4d;
+  /* At least 4.5:1 on every part of the backdrop, its darkest corner included. */
+  --quiet: #55483d;
   --line: #cfc0ac;
   --petrol: #0f7a83;
   --sienna: #b0472a;
   --edge: 28px;
-  font:
-    400 15px / 1.4 "Jost Variable",
-    "Jost",
-    "Futura",
-    system-ui,
-    sans-serif;
+  /* Five sizes and two weights, no others. Jost sets names and large numbers;
+     Hanken Grotesk, with its taller lowercase, sets everything small. */
+  --display: "Jost Variable", "Jost", "Futura", sans-serif;
+  --text: "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
+  --small: 400 13px / 18px var(--text);
+  --body: 400 15px / 20px var(--text);
+  --strong: 500 15px / 20px var(--text);
+  --title: 500 20px / 24px var(--display);
+  --name: 500 28px / 32px var(--display);
+  --figure: 400 52px / 56px var(--display);
+  font: var(--body);
   font-variant-numeric: tabular-nums;
 }
 * {
@@ -39,7 +45,7 @@ ol {
   list-style: none;
 }
 small {
-  font-size: 13px;
+  font: var(--small);
   color: var(--quiet);
 }
 button {
@@ -49,6 +55,33 @@ button {
   border: 0;
   padding: 0;
   cursor: pointer;
+}
+button:disabled {
+  color: #8d7f71;
+  cursor: default;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+h3 {
+  font: var(--strong);
+}
+.link {
+  flex: none;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--ink);
 }
 [hidden] {
   display: none;
@@ -66,7 +99,7 @@ main {
   height: 100dvh;
   min-height: 600px;
   display: grid;
-  grid-template: "left view right" auto "left . right" 1fr "foot foot foot" auto / 224px 1fr 276px;
+  grid-template: "left view right" auto "left . right" minmax(0, 1fr) "foot foot foot" auto / 244px 1fr 276px;
   padding: 0 var(--edge);
   overflow: hidden;
 }
@@ -121,13 +154,17 @@ main {
   place-items: center;
   width: 22px;
   height: 22px;
-  font-size: 13px;
-  font-weight: 500;
+  font: var(--small);
   line-height: 1;
+  font-weight: 500;
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--quiet);
   border-radius: 50%;
+}
+.markers button:hover,
+.markers [aria-pressed="true"] {
+  z-index: 1;
 }
 .markers button:hover span,
 .markers [aria-pressed="true"] span {
@@ -137,7 +174,7 @@ main {
 }
 .markers b {
   padding: 1px 8px;
-  font-weight: 500;
+  font: var(--strong);
   color: var(--ink);
   background: var(--panel);
 }
@@ -149,21 +186,50 @@ main {
 }
 .left {
   grid-area: left;
+  width: 244px;
   padding-top: 24px;
 }
 h1 {
-  font-size: 28px;
-  line-height: 1.1;
-  font-weight: 500;
+  font: var(--name);
   letter-spacing: -0.01em;
 }
 .left header p {
-  margin-top: 4px;
+  margin-top: 2px;
+  color: var(--quiet);
+}
+
+.modes {
+  width: 168px;
+  margin-top: 14px;
+  background: rgb(255 252 246 / 0.4);
+  border-radius: 4px;
+}
+.library {
+  margin-top: 14px;
+}
+.library > p {
+  height: 18px;
+  font: var(--small);
   color: var(--quiet);
 }
 
 .parts {
-  margin-top: 28px;
+  margin-top: 18px;
+}
+.parts > p {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0 4px;
+  font: var(--small);
+  color: var(--quiet);
+}
+.parts ol {
+  margin: 0 -10px;
+  padding: 0 10px;
+  max-height: calc(100dvh - 440px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--quiet) transparent;
 }
 .parts li {
   border-top: 1px solid var(--line);
@@ -172,17 +238,24 @@ h1 {
   border-bottom: 1px solid var(--line);
 }
 .parts button {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 36px;
+  gap: 8px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  min-height: 34px;
+  padding: 0 10px;
   text-align: left;
 }
 .parts .number {
+  flex: none;
   width: 18px;
   color: var(--quiet);
+}
+.parts .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .parts .count {
   margin-left: auto;
@@ -191,14 +264,14 @@ h1 {
 .parts button:hover {
   background: rgb(255 252 246 / 0.5);
 }
-.parts [aria-pressed="true"] {
-  font-weight: 500;
-  background: var(--panel);
+.parts [data-fault="true"] .label {
+  color: var(--sienna);
+  text-decoration: underline wavy 1px;
+  text-underline-offset: 4px;
 }
-.parts p {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--quiet);
+.parts [aria-pressed="true"] {
+  font: var(--strong);
+  background: var(--panel);
 }
 
 .viewbar {
@@ -232,7 +305,12 @@ h1 {
 
 .inspector {
   grid-area: right;
-  padding-top: 24px;
+  max-height: 100%;
+  margin: 0 -8px;
+  padding: 24px 8px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 .inspector header {
   display: flex;
@@ -241,29 +319,21 @@ h1 {
   min-height: 32px;
 }
 .inspector h2 {
-  font-size: 19px;
-  font-weight: 500;
-}
-.inspector header button {
-  color: var(--quiet);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.inspector header button:hover {
-  color: var(--ink);
+  font: var(--title);
 }
 .figure {
   margin: 2px 0 12px;
-  font-size: 54px;
-  line-height: 1.1;
-  font-weight: 300;
-  font-variant-numeric: normal;
+  font: var(--figure);
+  font-variant-numeric: lining-nums;
   letter-spacing: -0.02em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
 }
 .figure span {
-  margin-left: 10px;
-  font-size: 15px;
-  font-weight: 400;
+  white-space: nowrap;
+  font: var(--body);
   letter-spacing: 0;
   color: var(--quiet);
 }
@@ -280,14 +350,19 @@ dl div:last-child {
 }
 dt {
   color: var(--quiet);
-  line-height: 1.25;
 }
+/* Units get a column of their own, so the numbers above each other end on one line. */
 dd {
-  white-space: nowrap;
-  font-weight: 500;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto 28px;
+  gap: 5px;
+  align-items: baseline;
+  text-align: right;
+  font: var(--strong);
 }
 dd small {
-  font-weight: 400;
+  text-align: left;
 }
 
 .curve {
@@ -300,11 +375,10 @@ dd small {
   overflow: visible;
 }
 .curve text {
-  font-size: 11.5px;
+  font: var(--small);
   fill: var(--quiet);
 }
 .curve .name {
-  font-size: 13px;
   fill: var(--ink);
 }
 .curve .grid {
@@ -328,8 +402,7 @@ dd small {
 }
 .curve p {
   margin-top: 4px;
-  font-size: 13px;
-  line-height: 1.3;
+  font: var(--small);
   color: var(--quiet);
 }
 
@@ -355,16 +428,15 @@ footer {
 }
 .band h3 {
   width: 100%;
-  font-size: 15px;
-  font-weight: 400;
+  font: var(--body);
   color: var(--quiet);
 }
 .band h3 span {
   margin-left: 10px;
 }
 .band p {
-  font-size: 23px;
-  line-height: 1.25;
+  font: var(--title);
+  font-weight: 400;
 }
 .band > div {
   height: 14px;
@@ -374,6 +446,7 @@ footer {
 }
 
 .dock {
+  min-height: 60px;
   display: grid;
   grid-template-columns: 1.05fr 1fr 1fr 1fr 1.15fr;
   gap: 32px;
@@ -389,7 +462,7 @@ footer {
   flex: none;
   min-height: 42px;
   padding: 0 20px;
-  font-weight: 500;
+  font: var(--strong);
   color: var(--panel);
   background: var(--ink);
   border-radius: 4px;
@@ -398,12 +471,11 @@ footer {
   background: #4a3d33;
 }
 .run p {
-  line-height: 1.2;
   color: var(--quiet);
 }
 .run [data-alert="true"] {
   color: var(--sienna);
-  font-weight: 500;
+  font: var(--strong);
 }
 .slider {
   display: grid;
@@ -411,11 +483,8 @@ footer {
   align-items: baseline;
 }
 .slider label,
-.dock legend {
-  color: var(--quiet);
-}
 .slider output {
-  font-weight: 500;
+  font: var(--strong);
 }
 .slider input {
   grid-column: 1 / -1;
@@ -442,58 +511,306 @@ footer {
   border: 2px solid var(--ink);
   border-radius: 50%;
 }
-.dock fieldset {
+.segments {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin: 0;
-  padding: 0;
-  border: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
 }
-.dock legend {
-  padding: 0;
+.segments legend {
+  padding: 0 0 4px;
 }
-.dock fieldset label {
+.sides {
+  width: 168px;
+}
+.segments label {
   position: relative;
 }
-.dock fieldset input {
+.segments input {
   position: absolute;
   inset: 0;
   margin: 0;
   opacity: 0;
   cursor: pointer;
 }
-.dock fieldset span {
+.segments span {
   display: block;
   padding: 2px 0;
   text-align: center;
   color: var(--quiet);
   border-radius: 4px;
 }
-.dock fieldset label:hover span {
+.segments label:hover span {
   color: var(--ink);
 }
-.dock fieldset :checked + span {
+.segments :checked + span {
   color: var(--ink);
   background: #e0d4c3;
 }
-.dock :focus-visible + span {
+.segments :focus-visible + span {
   outline: 2px solid var(--petrol);
 }
 
+.modes span {
+  padding: 5px 0;
+}
+.modes :checked + span {
+  font: var(--strong);
+  background: var(--panel);
+}
+
+/* Design mode */
+.fields {
+  margin-top: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  border-top: 1px solid var(--line);
+}
+.field > label,
+.field > span {
+  color: var(--quiet);
+}
+.field input,
+.field select {
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  font: var(--strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.field input[type="text"] {
+  width: 168px;
+}
+.field select {
+  width: 104px;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 30px 44px 30px;
+}
+.stepper input {
+  padding: 0;
+  text-align: center;
+  border-radius: 0;
+}
+.stepper button {
+  font: var(--strong);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.stepper button:first-child {
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+}
+.stepper button:last-child {
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+}
+.stepper button:enabled:hover,
+.actions button:enabled:hover,
+.pair button:enabled:hover,
+.history button:enabled:hover {
+  background: #fffaf2;
+}
+.swatches {
+  display: flex;
+  gap: 8px;
+}
+.swatches label {
+  position: relative;
+}
+.swatches input {
+  position: absolute;
+  inset: 0;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatches input + span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.swatches :checked + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.swatches :focus-visible + span {
+  outline: 2px solid var(--petrol);
+  outline-offset: 2px;
+}
+.actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.actions h3:not(:first-child) {
+  margin-top: 8px;
+}
+.actions button,
+.pair button,
+.history button {
+  min-height: 34px;
+  padding: 0 12px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.library .pair {
+  margin-top: 8px;
+}
+.library .field {
+  display: block;
+  border: 0;
+}
+.library .field input {
+  width: 100%;
+  margin-top: 4px;
+}
+.faults {
+  margin-bottom: 12px;
+  color: var(--sienna);
+}
+.problem {
+  color: var(--sienna);
+}
+.remove {
+  margin-top: 6px;
+}
+.hint {
+  color: var(--quiet);
+}
+.design-dock {
+  display: grid;
+  grid-template-columns: auto 1fr 240px;
+  gap: 32px;
+  align-items: center;
+  height: 60px;
+  margin-top: 18px;
+}
+.history {
+  display: flex;
+  gap: 6px;
+}
+.history button {
+  min-height: 42px;
+  padding: 0 18px;
+}
+.checks {
+  align-self: start;
+  min-width: 0;
+}
+.checks h3 {
+  color: var(--sienna);
+}
+.checks h3[data-ok="true"] {
+  color: var(--ink);
+}
+/* Two rows that continue sideways, so the bar keeps its height however long the list is. */
+.checks ul {
+  display: grid;
+  grid-template-rows: repeat(2, 20px);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  column-gap: 32px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.checks li {
+  color: var(--quiet);
+}
+.checks li button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.drag-hint {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 1;
+  padding: 6px 14px;
+  font: var(--strong);
+  background: var(--panel);
+  border-radius: 4px;
+  transform: translateX(-50%);
+}
+dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: 80dvh;
+  padding: 24px 28px 28px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 0;
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgb(60 42 28 / 0.28);
+}
+dialog::backdrop {
+  background: rgb(80 62 46 / 0.35);
+}
+dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+dialog h2 {
+  font: var(--title);
+}
+dialog h3 {
+  margin: 20px 0 6px;
+}
+dialog p {
+  color: var(--quiet);
+}
+dialog li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+}
+dialog li button:first-child {
+  flex: 1;
+  padding: 10px 0;
+  text-align: left;
+}
+dialog li button:first-child:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+dialog b {
+  display: block;
+  font: var(--strong);
+}
+dialog li span {
+  color: var(--quiet);
+}
+
 @media (max-height: 820px) {
-  .parts {
-    margin-top: 16px;
-  }
   .parts button {
     min-height: 30px;
   }
-  .parts p,
+  .field {
+    min-height: 36px;
+  }
   .curve p {
     display: none;
-  }
-  .figure {
-    font-size: 40px;
-    margin-bottom: 6px;
   }
   dl div {
     padding: 4px 0;
@@ -505,7 +822,7 @@ footer {
     --edge: 18px;
   }
   main {
-    grid-template: "left view" auto ". ." 1fr "foot foot" auto / auto 1fr;
+    grid-template: "left view" auto ". ." minmax(0, 1fr) "foot foot" auto / auto 1fr;
   }
   .stage {
     grid-area: 1 / 1 / 3 / 3;
@@ -518,7 +835,7 @@ footer {
     grid-area: 2 / 2;
     justify-self: end;
     width: 248px;
-    margin-top: 12px;
+    margin: 12px 0 0;
     padding: 10px 14px 14px;
     background: var(--panel);
   }
@@ -528,9 +845,6 @@ footer {
   .dock {
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 14px 24px;
-  }
-  .band p {
-    font-size: 17px;
   }
   .band li {
     gap: 0 12px;

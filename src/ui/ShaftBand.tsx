@@ -1,16 +1,17 @@
 import type { CSSProperties } from 'react';
-import type { Drivetrain } from '../engine/drivetrain';
 import { energyColor, energyLevel } from '../scene/energyColor';
 import { useStore } from '../state/store';
-import { fixed, significant } from './format';
+import { useAnalysis } from '../state/useTrain';
+import { ratio, significant } from './format';
 
 /**
  * The whole train on one line. The band widens and warms as speed turns into torque,
  * in the same colours as the pitch lines on the gears.
  */
-export function ShaftBand({ train }: { train: Drivetrain }) {
+export function ShaftBand() {
+  const { train } = useAnalysis();
   const readings = useStore((s) => s.telemetry.shafts);
-  const shafts = train.shafts;
+  const shafts = train.path;
   const levels = shafts.map((s) => energyLevel(train, s.spec.id));
   const half = (level: number) => 8 + level * 42;
   const x = (i: number) => (i / shafts.length) * 100;
@@ -33,14 +34,13 @@ export function ShaftBand({ train }: { train: Drivetrain }) {
   return (
     <section className="band" style={style} aria-label="Speed and torque of each shaft">
       <ol>
-        {shafts.map((s) => {
+        {shafts.map((s, i) => {
           const r = readings[s.spec.id];
-          const mesh = s.drivenBy;
           return (
             <li key={s.spec.id}>
               <h3>
-                {s.spec.label}
-                {mesh && <span>{fixed(mesh.driven.teeth / mesh.driver.teeth, 2)} : 1</span>}
+                {i === 0 ? 'Motor' : i === shafts.length - 1 ? 'Output' : `Shaft ${i + 1}`}
+                {s.drivenBy && <span>{ratio(1 / Math.abs(s.drivenBy.ratio))}</span>}
               </h3>
               <p>
                 {significant(Math.abs(r?.rpm ?? 0))} <small>rpm</small>
