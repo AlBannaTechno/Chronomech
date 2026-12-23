@@ -1,5 +1,7 @@
 import { rootRadius, tipRadius, type Vec2 } from './gear';
 import {
+  BRAKE,
+  ESCAPE,
   type GearSpec,
   type Machine,
   type PlanetarySpec,
@@ -21,8 +23,9 @@ export const ringOuterRadius = (p: PlanetarySpec) =>
 
 /** Layers a shaft runs through. Shafts that meet in a planetary stage each take one side of it. */
 export function shaftSpan(machine: Machine, shaftId: string): { from: number; to: number } {
-  let from = Number.NEGATIVE_INFINITY;
-  let to = Number.POSITIVE_INFINITY;
+  const shaft = machine.shafts.find((s) => s.id === shaftId);
+  let from = shaft?.from ?? Number.NEGATIVE_INFINITY;
+  let to = shaft?.to ?? Number.POSITIVE_INFINITY;
   for (const p of machine.planetaries) {
     if (p.sunShaftId === shaftId) to = Math.min(to, p.layer);
     if (p.carrierShaftId === shaftId) from = Math.max(from, p.layer);
@@ -41,6 +44,9 @@ export function shaftRadius(machine: Machine, shaftId: string): number {
   return Math.min(5, Math.max(1.2, 0.55 * Math.min(...roots, 10)));
 }
 
+/** The balance turns on its own staff, which is no part of the gear train. */
+const BALANCE_STAFF = 'balance-staff';
+
 /** A disc of metal on one layer, for collision checks. */
 export interface Disc {
   partId: string;
@@ -53,7 +59,25 @@ export interface Disc {
 
 export function discsOf(machine: Machine): Disc[] {
   const at = (id: string) => machine.shafts.find((s) => s.id === id) as ShaftSpec;
+  const { clock, brake } = machine;
+  const swinging: Disc[] = [];
+  if (clock) {
+    const { layer, radius } = clock.escapement;
+    const { x, y } = at(brake.shaftId);
+    swinging.push({ partId: ESCAPE, shaftId: brake.shaftId, x, y, layer, radius });
+    const o = clock.oscillator;
+    if (o.type === 'balance')
+      swinging.push({
+        partId: BRAKE,
+        shaftId: BALANCE_STAFF,
+        x: o.x,
+        y: o.y,
+        layer: o.layer,
+        radius: o.radius,
+      });
+  }
   return [
+    ...swinging,
     ...machine.gears.map((g: GearSpec) => {
       const { x, y } = at(g.shaftId);
       return { partId: g.id, shaftId: g.shaftId, x, y, layer: g.layer, radius: tipRadius(g) };

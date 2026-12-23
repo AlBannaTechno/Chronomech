@@ -1,7 +1,7 @@
 import type { Drivetrain } from './drivetrain';
 import { gearsMesh } from './drivetrain';
 import { CLEARANCE, discsOf, shaftRadius, shaftSpan } from './layout';
-import type { GearSpec, ShaftSpec } from './machine';
+import { type GearSpec, partsOf, type ShaftSpec } from './machine';
 import { centreDistance } from './meshing';
 
 export interface Issue {
@@ -19,7 +19,7 @@ const UNDERCUT_TEETH = 17;
 export function checkMachine(train: Drivetrain): Issue[] {
   const { machine } = train;
   const issues: Issue[] = [];
-  const names = new Map([...machine.gears, ...machine.planetaries].map((p) => [p.id, p.label]));
+  const names = new Map(partsOf(machine).map((p) => [p.id, p.label]));
   const name = (id: string) => names.get(id) ?? id;
   const gearById = new Map(machine.gears.map((g) => [g.id, g]));
   const shaftById = new Map(machine.shafts.map((s) => [s.id, s]));

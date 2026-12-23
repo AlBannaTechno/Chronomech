@@ -1,3 +1,4 @@
+import type { EscapementSpec } from './escapement';
 import type { ToothSpec } from './gear';
 
 /** A machine is plain data, so it can be saved, shared and edited without touching the solver. */
@@ -8,6 +9,11 @@ export interface Machine {
   planetaries: PlanetarySpec[];
   motor: MotorSpec;
   brake: BrakeSpec;
+  /**
+   * Makes the machine a clock. Its barrel or drum then sits on the motor shaft, and its escape wheel
+   * on the brake shaft, so ratios, checks and edits work the same as in any other gear train.
+   */
+  clock?: ClockSpec;
 }
 
 export interface ShaftSpec {
@@ -15,6 +21,9 @@ export interface ShaftSpec {
   /** Position of the axis in the plane of the gears, mm. */
   x: number;
   y: number;
+  /** First and last layer the shaft runs through. Left out, it reaches both plates. */
+  from?: number;
+  to?: number;
 }
 
 export type GearFinish = 'steel' | 'titanium' | 'bronze' | 'umber';
@@ -69,6 +78,60 @@ export interface BrakeSpec {
   side?: Side;
 }
 
+/** A wound spring in a barrel, or a weight on a cord around a drum. Both push the first wheel. */
+export type SourceSpec = {
+  /** Turns of the first wheel from fully wound to run down. */
+  turns: number;
+  /** Torque when fully wound, N·m. */
+  torque: number;
+} & (
+  | {
+      type: 'spring';
+      /** Share of the torque left just before the spring runs down. */
+      fade: number;
+    }
+  | {
+      type: 'weight';
+      drumRadius: number;
+      /** How far the weight can sink, mm. */
+      drop: number;
+      /** Where the cord hangs, mm. */
+      x: number;
+    }
+);
+
+export type OscillatorSpec = {
+  /** Swing to each side when fully wound, and the most it can be, radians. */
+  swing: number;
+  limit: number;
+  /** Total angle around the middle in which it touches the pallets, radians. */
+  lift: number;
+  /** Radians of swing it takes to lose most of its energy. Higher keeps better time. */
+  quality: number;
+} & (
+  | { type: 'balance'; hz: number; x: number; y: number; radius: number; layer: number }
+  | { type: 'pendulum'; length: number; bobRadius: number }
+);
+
+export interface ClockSpec {
+  style: 'pocket' | 'wrist' | 'wall';
+  /** Real millimetres for each millimetre drawn. A watch is drawn ten times its size. */
+  scale: number;
+  /** Depth from one layer to the next, mm as drawn. */
+  pitch: number;
+  source: SourceSpec;
+  escapement: EscapementSpec & { layer: number };
+  /** Torque at the escape wheel that gives the full swing, N·m. */
+  driveTorque: number;
+  oscillator: OscillatorSpec;
+  /** Shaft that carries each hand. */
+  hands: { hour: string; minute: string; second?: string };
+  /** Radius of the ring of numerals, outside and inside, mm. */
+  dial: { outer: number; inner: number };
+  /** Weight that winds the spring as the wrist moves. */
+  rotor?: boolean;
+}
+
 /** One entry in the numbered parts list. */
 export interface Part {
   id: string;
@@ -80,16 +143,35 @@ export interface Part {
 export const MOTOR = 'motor';
 export const BRAKE = 'brake';
 
+export const ESCAPE = 'escape';
+export const PALLETS = 'pallets';
+export const HANDS = 'hands';
+
 export const ringTeeth = (p: PlanetarySpec) => p.sunTeeth + 2 * p.planetTeeth;
 
-/** Everything a person can select. */
-export const partsOf = (machine: Machine): Part[] => [
-  { id: MOTOR, label: 'Motor' },
-  ...machine.gears.map((g) => ({ id: g.id, label: g.label, teeth: String(g.teeth) })),
-  ...machine.planetaries.map((p) => ({
-    id: p.id,
-    label: p.label,
-    teeth: `${p.sunTeeth}/${p.planetTeeth}/${ringTeeth(p)}`,
-  })),
-  { id: BRAKE, label: 'Brake' },
+const gearParts = (machine: Machine): Part[] =>
+  machine.gears.map((g) => ({ id: g.id, label: g.label, teeth: String(g.teeth) }));
+
+const clockParts = (machine: Machine, clock: ClockSpec): Part[] => [
+  { id: MOTOR, label: clock.source.type === 'spring' ? 'Mainspring' : 'Weight' },
+  ...gearParts(machine),
+  { id: ESCAPE, label: 'Escape wheel', teeth: String(clock.escapement.teeth) },
+  { id: PALLETS, label: clock.escapement.type === 'lever' ? 'Lever' : 'Anchor' },
+  { id: BRAKE, label: clock.oscillator.type === 'balance' ? 'Balance wheel' : 'Pendulum' },
+  { id: HANDS, label: 'Hands' },
 ];
+
+/** Everything a person can select. */
+export const partsOf = (machine: Machine): Part[] =>
+  machine.clock
+    ? clockParts(machine, machine.clock)
+    : [
+        { id: MOTOR, label: 'Motor' },
+        ...gearParts(machine),
+        ...machine.planetaries.map((p) => ({
+          id: p.id,
+          label: p.label,
+          teeth: `${p.sunTeeth}/${p.planetTeeth}/${ringTeeth(p)}`,
+        })),
+        { id: BRAKE, label: 'Brake' },
+      ];
