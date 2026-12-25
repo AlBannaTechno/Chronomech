@@ -1,0 +1,132 @@
+/* The field for a wish in plain words, and what was understood of it. */
+.wishing {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.wishing > label {
+  display: block;
+  padding-bottom: 6px;
+  font: var(--strong);
+}
+.wish-entry {
+  display: flex;
+  gap: 8px;
+  max-width: 720px;
+}
+.wishing .wish-entry input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+}
+.wish-entry .main {
+  flex: none;
+  height: 36px;
+  padding: 0 18px;
+}
+.wishing .wish-tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 8px 0 0;
+  color: var(--quiet);
+}
+.wishing .wish-note,
+.wished .wish-note {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0 0;
+  color: inherit;
+}
+.wishing [role="status"]:empty {
+  display: none;
+}
+.wish-note .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--bronze);
+}
+.wishing [role="status"] .none,
+.wishing .wish-lost > p {
+  padding: 8px 0 0;
+}
+.wish-lost .act {
+  margin-top: 8px;
+}
+.wish-ask {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-top: 10px;
+}
+.wish-list {
+  margin-top: 12px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+.wishing .wish-list h3 {
+  padding: 0 0 6px;
+  font: var(--strong);
+  color: inherit;
+}
+.wish-list .wish-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 4px 32px;
+}
+.wish-list .wish-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  padding-top: 4px;
+}
+.wish-line > small {
+  display: block;
+  padding-bottom: 4px;
+}
+.wish-checks .wish-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wish-checks .wish-line > small {
+  margin: 0;
+  padding: 0;
+}
+.wish-line .field {
+  min-height: 0;
+  padding-top: 4px;
+}
+.wish-list .entry,
+.wish-line .entry:has(select) {
+  width: 150px;
+}
+.wished .head {
+  position: relative;
+}
+.wished .head h1 {
+  padding-right: 32px;
+}
+.wished .head .round {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.wished li + li,
+.wished ul + .none {
+  padding-top: 6px;
+}
+.wished .wish-again {
+  padding-top: 12px;
+}
+.wish-again .main {
+  width: 100%;
+  justify-content: center;
+}
+.wish-again .none {
+  padding-top: 6px;
+}

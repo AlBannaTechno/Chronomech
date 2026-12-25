@@ -15,6 +15,7 @@ import {
 import { chooseFile } from '../state/files';
 import { useStore } from '../state/store';
 import { Blanks } from './Blank';
+import { Wishing } from './Helper';
 import { Icon } from './Icon';
 import { Finding } from './Search';
 import { Sketch } from './Sketch';
@@ -80,6 +81,7 @@ export function Start() {
           <h2>Start an empty design</h2>
           <p>Pick what you want to build. You get an empty sheet and all the tools for it.</p>
           <Blanks />
+          <Wishing />
         </section>
         {(designs.length > 0 || deleted) && <h2>Your designs</h2>}
         {designs.length > 0 && (
