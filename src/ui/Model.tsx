@@ -5,6 +5,7 @@ import { camera } from '../state/files';
 import { flowOf, type Paint } from '../state/flow';
 import { type Angle, type Cover, centreOnSelection, useStore } from '../state/store';
 import { duration, significant, torque } from './format';
+import { useHands } from './Hands';
 import { Icon } from './Icon';
 
 const ANGLES: { to: Angle; label: string }[] = [
@@ -20,7 +21,9 @@ export function Model() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   // WebGPU is still young. If the graphics driver drops it, carry on with WebGL.
   const [forceWebGL, setForceWebGL] = useState(false);
-  const { angle, design, flipped, set } = useStore();
+  const { angle, design, flipped, tool, set } = useStore();
+  const [viewport, setViewport] = useState<Viewport | null>(null);
+  const hands = useHands(viewport);
   const [at, setAt] = useState<Point | null>(null);
 
   useEffect(() => {
@@ -35,6 +38,7 @@ export function Model() {
       () => {
         if (!current) return;
         setStatus('ready');
+        setViewport(viewport);
         camera.take = () => viewport.picture();
       },
       (error: unknown) => {
@@ -45,6 +49,7 @@ export function Model() {
     return () => {
       current = false;
       camera.take = null;
+      setViewport(null);
       viewport.dispose();
     };
   }, [forceWebGL]);
@@ -61,7 +66,8 @@ export function Model() {
         }}
         onPointerLeave={() => setAt(null)}
       />
-      {at && <Named {...at} />}
+      {hands.ink}
+      {at && tool === 'select' && <Named {...at} />}
       <div className="pane-tools">
         {ANGLES.map((a) => (
           <button
@@ -84,6 +90,7 @@ export function Model() {
         </button>
       </div>
       <div className="model-foot">
+        {hands.words}
         <Legend />
         <Around />
         <Look />

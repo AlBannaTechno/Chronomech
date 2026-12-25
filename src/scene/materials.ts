@@ -184,3 +184,20 @@ export const ghost = (() => {
   material.opacityNode = rim.pow(2.4).mul(0.8).add(0.07).mul(look.chosen.mul(0.8).add(1));
   return material;
 })();
+
+/** What would be placed by a click: petrol, or sienna where it would run into something. It is seen through. */
+export const coming = (() => {
+  const material = new MeshBasicNodeMaterial({ transparent: true });
+  const tone = mix(color(CHOSEN), color(FAULT), look.fault);
+  // It takes no light, so faces that look up are a little lighter to tell them apart.
+  material.colorNode = mix(tone, color('#ffffff'), abs(normalWorld.y).mul(0.22));
+  material.opacityNode = rim.mul(0.3).add(0.6);
+  return material;
+})();
+/** The same where something stands in front of it, so that it is never out of sight. */
+export const through = (() => {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  material.colorNode = mix(color(CHOSEN), color(FAULT), look.fault);
+  material.opacityNode = rim.mul(0.25).add(0.26);
+  return material;
+})();

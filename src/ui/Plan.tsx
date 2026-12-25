@@ -8,21 +8,13 @@ import {
   useState,
 } from 'react';
 import {
-  addArbor,
   addBridge,
-  addPlate,
   arborAt,
-  arborSpot,
   bridgePoints,
   type GearSpot,
-  gearSpot,
-  type Made,
   type MoveSpot,
-  moveBy,
-  movedBy,
   moveFoot,
   NEW_ARBOR,
-  placeGear,
 } from '../engine/compose';
 import {
   type Arbor,
@@ -39,7 +31,7 @@ import {
 import { boundsOf, discsOf, lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
 import { wallsOf } from '../engine/housing';
 import { plateDistance, roundedHull } from '../engine/outline';
-import { gearTarget, type Target, targetsAt } from '../engine/target';
+import type { Target } from '../engine/target';
 import { analyse } from '../state/analysis';
 import { press } from '../state/press';
 import { simulation } from '../state/simulation';
@@ -48,24 +40,16 @@ import { Advice } from './Advice';
 import { Dimension, millimetres } from './Dimension';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
+import { gridStep, gripAt, isFixed, type Moving, moveTo, sayMove, settleAt, takeHold } from './moving';
 import { niceStep, type Pane, usePane } from './pane';
-import { adderOf, apply, arborFor, put } from './place';
+import { adderOf, drawnPlate, loadOf, placeAt, seekAt } from './place';
 
 type Gesture =
   | { type: 'pan'; x: number; y: number }
   | { type: 'box'; from: Point; to: Point }
   | { type: 'plate'; from: Point; to: Point }
   | { type: 'foot'; plateId: string; index: number }
-  | {
-      type: 'move';
-      ids: string[];
-      from: Point;
-      /** The arbor or plate that snaps. The others keep their distance to it. */
-      lead: { id: string; x: number; y: number; arbor: boolean };
-      moved: ReturnType<typeof movedBy>;
-      active: boolean;
-      spot: MoveSpot | null;
-    };
+  | (Moving & { type: 'move'; active: boolean; spot: MoveSpot | null });
 
 const byHeight = (design: Design, flipped: boolean) => {
   const items = [
@@ -85,22 +69,8 @@ const byHeight = (design: Design, flipped: boolean) => {
 export function Plan({ children }: { children?: ReactNode }) {
   const design = useShown();
   const store = useStore();
-  const {
-    tool,
-    first,
-    gear,
-    selection,
-    hovered,
-    flipped,
-    cover,
-    snap,
-    follow,
-    fitted,
-    notice,
-    set,
-    edit,
-    select,
-  } = store;
+  const { tool, first, selection, hovered, flipped, cover, snap, follow, fitted, notice, set, edit, select } =
+    store;
   const kit = KITS[design.kind];
   const half = kit.extent / 2;
   const blank = { left: -half, right: half, bottom: -half, top: half };
@@ -119,7 +89,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   const [free, setFree] = useState(false);
   const noted = useRef<Point | null>(null);
   const ink = useRef<SVGGElement>(null);
-  const grip = { reach: 14 / eye.k, grid: snap ? gridStep(eye.k, kit.grid) : 0, free };
+  const grip = gripAt(design, eye.k, snap, free);
 
   useLayoutEffect(() => {
     if (ink.current) pose(ink.current);
@@ -148,6 +118,7 @@ export function Plan({ children }: { children?: ReactNode }) {
         e.preventDefault();
       }
       if (e.type === 'keydown' && e.code === 'Enter' && tool === 'bridge') finishBridge();
+      if (e.type === 'keydown' && e.code === 'Escape') setGesture(null);
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
@@ -189,23 +160,11 @@ export function Plan({ children }: { children?: ReactNode }) {
     ].filter((id, i, all) => all.indexOf(id) === i);
   };
 
-  const settle = (p: Point): Point => {
-    const staff = analysis.staffs.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < 9 / eye.k);
-    if (staff) return { x: staff.x, y: staff.y };
-    const g = grip.grid;
-    return g > 0 ? { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g } : p;
-  };
+  const settle = (p: Point) => settleAt(analysis.staffs, p, 9 / eye.k, grip.grid);
 
-  const load = tool === 'gear' ? 'gear' : adderOf(tool)?.load;
+  const load = loadOf(tool);
   /** What a click with the tool in hand would find at a point. */
-  const seek = (p: Point, chosen = wish): { spot: GearSpot | null; target: Target | null } => {
-    if (!load) return { spot: null, target: null };
-    if (tool !== 'gear') return { spot: null, target: targetsAt(design, load, p, grip.reach, selection[0]) };
-    const found = gearTarget(design, gear, p, grip, selection[0]);
-    if (!chosen) return found;
-    const there = found.target ? p : (menu?.at ?? p);
-    return { ...found, spot: gearSpot(design, gear, there, grip, chosen) };
-  };
+  const seek = (p: Point, chosen = wish) => seekAt(design, p, { grip, menu, wish: chosen });
   const held = at && !gesture ? (menu && distance(menu.at, at) * eye.k < NEAR ? menu.at : at) : null;
   const sought = held || (menu && wish) ? seek(held ?? (menu?.at as Point)) : null;
   const ghost = sought?.spot ?? null;
@@ -241,15 +200,8 @@ export function Plan({ children }: { children?: ReactNode }) {
     }
     const grabbed = hits.find((id) => selection.includes(id)) ?? hit;
     const ids = selection.includes(grabbed) ? selection : [grabbed];
-    const arborId = design.parts.find((q) => q.id === grabbed)?.arborId ?? grabbed;
-    const arbor = design.arbors.find((a) => a.id === arborId);
-    const lead = arbor ?? design.plates.find((q) => q.id === grabbed);
-    if (!lead) return;
-    const moved = movedBy(design, ids, follow && !e.altKey);
-    setGesture({
-      ...{ type: 'move', ids, from: p, moved, active: false, spot: null },
-      lead: { id: lead.id, x: lead.x, y: lead.y, arbor: arbor !== undefined },
-    });
+    const moving = takeHold(design, ids, grabbed, p, follow && !e.altKey);
+    if (moving) setGesture({ ...moving, type: 'move', active: false, spot: null });
   };
 
   const move = (e: PointerEvent<SVGSVGElement>) => {
@@ -283,17 +235,14 @@ export function Plan({ children }: { children?: ReactNode }) {
       set({ draft: moveFoot(store.design, gesture.plateId, gesture.index, settle(p)) });
     else {
       if (!gesture.active && Math.hypot(p.x - gesture.from.x, p.y - gesture.from.y) * eye.k < 4) return;
-      const { lead, moved } = gesture;
       const own = store.design;
-      if (!moved.arbors.has(lead.id) && !moved.plates.has(lead.id)) {
-        if (own.locked.includes(lead.id)) set({ notice: `${nameOf(own, lead.id)} is locked.` });
+      if (isFixed(gesture)) {
+        const { id } = gesture.lead;
+        if (own.locked.includes(id)) set({ notice: `${nameOf(own, id)} is locked.` });
         return;
       }
-      const wish = { x: lead.x + p.x - gesture.from.x, y: lead.y + p.y - gesture.from.y };
-      const spot: MoveSpot = lead.arbor
-        ? arborSpot(own, lead.id, moved.arbors, wish, grip)
-        : { ...settle(wish), mates: [] };
-      set({ draft: moveBy(own, moved, spot.x - lead.x, spot.y - lead.y) });
+      const { draft, spot } = moveTo(own, gesture, p, grip, settle);
+      set({ draft });
       setGesture({ ...gesture, active: true, spot });
     }
   };
@@ -334,8 +283,11 @@ export function Plan({ children }: { children?: ReactNode }) {
       set({ selection: [...(e.shiftKey ? selection : []), ...found, ...extra.map((q) => q.id)] });
       return;
     }
-    if (g?.type === 'plate')
-      return edit(...madePlate(design, tool, g.from, settle(p), kit.plate.radius, set));
+    if (g?.type === 'plate') {
+      const made = drawnPlate(design, tool, g.from, settle(p));
+      set({ tool: 'select' });
+      return edit(made.design, [made.id]);
+    }
     // A finger does not hover, so the list opens with the first tap.
     if (e.pointerType === 'touch' && load && !menu) {
       const { target: found } = seek(p, null);
@@ -346,23 +298,6 @@ export function Plan({ children }: { children?: ReactNode }) {
 
   /** A click with a tool. */
   const use = (p: Point) => {
-    const done = (made: Made, keep = false) => {
-      put(design, made, keep);
-      noted.current = p;
-      // The next one appears once the pointer moves on.
-      setAt(null);
-      setMenu(null);
-      setWish(null);
-    };
-    if (tool === 'arbor') {
-      const host = design.arbors.find((a) => !a.lying && distance(a, p) * eye.k < 9);
-      return done(addArbor(design, settle(p), host ? { inLine: host.id } : {}), true);
-    }
-    if (tool === 'gear') {
-      const { spot } = seek(menu && distance(menu.at, p) * eye.k < NEAR ? menu.at : p);
-      if (spot) done(placeGear(design, spot), true);
-      return;
-    }
     if (tool === 'measure') return setSpan(span.length === 2 ? [settle(p)] : [...span, settle(p)]);
     if (tool === 'bridge') {
       const staff = analysis.staffs.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < 14 / eye.k);
@@ -373,21 +308,13 @@ export function Plan({ children }: { children?: ReactNode }) {
         staffs: has ? bridge.staffs.filter((s) => s !== staff.id) : [...bridge.staffs, staff.id],
       });
     }
-    if (!adderOf(tool)) return;
-    const on = (changed: Design, arborId: string) => {
-      apply(changed, arborId);
-      noted.current = p;
-      setAt(null);
-      setMenu(null);
-      setWish(null);
-    };
-    const found = menu ?? seek(p).target;
-    const best = wish ?? found?.choices[0]?.id;
-    if (best && best !== NEW_ARBOR) return on(design, best);
-    // On an empty spot it gets an arbor of its own.
-    const host = found && design.arbors.find((a) => !a.lying && distance(a, found.at) < 1e-3);
-    const made = arborFor(design, found?.at ?? settle(p), first, host?.id);
-    on(made.design, made.id);
+    const there = menu && distance(menu.at, p) * eye.k < NEAR ? menu.at : p;
+    if (!placeAt(design, there, { grip, settle, menu, wish })) return;
+    noted.current = p;
+    // The next one appears once the pointer moves on.
+    setAt(null);
+    setMenu(null);
+    setWish(null);
   };
 
   const chosen = new Set(selection);
@@ -581,12 +508,12 @@ export function Plan({ children }: { children?: ReactNode }) {
 }
 
 /** How far the pointer can go from a list of arbors before it closes, in pixels. */
-const NEAR = 30;
-const several = (t: Target) =>
+export const NEAR = 30;
+export const several = (t: Target) =>
   t.choices[0]?.id === NEW_ARBOR || t.choices.filter((c) => c.id !== NEW_ARBOR).length > 1;
 
 /** Arbors that share a place, to pick one by its name. */
-function Chooser(props: {
+export function Chooser(props: {
   menu: Target;
   wish: string | null;
   x: number;
@@ -604,9 +531,11 @@ function Chooser(props: {
     const pane = own?.offsetParent;
     if (!own || !pane) return;
     const { width, height } = own.getBoundingClientRect();
+    const beside = x + 20 + width > pane.clientWidth ? x - 20 - width : x + 20;
+    // In a narrow window there is no room beside the place, so it opens below.
     setPlace({
-      left: x + 20 + width > pane.clientWidth ? x - 20 - width : x + 20,
-      top: Math.max(24, Math.min(y - 14, pane.clientHeight - height - 8)),
+      left: beside < 8 ? Math.max(8, pane.clientWidth - width - 8) : beside,
+      top: Math.max(24, Math.min(beside < 8 ? y + 18 : y - 14, pane.clientHeight - height - 8)),
     });
   }, [x, y]);
   return (
@@ -629,48 +558,17 @@ function Chooser(props: {
   );
 }
 
-const STOP: Partial<Record<Tool, string>> = { measure: 'measuring', plate: 'drawing', rect: 'drawing' };
+export const STOP: Partial<Record<Tool, string>> = {
+  measure: 'measuring',
+  plate: 'drawing',
+  rect: 'drawing',
+};
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Pixels in a real millimetre, on an ordinary screen. */
 const scaleText = (k: number) => {
   const s = k / 3.78;
   return s >= 1 ? `${Number(s.toPrecision(2))}:1` : `1:${Number((1 / s).toPrecision(2))}`;
 };
-
-/** The grid that snapping uses: finer when zoomed in. */
-function gridStep(k: number, base: number): number {
-  let step = base;
-  while (step * k < 7) step *= 2;
-  while (step * k > 60) step /= 5;
-  return step;
-}
-
-function madePlate(
-  design: Design,
-  tool: Tool,
-  from: Point,
-  to: Point,
-  usual: number,
-  set: (patch: { tool: Tool }) => void,
-): [Design, string[]] {
-  set({ tool: 'select' });
-  const r = distance(from, to);
-  // A click without a drag gives the usual size.
-  const small = r < usual * 0.05;
-  const made =
-    tool === 'plate'
-      ? addPlate(design, { type: 'round', radius: Number((small ? usual : r).toFixed(2)) }, from)
-      : addPlate(
-          design,
-          {
-            type: 'rect',
-            width: Number((small ? usual * 2 : Math.abs(to.x - from.x)).toFixed(2)),
-            height: Number((small ? usual * 1.2 : Math.abs(to.y - from.y)).toFixed(2)),
-          },
-          small ? from : { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
-        );
-  return [made.design, [made.id]];
-}
 
 /** Clicking an arbor that carries a single thing means that thing. */
 function partAt(design: Design, s: Staff): string {
@@ -693,7 +591,7 @@ function lyingParts(design: Design, p: Point, near: number): string[] {
     .map((part) => part.id);
 }
 
-function tip(
+export function tip(
   tool: Tool,
   design: Design,
   ghost: GearSpot | null,
@@ -704,10 +602,7 @@ function tip(
   start?: Arbor,
 ): string {
   if (gesture?.type === 'foot') return 'The foot follows the pointer. On an arbor it holds that arbor.';
-  if (gesture?.type === 'move' && gesture.spot) {
-    const { mates } = gesture.spot;
-    return mates.length > 0 ? `In mesh with ${mates.map((m) => nameOf(design, m)).join(' and ')}` : 'Moving';
-  }
+  if (gesture?.type === 'move' && gesture.spot) return sayMove(design, gesture.spot);
   switch (tool) {
     case 'select':
       if (bridged) return 'Drag a foot of the bridge to move it. The panel lists the arbors it holds.';

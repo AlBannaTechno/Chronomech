@@ -1,5 +1,4 @@
 import { Fragment, type PointerEvent, useMemo, useState } from 'react';
-import { updateArbor, updatePart, updatePlate } from '../engine/compose';
 import { type Design, KITS, type Part, type Plate, type Point, reach } from '../engine/design';
 import { mainPlate, rangeOf, top } from '../engine/frame';
 import { wallCuts } from '../engine/housing';
@@ -10,16 +9,13 @@ import { press } from '../state/press';
 import { useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
 import { FILL } from './ink';
+import { canRaise, type Raising, raiseBy, takeUp } from './moving';
 import { niceStep, type Pane, usePane } from './pane';
 import { CutOf, drawingOf, middleOn } from './parts';
 import { placeOn, wantsArbor } from './place';
 
-interface Drag {
-  id: string;
-  what: 'plate' | 'part' | 'lying';
+interface Drag extends Raising {
   from: number;
-  /** Height it had when the drag began. */
-  at: number;
   active: boolean;
 }
 
@@ -69,13 +65,7 @@ export function Section() {
     const id = idAt(e);
     if (e.button !== 0 || !id || wantsArbor(tool)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const plate = design.plates.find((p) => p.id === id);
-    const part = design.parts.find((p) => p.id === id);
-    const arbor = design.arbors.find((a) => a.id === (part?.arborId ?? id));
-    // What sits on a lying arbor goes up and down with it.
-    const what = plate ? 'plate' : arbor?.lying ? 'lying' : 'part';
-    const at = plate?.z ?? arbor?.lying?.z ?? part?.at ?? Number.NaN;
-    setDrag({ id, what, from: locate(e).y, at, active: false });
+    setDrag({ ...takeUp(design, id), from: locate(e).y, active: false });
   };
   const move = (e: PointerEvent<SVGSVGElement>) => {
     if (!drag) {
@@ -85,10 +75,8 @@ export function Section() {
     }
     const by = locate(e).y - drag.from;
     if (!drag.active && Math.abs(by) * eye.k < 4) return;
-    if (Number.isNaN(drag.at) || own.locked.includes(drag.id)) return;
-    const step = snap ? kit.step * 5 : kit.step;
-    const to = Number((Math.round((drag.at + by) / step) * step).toFixed(3));
-    set({ draft: lifted(own, drag, to, follow), selection: [drag.id] });
+    if (!canRaise(own, drag)) return;
+    set({ draft: raiseBy(own, drag, by, snap, follow), selection: [drag.id] });
     setDrag({ ...drag, active: true });
   };
   const up = (e: PointerEvent<SVGSVGElement>) => {
@@ -221,14 +209,6 @@ export function Section() {
       {flipped && <span className="sr">The section does not turn over with the plan.</span>}
     </div>
   );
-}
-
-function lifted(design: Design, { id, what }: Drag, z: number, follow: boolean): Design {
-  if (what === 'plate') return updatePlate(design, id, { z });
-  if (what === 'part') return updatePart(design, id, { at: z }, follow);
-  const owner = design.parts.find((p) => p.id === id)?.arborId ?? id;
-  const lying = design.arbors.find((a) => a.id === owner)?.lying;
-  return lying ? updateArbor(design, owner, { lying: { ...lying, z } }) : design;
 }
 
 /** Names under the arbors. Arbors in line share one, and a name without room goes a row down. */
