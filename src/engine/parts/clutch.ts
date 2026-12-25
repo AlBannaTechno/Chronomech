@@ -1,6 +1,6 @@
 import { addPart } from '../compose';
 import { friction } from '../joint';
-import { inLineWith, outputOf, still } from './place';
+import { inLineWith, still } from './place';
 import { fine, sizeOf, tidy } from './size';
 import type { OnArbor, SpecOf } from './types';
 
@@ -22,8 +22,7 @@ export const clutch: SpecOf<'clutch'> = {
     ...{ label: 'Clutch', group: 'Couplings', kinds: ['machine'] },
     text: 'Joins two arbors in line, and lets them go while they turn',
   },
-  add: (design, from) => {
-    const arborId = outputOf(design, from);
+  add: (design, arborId) => {
     const u = sizeOf(design);
     const [width, radius] = [tidy(22 * u), tidy(26 * u)];
     const { next, outId, at } = inLineWith(design, arborId, 'Clutch output', radius, width);

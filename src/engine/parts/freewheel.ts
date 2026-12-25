@@ -2,7 +2,7 @@ import { addPart } from '../compose';
 import type { Effort } from '../joint';
 import { Train } from '../train';
 import { halves } from './clutch';
-import { inLineWith, outputOf, still } from './place';
+import { inLineWith, still } from './place';
 import { fine, sizeOf, tidy } from './size';
 import type { OnArbor, SpecOf } from './types';
 
@@ -22,8 +22,7 @@ export const freewheel: SpecOf<'freewheel'> = {
     ...{ label: 'Freewheel', group: 'Couplings', kinds: ['machine'] },
     text: 'Drives in one direction and runs free in the other',
   },
-  add: (design, from) => {
-    const arborId = outputOf(design, from);
+  add: (design, arborId) => {
     const u = sizeOf(design);
     const [width, radius] = [tidy(18 * u), tidy(24 * u)];
     const way = new Train(design).way(arborId);

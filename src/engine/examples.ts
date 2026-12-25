@@ -112,7 +112,7 @@ function handWatch(): Design {
 
 function wallClock(): Design {
   const d = new Drawing('clock', 'Wall clock with a pendulum');
-  d.take(addPlate(d.design, { type: 'round', radius: 84 }, { x: 0, y: 0 }), 'Back plate');
+  d.take(addPlate(d.design, { type: 'round', radius: 90 }, { x: 0, y: 0 }), 'Back plate');
   const centre = d.arbor(0, 0, 'Centre arbor');
   const pinion = d.on(centre, 'Centre pinion', 8, 1);
   const great = d.beside(pinion.id, 200, 'Great wheel', 96);
@@ -125,7 +125,7 @@ function wallClock(): Design {
   d.design = rename(d.design, last.arbor, 'Escape arbor');
   d.take(addEscapement(d.design, last.arbor));
   d.take(addWeight(d.design, great.arbor));
-  d.take(addPlate(d.design, { type: 'round', radius: 84 }, { x: 0, y: 0 }), 'Front plate');
+  d.take(addPlate(d.design, { type: 'round', radius: 90 }, { x: 0, y: 0 }), 'Front plate');
   d.take(addMotionWork(d.design, centre));
   return d.design;
 }

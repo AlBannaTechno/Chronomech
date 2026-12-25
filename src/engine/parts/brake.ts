@@ -2,7 +2,7 @@ import { addBrake } from '../compose';
 import { arborOf, type Design, halfHeight, KITS, partsOn } from '../design';
 import { GRAVITY } from '../regulator';
 import { Train } from '../train';
-import { drag, outputOf, sameLine, still } from './place';
+import { drag, sameLine, still } from './place';
 import { tidy } from './size';
 import type { Field, OnArbor, SpecOf } from './types';
 
@@ -55,14 +55,13 @@ export const brake: SpecOf<'brake'> = {
     text: 'What the gearbox has to turn: a steady resistance, a fan or a hoist',
   },
   add: (design, arborId) => {
-    const to = outputOf(design, arborId);
-    const made = addBrake(design, to);
+    const made = addBrake(design, arborId);
     // The lower shaft of a differential comes out below everything that is in line with it.
-    const low = design.parts.find((p) => p.kind === 'differential' && p.leftId === to);
-    if (!low || arborOf(design, to).lying) return made;
+    const low = design.parts.find((p) => p.kind === 'differential' && p.leftId === arborId);
+    if (!low || arborOf(design, arborId).lying) return made;
     const least = Math.min(
       ...design.plates.filter((p) => p.role !== 'dial').map((p) => p.z),
-      ...sameLine(design, to).flatMap((a) => partsOn(design, a.id).map((p) => p.at - halfHeight(p))),
+      ...sameLine(design, arborId).flatMap((a) => partsOn(design, a.id).map((p) => p.at - halfHeight(p))),
     );
     const at = least - KITS[design.kind].gap * 2 - 6;
     const parts = made.design.parts.map((p) => (p.id === made.id ? { ...p, at } : p));

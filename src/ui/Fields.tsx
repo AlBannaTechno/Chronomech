@@ -153,6 +153,22 @@ export const Fact = ({ label, children, bad }: { label: string; children: ReactN
   </div>
 );
 
+const opened = new Set<string>();
+
+/** Settings that most people never need. It stays the way it was left, from one selection to the next. */
+export function More({ label = 'More', children }: { label?: string; children: ReactNode }) {
+  return (
+    <details
+      className="more"
+      open={opened.has(label)}
+      onToggle={(e) => (e.currentTarget.open ? opened.add(label) : opened.delete(label))}
+    >
+      <summary>{label}</summary>
+      {children}
+    </details>
+  );
+}
+
 export const Check = (props: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
   <label className="check">
     <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />

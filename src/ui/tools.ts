@@ -45,7 +45,12 @@ export const TOOLS: { name: string; tools: ToolButton[] }[] = [
   {
     name: 'Frame',
     tools: [
-      { tool: 'plate', label: 'Round plate', icon: 'plate', text: 'The base that everything stands on (P)' },
+      {
+        tool: 'plate',
+        label: 'Round plate',
+        icon: 'plate',
+        text: 'The base that everything stands on. The next one goes on top, as a cover (P)',
+      },
       { tool: 'rect', label: 'Square plate', icon: 'rect', text: 'The same, with corners' },
       { tool: 'bridge', label: 'Bridge', icon: 'bridge', text: 'Holds the upper ends of arbors (B)' },
     ],
@@ -53,7 +58,12 @@ export const TOOLS: { name: string; tools: ToolButton[] }[] = [
   {
     name: 'Arbors and gears',
     tools: [
-      { tool: 'arbor', label: 'Arbor', icon: 'arbor', text: 'An axle without anything on it yet (A)' },
+      {
+        tool: 'arbor',
+        label: 'Arbor',
+        icon: 'arbor',
+        text: 'An axle without anything on it yet. On another arbor it stands in line with it (A)',
+      },
       ...(Object.keys(GEAR_TYPES) as GearType[]).map(
         (type): ToolButton => ({
           ...{ tool: 'gear', type, label: GEAR_TYPES[type].name, icon: type },
@@ -117,10 +127,17 @@ export function stepsOf(design: Design): Step[] {
         ? 'It sets the size of the movement, often 20 to 34 mm across.'
         : 'The base that holds the lower ends of the arbors.',
   };
-  const bridges: Step = {
-    ...{ name: 'Bridges', done: held, tool: 'bridge' },
-    text: 'They hold the upper ends of the arbors. Click the arbors that one bridge should hold.',
-  };
+  const bridges: Step =
+    design.kind === 'watch'
+      ? {
+          ...{ name: 'Bridges', done: held, tool: 'bridge' },
+          text: 'They hold the upper ends of the arbors. Click the arbors that one bridge should hold.',
+        }
+      : {
+          name: design.kind === 'clock' ? 'Front plate or bridges' : 'Cover or bridges',
+          ...{ done: held, tool: 'plate' },
+          text: 'A second plate goes over everything and holds the upper ends. A bridge does that for a few arbors.',
+        };
   if (design.kind === 'machine')
     return [
       plate,

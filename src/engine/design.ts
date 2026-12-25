@@ -94,6 +94,8 @@ export interface Arbor extends Point {
   hold: 'pivots' | 'post' | 'sleeve';
   /** The arbor a sleeve rides on. */
   on?: string;
+  /** Another arbor that this one stays in line with when gears change size. */
+  inLine?: string;
   /** Ends, along the axis. Left out, it reaches from one plate that holds it to the next. */
   from?: number;
   to?: number;
@@ -109,7 +111,7 @@ export interface GearPart extends OnArbor, ToothSpec {
   material: MaterialId;
   /** Spokes cut into the web. Zero leaves it solid. */
   spokes: number;
-  /** Helical gears and worms: angle of the teeth to the axis, degrees. Negative is left-handed. */
+  /** Helical gears, worms and the rings they run in: angle of the teeth, degrees. Negative is left-handed. */
   helix?: number;
   /** Bevel gears: teeth of the gear it runs with, which sets the cone, and the end that the cone points to. */
   mateTeeth?: number;
@@ -307,6 +309,15 @@ export const sourceOf = (design: Design): SourcePart | undefined => design.parts
 export const isLoose = (part: Part) => part.kind === 'gear' && part.loose === true;
 /** What a part turns with: its arbor, or itself when it runs loose. */
 export const bodyOf = (part: Part) => (isLoose(part) ? part.id : part.arborId);
+
+/** Name of an arbor in a list, with its place when another one has the same name. */
+export function arborLabel(design: Design, arbor: Arbor): string {
+  const twin = design.arbors.some((a) => a.id !== arbor.id && a.name === arbor.name);
+  return twin ? `${arbor.name} (${Number(arbor.x.toFixed(1))}, ${Number(arbor.y.toFixed(1))})` : arbor.name;
+}
+
+/** Whether two points are the same spot, as far as an axle is concerned. */
+export const sameSpot = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-3;
 
 /** Anything a person can select, by its id. */
 export function nameOf(design: Design, id: string): string {

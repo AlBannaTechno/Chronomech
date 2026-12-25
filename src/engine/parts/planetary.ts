@@ -1,7 +1,6 @@
 import { addArbor, addPlanetary } from '../compose';
 import { arborOf, type Design, partsOn } from '../design';
 import type { Joint } from '../joint';
-import { outputOf } from './place';
 import { fine } from './size';
 import type { Field, OnArbor, SpecOf } from './types';
 
@@ -65,7 +64,7 @@ export const planetary: SpecOf<'planetary'> = {
     ...{ label: 'Planetary', group: 'Arbors and gears', kinds: ['machine'] },
     text: 'A large reduction in line with the arbor',
   },
-  add: (design, arborId) => addPlanetary(design, outputOf(design, arborId)),
+  add: addPlanetary,
   links: ['outId', 'ringId'],
   halfHeight: (p) => p.width / 2,
   reach: (p) => (p.module * ringOfPlanetary(p)) / 2 + 3.4 * p.module,
@@ -92,15 +91,19 @@ export const planetary: SpecOf<'planetary'> = {
     return joints;
   },
   review: (p, { say }) => {
-    if (!p.step && (p.sun + ringOfPlanetary(p)) % p.planets !== 0)
+    const teeth = p.sun + ringOfPlanetary(p);
+    const largest = Math.max(p.planet, p.step ?? 0);
+    const most = Math.floor(Math.PI / Math.asin(Math.min(1, (largest + 2) / (p.sun + p.planet))));
+    if (p.planets > most)
+      say('error', `The planets of ${p.name} touch each other. There is room for ${most}.`, p.id);
+    else if (!p.step && teeth % p.planets !== 0) {
+      const fits = [2, 3, 4, 5, 6].filter((n) => n <= most && teeth % n === 0);
       say(
-        'warning',
-        `The ${p.planets} planets of ${p.name} cannot be spaced evenly. The teeth of sun and ring together must divide by ${p.planets}.`,
+        'error',
+        `${p.planets} planets cannot be spaced evenly in ${p.name}, because sun and ring have ${teeth} teeth together. ${fits.length > 0 ? `Take ${fits.join(' or ')}, or change the teeth.` : 'Change the teeth.'}`,
         p.id,
       );
-    const largest = Math.max(p.planet, p.step ?? 0);
-    if ((p.sun + p.planet) * Math.sin(Math.PI / p.planets) < largest + 2)
-      say('error', `The planets of ${p.name} touch each other. Take fewer or smaller ones.`, p.id);
+    }
   },
   fields: (p, design) => {
     const reduction = reductionOf(p);

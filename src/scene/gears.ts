@@ -45,7 +45,7 @@ export function buildGear(piece: Piece, gear: GearPart, bore: number) {
     const steps = Math.max(4, Math.ceil(Math.abs(turn) / 0.05));
     const levels = Array.from({ length: steps + 1 }, (_, i): Level => {
       const t = i / steps - 0.5;
-      return [t * gear.width, -t * turn, 1];
+      return [t * gear.width, t * turn, 1];
     });
     add(loft(face.teeth, circle(face.rim || bore, 96), levels));
   } else if (gear.type === 'bevel') {

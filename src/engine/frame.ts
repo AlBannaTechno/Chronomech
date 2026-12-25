@@ -1,5 +1,6 @@
 import {
   type Arbor,
+  coneAngle,
   type Design,
   type EscapementPart,
   halfHeight,
@@ -10,8 +11,10 @@ import {
   type Point,
   partsOn,
   reach,
+  sameSpot,
   spanOn,
 } from './design';
+import { pitchRadius } from './gear';
 import { plateDistance } from './outline';
 import { specOf } from './parts';
 import { balanceRim, escapementPoints } from './regulator';
@@ -31,6 +34,8 @@ export interface Staff extends Point {
   to: number;
   hold: Arbor['hold'];
   on?: string;
+  /** Nothing sits on it yet. */
+  empty: boolean;
   /** Plates it turns in, the lowest first. */
   bearings: Plate[];
 }
@@ -46,6 +51,30 @@ export const mainPlate = (design: Design): Plate | undefined =>
 export function floorOf(design: Design): number {
   const plate = mainPlate(design);
   return plate ? top(plate) : 0;
+}
+
+/** Ends of a lying arbor, along itself. */
+export function lyingSpan(design: Design, arbor: Arbor): { from: number; to: number } {
+  const kit = KITS[design.kind];
+  const parts = partsOn(design, arbor.id);
+  const none = parts.length === 0;
+  const ends = parts.flatMap((p) => {
+    const { low, high } = spanOn(p, arbor.id);
+    return [low, high];
+  });
+  const extra = arbor.diameter * 1.5;
+  let from = Math.min(...ends, none ? -kit.pinion * 3 : 1 / 0) - extra;
+  let to = Math.max(...ends, none ? kit.pinion * 3 : -1 / 0) + extra;
+  // Next to a bevel gear it ends before the arbor that it meets there.
+  for (const p of parts) {
+    if (p.kind !== 'gear' || p.type !== 'bevel') continue;
+    const facing = p.facing ?? 1;
+    const tip = p.at + (facing * pitchRadius(p)) / Math.tan(coneAngle(p));
+    const air = arbor.diameter * 1.1;
+    if (facing < 0 && ends.every((e) => e > tip)) from = Math.max(from, tip + air);
+    if (facing > 0 && ends.every((e) => e < tip)) to = Math.min(to, tip - air);
+  }
+  return { from: arbor.from ?? from, to: arbor.to ?? to };
 }
 
 const escapements = (design: Design) =>
@@ -75,6 +104,7 @@ export function staffsOf(design: Design): Staff[] {
         diameter: a.diameter,
         hold: a.hold,
         on: a.on,
+        empty,
       },
       low: empty ? base + kit.gap : low,
       high: empty ? base + kit.gap + kit.pinion * 2 : high,
@@ -89,12 +119,19 @@ export function staffsOf(design: Design): Staff[] {
     const half = e.width / 2;
     if (e.type === 'lever') {
       list.push({
-        ...{ id: `${e.id}/lever`, name: 'Lever', owner: e.id, diameter: thin, hold: 'pivots' },
+        ...{ id: `${e.id}/lever`, name: 'Lever', owner: e.id, diameter: thin, hold: 'pivots', empty: false },
         ...{ x: home.x + lever.x, y: home.y + lever.y, low: e.at - half, high: e.at + half },
       });
       const rim = balanceRim(e.balanceRadius).height / 2;
       list.push({
-        ...{ id: `${e.id}/balance`, name: 'Balance', owner: e.id, diameter: thin, hold: 'pivots' },
+        ...{
+          id: `${e.id}/balance`,
+          name: 'Balance',
+          owner: e.id,
+          diameter: thin,
+          hold: 'pivots',
+          empty: false,
+        },
         ...{ x: home.x + balance.x, y: home.y + balance.y },
         ...{ low: Math.min(e.at - half, e.balanceAt - rim), high: e.balanceAt + rim + kit.gap * 4 },
       });
@@ -102,9 +139,7 @@ export function staffsOf(design: Design): Staff[] {
   }
   return list.map((s) => {
     // Arbors in line with each other end where the next one begins.
-    const inline = list.filter(
-      (o) => o.id !== s.id && o.hold !== 'sleeve' && Math.hypot(o.x - s.x, o.y - s.y) < 1e-6,
-    );
+    const inline = list.filter((o) => o.id !== s.id && o.hold !== 'sleeve' && sameSpot(o, s));
     const floor = Math.max(...inline.filter((o) => o.high <= s.low + 1e-9).map((o) => (o.high + s.low) / 2));
     const roof = Math.min(...inline.filter((o) => o.low >= s.high - 1e-9).map((o) => (o.low + s.high) / 2));
     const own = fixed.get(s.id) ?? {};

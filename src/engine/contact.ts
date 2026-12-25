@@ -31,17 +31,35 @@ const mm = (v: number) => `${Number(Math.abs(v).toFixed(Math.abs(v) < 1 ? 3 : 2)
 /** How far, in mm, axes may be from the ideal distance. */
 export const tolerance = (module: number) => Math.max(0.06 * module, 0.006);
 
+const PAIRS = [
+  ...['spur+spur', 'helical+helical', 'internal+spur', 'helical+internal', 'bevel+bevel'],
+  ...['helical+worm', 'spur+worm'],
+];
+
+/** Slant of the teeth that follow a worm's thread, degrees. */
+export const threadSlant = (worm: GearPart) =>
+  ((Math.sign(worm.helix ?? 1) || 1) * leadAngle(worm) * 180) / Math.PI;
+
 /** Whether two gears can run together at all, wherever they are. A sentence when they cannot. */
 export function unlike(a: GearPart, b: GearPart): string | null {
   if (Math.abs(a.module - b.module) > 1e-6) return `their teeth differ in size (${a.module} and ${b.module})`;
   const types = [a.type, b.type].sort().join('+');
-  const pairs = ['spur+spur', 'helical+helical', 'internal+spur', 'bevel+bevel', 'helical+worm', 'spur+worm'];
-  if (!pairs.includes(types)) return `a ${name(a)} and a ${name(b)} do not run together`;
-  if (types.includes('worm')) return null;
+  if (!PAIRS.includes(types)) return `a ${name(a)} and a ${name(b)} do not run together`;
+  const [slantA, slantB] = [a.helix ?? 0, b.helix ?? 0];
+  if (types === 'helical+worm') {
+    const [worm, wheel] = a.type === 'worm' ? [a, b] : [b, a];
+    const need = threadSlant(worm);
+    return Math.abs((wheel.helix ?? 0) - need) > 3
+      ? `the teeth of ${wheel.name} must slant like the thread, ${need.toFixed(1)}°`
+      : null;
+  }
+  if (types === 'spur+worm') return null;
   if ((a.profile ?? 'involute') !== (b.profile ?? 'involute')) return 'their teeth have different shapes';
   if (a.pressureAngle !== b.pressureAngle) return 'their teeth have different pressure angles';
-  if (types === 'helical+helical' && Math.abs((a.helix ?? 0) + (b.helix ?? 0)) > 0.01)
+  if (types === 'helical+helical' && Math.abs(slantA + slantB) > 0.01)
     return 'their teeth must slant the same amount, one to the left and one to the right';
+  if (types.includes('internal') && Math.abs(slantA - slantB) > 0.01)
+    return 'the teeth of a ring and of the gear inside it must slant the same way';
   if (types === 'bevel+bevel' && Math.abs(coneAngle(a) + coneAngle(b) - Math.PI / 2) > 1e-4)
     return 'their cones do not add up to a right angle. Set the teeth each one runs with';
   return null;
@@ -134,7 +152,8 @@ function contactOf(design: Design, first: GearPart, second: GearPart): Contact |
       if (overlap < -Math.max(a.width, b.width) || Math.abs(gap) > tolerance(m) || wrong) return null;
       return make(distance, { kind: 'height', text: `pass each other by ${mm(overlap)} in height` }, meet);
     }
-    if (wrong) return make(distance, { kind: 'unlike', text: `cannot mesh: ${wrong}` }, meet);
+    if (wrong)
+      return make(distance, { kind: 'unlike', text: `touch, but cannot run together: ${wrong}` }, meet);
     if (gap > tolerance(m))
       return make(distance, { kind: 'far', text: `are ${mm(gap)} too far apart to mesh well` }, meet);
     if (gap < -tolerance(m))
@@ -149,7 +168,8 @@ function contactOf(design: Design, first: GearPart, second: GearPart): Contact |
     const toward = unit(sub(along(bx, near.onB), along(ax, near.onA)));
     const meet = add(along(ax, near.onA), toward, wormRadius(a));
     if (Math.abs(near.onB - b.at) > b.width / 2) return null;
-    if (wrong) return make(near.distance, { kind: 'unlike', text: `cannot mesh: ${wrong}` }, meet);
+    if (wrong)
+      return make(near.distance, { kind: 'unlike', text: `touch, but cannot run together: ${wrong}` }, meet);
     if (Math.abs(gap) > tolerance(m)) {
       const [kind, word] = gap > 0 ? (['far', 'far apart'] as const) : (['close', 'close'] as const);
       return make(near.distance, { kind, text: `are ${mm(gap)} too ${word}` }, meet);
@@ -162,7 +182,8 @@ function contactOf(design: Design, first: GearPart, second: GearPart): Contact |
   const off = Math.max(near.distance, Math.abs(tipA - near.onA), Math.abs(tipB - near.onB));
   if (off > 2.5 * m) return null;
   const meet = add(pa, bx.d, -(b.facing ?? 1) * pitchRadius(a));
-  if (wrong) return make(near.distance, { kind: 'unlike', text: `cannot mesh: ${wrong}` }, meet);
+  if (wrong)
+    return make(near.distance, { kind: 'unlike', text: `touch, but cannot run together: ${wrong}` }, meet);
   if (off > tolerance(m) * 2)
     return make(
       near.distance,
