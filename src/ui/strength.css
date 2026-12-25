@@ -1,6 +1,7 @@
 /* What gives way first, and the buttons that help. */
 .wearing {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .wearing li > button {
@@ -26,6 +27,7 @@
 }
 .helps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   padding: 4px 0 6px;
 }
@@ -36,6 +38,7 @@
   min-height: 30px;
   padding: 5px 8px;
   text-align: left;
+  white-space: normal;
 }
 .scale {
   display: grid;

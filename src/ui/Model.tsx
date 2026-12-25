@@ -214,7 +214,7 @@ function Legend() {
   if (paint === 'strength')
     return (
       <figure className="legend">
-        <figcaption>How much of its load a part could take, for {WANTED_YEARS} years</figcaption>
+        <figcaption>How many times its load a part could take, for {WANTED_YEARS} years</figcaption>
         <div className="scale">
           {SPARE.map((s) => (
             <Fragment key={s.label}>

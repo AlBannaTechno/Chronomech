@@ -84,7 +84,7 @@ function checked(value: unknown): Design {
   choice(design, 'kind', 'The design', Object.keys(KITS));
   choice(design, 'pose', 'The design', ['flat', 'upright']);
   const [plates, arbors, parts, groups] = [list('plates'), list('arbors'), list('parts'), list('groups')];
-  if (design.hoursPerDay !== undefined) number(design, 'hoursPerDay', 'The design', [0, 24]);
+  if (design.hoursPerDay !== undefined) number(design, 'hoursPerDay', 'The design', [0.1, 24]);
   const ids = new Set<string>();
   for (const thing of [...plates, ...arbors, ...parts, ...groups]) {
     const id = words(thing, 'id', 'A part');

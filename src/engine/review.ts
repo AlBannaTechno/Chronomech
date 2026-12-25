@@ -205,12 +205,21 @@ export function reviewOf(design: Design, train: Train): Issue[] {
 function weakness(design: Design, train: Train, say: Say) {
   const perDay = hoursPerDay(design);
   const soon = strengthFor(design, train).weak.filter((w) => w.hours <= SOON * DAYS * perDay);
-  // What comes after the first few is seldom worth a line before those are put right.
-  for (const w of soon.slice(0, 3)) {
-    const helps =
-      w.mode === 'heats' ? 'Take more starts or a larger module.' : 'Click here to see what would help.';
-    say(w.hours === 0 ? 'error' : 'warning', `${w.name}: ${happens(w, perDay)}. ${helps}`, ownerOf(w));
-  }
+  const lists = [soon.filter((w) => w.hours === 0), soon.filter((w) => w.hours > 0)];
+  lists.forEach((list, i) => {
+    const [first] = list;
+    if (!first) return;
+    // The list of what gives way first has the others, each with what would help.
+    const more = list.length - 1;
+    const others =
+      more > 0 ? ` ${more} more ${more === 1 ? 'thing does' : 'things do'} not last either.` : '';
+    const helps = first.mode === 'heats' ? ' Take more starts or a larger module.' : '';
+    say(
+      i === 0 ? 'error' : 'warning',
+      `${first.name}: ${happens(first, perDay)}.${helps}${others}`,
+      ...new Set(list.map(ownerOf)),
+    );
+  });
 }
 /** Years. */
 const SOON = 1;

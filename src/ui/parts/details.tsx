@@ -42,7 +42,7 @@ export function GearDetails({ design, id }: { design: Design; id: string }) {
       {g.forces.axial > 0 && <Fact label="Force along its arbor">{force(g.forces.axial)}</Fact>}
       <Fact label="Bending stress">{significant(g.bending)} MPa</Fact>
       {g.contact !== null && <Fact label="Pressure between teeth">{significant(g.contact)} MPa</Fact>}
-      {g.speed > 0 && <Fact label="Speed of the teeth">{significant(g.speed)} m/s</Fact>}
+      {g.speed > 0.001 && <Fact label="Speed of the teeth">{significant(g.speed)} m/s</Fact>}
       {g.worm && <Fact label="Warmth of the oil">{significant(g.worm.warm)} °C</Fact>}
     </Closed>
   );

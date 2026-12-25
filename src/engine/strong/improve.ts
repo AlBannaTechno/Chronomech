@@ -1,4 +1,4 @@
-import { updateArbor, updatePart } from '../compose';
+import { updateArbor, updatePart, updatePlate } from '../compose';
 import {
   type Design,
   type GearPart,
@@ -9,9 +9,11 @@ import {
   type MaterialId,
   type Part,
 } from '../design';
+import { staffsOf } from '../frame';
 import { reviewOf } from '../review';
 import { DAYS, hoursPerDay, strengthFor, WANTED_YEARS } from '../strength';
 import { Train } from '../train';
+import { seatIn } from './bearing';
 import { lasting, ownerOf, type Weak } from './life';
 
 /** One change that makes a part last longer. It has been worked out again with it, and nothing else suffers. */
@@ -69,6 +71,7 @@ function triesFor(design: Design, train: Train, weak: Weak): Try[][] {
   const thick = [1.1, 1.2, 1.35, 1.5, 1.75, 2, 2.5].map((k) => neat(arbor.diameter * k));
   const better: MaterialId[] = isMachine(design) ? ['alloy'] : [];
   return [
+    weak.id === id ? [] : deeper(design, id, weak.id.endsWith('@0')),
     thick.map((diameter) => ({
       say: `Make ${weak.id === id ? 'it' : 'the arbor'} ${mm(diameter)} thick`,
       make: () => updateArbor(design, id, { diameter }),
@@ -83,6 +86,22 @@ function triesFor(design: Design, train: Train, weak: Weak): Try[][] {
           }))
       : [],
   ];
+}
+
+/** A thicker plate gives a plain bearing more metal to rub on. */
+function deeper(design: Design, arborId: string, lower: boolean): Try[] {
+  if (seatIn(design.kind) === 'balls') return [];
+  const holes = staffsOf(design).find((s) => s.id === arborId)?.bearings ?? [];
+  const [low, high] = [...holes].sort((a, b) => a.z - b.z);
+  const plate = lower ? low : (high ?? low);
+  if (!plate) return [];
+  return [1.25, 1.5, 2].map((k) => {
+    const thickness = neat(plate.thickness * k);
+    return {
+      say: `Make ${plate.name} ${mm(thickness)} thick`,
+      make: () => updatePlate(design, plate.id, { thickness }),
+    };
+  });
 }
 
 const wider = (now: number) => GROWS.map((k) => neat(now * k)).map((width) => ({ by: width - now, width }));
@@ -135,6 +154,7 @@ export function remediesFor(design: Design, train: Train, weak: Weak): Remedy[] 
   const perDay = hoursPerDay(design);
   const [enough, cap] = [WANTED_YEARS, LONG].map((y) => y * DAYS * perDay) as [number, number];
   const lives = (d: Design, t: Train) => new Map(strengthFor(d, t).weak.map((w) => [w.id, w]));
+  if (weak.hours >= cap) return [];
   const old = lives(design, train);
   const faults = new Set(
     reviewOf(design, train)

@@ -54,9 +54,9 @@ export function flowOf(design: Design, paint: 'speed' | 'torque'): Flow {
 
 /** How much more load a part could take, in steps that anybody can tell apart. */
 export const SPARE = [
-  { from: 0, colour: '#a93f22', label: 'too weak' },
+  { from: 0, colour: '#9c4a34', label: 'too weak' },
   { from: 1, colour: '#d9a441', label: '1 to 1.5 times' },
-  { from: 1.5, colour: '#d9cba0', label: '1.5 to 3 times' },
+  { from: 1.5, colour: '#c3bb7c', label: '1.5 to 3 times' },
   { from: 3, colour: '#8fa58c', label: '3 times or more' },
 ];
 

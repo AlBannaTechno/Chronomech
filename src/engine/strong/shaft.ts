@@ -91,6 +91,10 @@ export function bentRod(
   const hair = Math.max(1e-9, (high - low) * 1e-7);
   const steps = Array.from({ length: 21 }, (_, i) => low + ((high - low) * i) / 20);
   const places = [...own.flatMap((z) => [z - hair, z, z + hair]), ...steps];
+  // A free end past the last force swings out further, but nothing there minds.
+  const loaded = [first, last, ...pushes.map((p) => p.at)];
+  const [from, to] = [Math.min(...loaded), Math.max(...loaded)];
+  const carried = [...loaded, ...Array.from({ length: 21 }, (_, i) => from + ((to - from) * i) / 20)];
   const wall = (Math.PI * diameter ** 3) / 32;
   let worst = { moment: 0, torque: 0, stress: 0 };
   for (const z of places) {
@@ -110,7 +114,7 @@ export function bentRod(
     ...worst,
     near: Math.hypot(x.near, y.near),
     ...(span < 1e-6 ? {} : { far: Math.hypot(x.far, y.far) }),
-    bend: Math.max(...steps.concat(own).map((z) => Math.hypot(x.bend(z), y.bend(z)))),
+    bend: Math.max(...carried.map((z) => Math.hypot(x.bend(z), y.bend(z)))),
     twist: Math.abs(twist) * DEG,
   };
 }
