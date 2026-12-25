@@ -3,7 +3,7 @@ import { lyingSpan } from '../engine/compose';
 import type { Arbor, Design, Part, Plate } from '../engine/design';
 import { plateOutline, plateReach } from '../engine/outline';
 import { simulation } from '../state/simulation';
-import { PlanOf, SideOf } from './parts';
+import { drawingOf, PlanOf, SideOf } from './parts';
 import { FILL, path } from './parts/paint';
 
 export { GearInk } from './parts/gear';
@@ -62,6 +62,10 @@ export const PartInk = memo(function PartInk({ design, part }: { design: Design;
 });
 
 const DEG = 180 / Math.PI;
+const bodies = {
+  angle: (id: string) => simulation.position(id),
+  turned: (id: string) => simulation.turned(id),
+};
 /** Turns everything on a drawing to where the simulation has it. */
 export function pose(root: Element) {
   const turn = (e: Element, radians: number) =>
@@ -78,6 +82,13 @@ export function pose(root: Element) {
   for (const e of root.querySelectorAll<SVGElement>('[data-action]')) {
     const [what, id = '', arborId = ''] = (e.dataset.action ?? '').split(' ');
     turn(e, simulation.action({ id, arborId })[what as 'wheel' | 'lever' | 'balance']);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-live]')) {
+    const [id, what = ''] = (e.dataset.live ?? '').split(' ');
+    const place = simulation.place(id as string, (part, design) =>
+      drawingOf(part).live?.(part, what, design, bodies),
+    );
+    if (place) e.setAttribute('transform', place);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hand]')) {
     const [shows, arbor, faces] = (e.dataset.hand ?? '').split(' ') as ['hour', string, 'up' | 'down'];

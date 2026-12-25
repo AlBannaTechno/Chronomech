@@ -41,6 +41,8 @@ interface State {
   selection: string[];
   hovered: string | null;
   tool: Tool;
+  /** The arbor that was clicked first, with a tool that joins two of them. */
+  first: string | null;
   gear: GearSettings;
   view: ViewName;
   /** Seen from the dial side. */
@@ -82,10 +84,15 @@ type Settings = Omit<State, 'design' | 'past' | 'future' | Actions>;
 const HISTORY = 200;
 /** A motor turns too fast to be watched, a watch does not. */
 export const PACES = {
-  motor: [1 / 1000, 1 / 200, 1 / 60, 1 / 10],
+  motor: [1 / 1000, 1 / 200, 1 / 60, 1 / 10, 1],
   clock: [0.1, 1, 10, 60, 600],
 };
-const paceFor = (design: Design) => (design.parts.some((p) => p.kind === 'motor') ? 1 / 60 : 1);
+/** What goes to and fro is geared down so far that it can be watched as it is. */
+const SEEN: Part['kind'][] = ['rack', 'slider', 'cam', 'geneva'];
+const paceFor = (design: Design) =>
+  design.parts.some((p) => p.kind === 'motor') && !design.parts.some((p) => SEEN.includes(p.kind))
+    ? 1 / 60
+    : 1;
 
 const has = (d: Design, id: string) =>
   [d.plates, d.arbors, d.parts, d.groups].some((list) => list.some((p) => p.id === id));
@@ -106,7 +113,15 @@ export const useStore = create<State>()((set) => {
   };
   const fresh = (s: State, design: Design): Partial<State> => ({
     ...swap(s, design, [], [], []),
-    ...{ opened: true, start: false, tool: 'select', view: 'all', flipped: false, cover: 'solid' },
+    ...{
+      opened: true,
+      start: false,
+      tool: 'select',
+      first: null,
+      view: 'all',
+      flipped: false,
+      cover: 'solid',
+    },
     ...{ explode: 0, running: false, notice: null, hovered: null, fitted: s.fitted + 1 },
     ...{ gear: gearSettings(design), pace: paceFor(design), angle: { to: 'free' } },
   });
@@ -118,6 +133,7 @@ export const useStore = create<State>()((set) => {
     selection: [],
     hovered: null,
     tool: 'select',
+    first: null,
     gear: gearSettings(stored ?? emptyDesign('watch')),
     view: 'all',
     flipped: false,
@@ -134,7 +150,7 @@ export const useStore = create<State>()((set) => {
     start: true,
     opened: stored !== null,
     notice: null,
-    set,
+    set: (patch) => set('tool' in patch ? { first: null, ...patch } : patch),
     edit: (design, selection) =>
       set((s) => {
         if (design === s.design) return { draft: null };
@@ -159,7 +175,7 @@ export const useStore = create<State>()((set) => {
       }),
     pick: (tool, type) =>
       set((s) => ({
-        ...{ tool, notice: null },
+        ...{ tool, first: null, notice: null },
         // What is selected stays the first choice for a tool that needs an arbor.
         ...(tool === 'select' ? {} : { selection: FREE.includes(tool) ? [] : s.selection.slice(0, 1) }),
         ...(tool === 'select' ? {} : { view: s.view === 'all' ? 'all' : 'plan' }),

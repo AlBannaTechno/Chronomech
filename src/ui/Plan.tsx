@@ -25,6 +25,7 @@ import {
   placeGear,
 } from '../engine/compose';
 import {
+  type Arbor,
   type Design,
   type GearPart,
   halfHeight,
@@ -45,7 +46,7 @@ import { Dimension, millimetres } from './Dimension';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
-import { adderOf, put } from './place';
+import { adderOf, apply, arborFor, put } from './place';
 
 type Gesture =
   | { type: 'pan'; x: number; y: number }
@@ -81,8 +82,22 @@ const byHeight = (design: Design, flipped: boolean) => {
 export function Plan({ children }: { children?: ReactNode }) {
   const design = useShown();
   const store = useStore();
-  const { tool, gear, selection, hovered, flipped, cover, snap, follow, fitted, notice, set, edit, select } =
-    store;
+  const {
+    tool,
+    first,
+    gear,
+    selection,
+    hovered,
+    flipped,
+    cover,
+    snap,
+    follow,
+    fitted,
+    notice,
+    set,
+    edit,
+    select,
+  } = store;
   const kit = KITS[design.kind];
   const half = kit.extent / 2;
   const blank = { left: -half, right: half, bottom: -half, top: half };
@@ -355,18 +370,26 @@ export function Plan({ children }: { children?: ReactNode }) {
         staffs: has ? bridge.staffs.filter((s) => s !== staff.id) : [...bridge.staffs, staff.id],
       });
     }
-    const add = adderOf(tool)?.add;
-    if (!add) return;
+    if (!adderOf(tool)) return;
+    const on = (changed: Design, arborId: string) => {
+      apply(changed, arborId);
+      noted.current = p;
+      setAt(null);
+      setMenu(null);
+      setWish(null);
+    };
     const found = menu ?? seek(p).target;
     const best = wish ?? found?.choices[0]?.id;
-    if (best && best !== NEW_ARBOR) return done(add(design, best));
+    if (best && best !== NEW_ARBOR) return on(design, best);
     // On an empty spot it gets an arbor of its own.
     const host = found && design.arbors.find((a) => !a.lying && distance(a, found.at) < 1e-3);
-    const made = addArbor(design, found?.at ?? settle(p), host ? { inLine: host.id } : {});
-    done(add(made.design, made.id));
+    const made = arborFor(design, found?.at ?? settle(p), first, host?.id);
+    on(made.design, made.id);
   };
 
   const chosen = new Set(selection);
+  /** The first of the two arbors that a tool is about to join. */
+  const start = first ? design.arbors.find((a) => a.id === first) : undefined;
   const lead = selection.length === 1 ? selection[0] : undefined;
   const cursor =
     gesture?.type === 'pan' || space
@@ -476,6 +499,7 @@ export function Plan({ children }: { children?: ReactNode }) {
             }
           />
         )}
+        {start && at && <Link a={project(start)} b={project(target ?? at)} />}
         {tool === 'measure' && span[0] && (span[1] ?? at) && (
           <Dimension
             a={project(span[0])}
@@ -519,7 +543,7 @@ export function Plan({ children }: { children?: ReactNode }) {
           </button>
         )}
         <p className="hint" role="status">
-          {notice ?? tip(tool, design, ghost, gesture, bridge, target?.name, bridged !== null)}
+          {notice ?? tip(tool, design, ghost, gesture, bridge, target?.name, bridged !== null, start)}
         </p>
       </div>
       <div className="zoom">
@@ -663,6 +687,7 @@ function tip(
   bridge: { staffs: string[]; feet: Point[] },
   target?: string,
   bridged?: boolean,
+  start?: Arbor,
 ): string {
   if (gesture?.type === 'foot') return 'The foot follows the pointer. On an arbor it holds that arbor.';
   if (gesture?.type === 'move' && gesture.spot) {
@@ -710,6 +735,10 @@ function tip(
     case 'seconds':
       return target ? `${target} will carry the seconds hand` : 'Click the arbor that turns once a minute.';
     default:
+      if (start)
+        return target && target !== start.name
+          ? `Joins ${start.name} and ${target}`
+          : (adderOf(tool)?.second ?? '');
       return target ? `Goes on ${target}` : 'Click the arbor it goes on, or an empty spot for a new arbor.';
   }
 }
@@ -835,6 +864,14 @@ function PlateGhost({ tool, from, to }: { tool: Tool; from: Point; to: Point }) 
     </g>
   );
 }
+
+/** From the first arbor to the second one, while that is still being looked for. */
+const Link = ({ a, b }: { a: Point; b: Point }) => (
+  <g className="linking">
+    <path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} />
+    <circle cx={a.x} cy={a.y} r={9} />
+  </g>
+);
 
 const Box = ({ a, b }: { a: Point; b: Point }) => (
   <rect

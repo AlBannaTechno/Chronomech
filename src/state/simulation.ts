@@ -1,4 +1,4 @@
-import type { Design } from '../engine/design';
+import type { Design, Part } from '../engine/design';
 import { escapementFor, HAND_PERIOD, Regulator, storesOf } from '../engine/regulator';
 import { type Mechanism, Train } from '../engine/train';
 import { tick } from '../scene/sound';
@@ -155,6 +155,12 @@ class Simulation {
   /** Turns that a spring or weight has left. Nothing is known while no escapement lets it down. */
   woundOf(store: string): number | undefined {
     return this.clocks.map((c) => c.regulator.woundOf(store)).find((w) => w !== undefined);
+  }
+
+  /** Looks at a part of the design that runs, with what its arbors do. */
+  place<T>(id: string, look: (part: Part, design: Design) => T): T | undefined {
+    const part = this.design?.parts.find((p) => p.id === id);
+    return part && this.design ? look(part, this.design) : undefined;
   }
 
   /** The balance, the lever and the escape wheel. At rest they stand in the middle. */

@@ -1,13 +1,13 @@
 import { addPart } from '../compose';
-import { type Design, type GearPart, halfHeight, isGear, isLoose, KITS } from '../design';
+import { bodyOf, type Design, type GearPart, halfHeight, isGear, KITS } from '../design';
 import type { Joint } from '../joint';
-import { beyond } from './place';
+import { beyond, sameLine } from './place';
 import { fine, plain, sizeOf, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /**
- * A sleeve that turns with its arbor and slides along it. Pushed against a gear that runs loose, its dogs
- * catch the gear, which then drives.
+ * A sleeve that turns with its arbor and slides along it. Pushed against a gear that runs loose, or that sits
+ * on another arbor in line, its dogs catch the gear, which then drives.
  */
 export interface ShifterPart extends OnArbor {
   kind: 'shifter';
@@ -17,20 +17,38 @@ export interface ShifterPart extends OnArbor {
   radius: number;
 }
 
-/** The loose gears just before and after a shifter. */
+/** The gears just before and after a shifter that do not turn with it by themselves. */
 export function beside(design: Design, p: ShifterPart): { [side in '-1' | '1']?: GearPart } {
   const found: { [side in '-1' | '1']?: GearPart } = {};
-  const others = design.parts.filter((q) => q.arborId === p.arborId && q.id !== p.id);
+  const others = along(design, p.arborId).filter((q) => q.id !== p.id);
   for (const side of [-1, 1] as const) {
     const [next] = others
       .filter((q) => (q.at - p.at) * side > 0)
       .sort((a, b) => Math.abs(a.at - p.at) - Math.abs(b.at - p.at));
-    if (!next || !isGear(next) || !isLoose(next)) continue;
+    if (!next || !isGear(next) || bodyOf(next) === p.arborId) continue;
     const gap = Math.abs(next.at - p.at) - next.width / 2 - p.width / 2;
     if (gap <= p.width) found[side] = next;
   }
   return found;
 }
+
+/** Everything on one line, from one end to the other. */
+const along = (design: Design, arborId: string) => {
+  const line = new Set(sameLine(design, arborId).map((a) => a.id));
+  return design.parts.filter((q) => line.has(q.arborId)).sort((a, b) => a.at - b.at);
+};
+
+/** Pushes the sleeve over. Like the lock in a real gearbox, it takes the others on the arbor out first. */
+const shift = (design: Design, p: ShifterPart, position: ShifterPart['position']): Design => ({
+  ...design,
+  parts: design.parts.map((q) =>
+    q.id === p.id
+      ? { ...p, position }
+      : q.kind === 'shifter' && q.arborId === p.arborId && position !== 0
+        ? { ...q, position: 0 }
+        : q,
+  ),
+});
 
 /** How far the sleeve stands from its middle, until its dogs fill the gaps of the gear. */
 export function slideOf(design: Design, p: ShifterPart): number {
@@ -62,17 +80,20 @@ function add(design: Design, arborId: string) {
   const u = sizeOf(design);
   const kit = KITS[design.kind];
   const [width, play] = [tidy(14 * u), tidy(4 * u)];
-  const own = design.parts.filter((p) => p.arborId === arborId).sort((a, b) => a.at - b.at);
+  const line = along(design, arborId);
+  const own = line.filter((p) => p.arborId === arborId);
   const lying = design.arbors.find((a) => a.id === arborId)?.lying;
   const taken = (p: GearPart) =>
     own.some((q) => q.kind === 'shifter' && Object.values(beside(design, q)).some((g) => g.id === p.id));
   const gapOf = (a: GearPart, b: GearPart) => b.at - b.width / 2 - a.at - a.width / 2;
-  // Between two gears that are neighbours, if there are any.
-  const pair = own
-    .map((p, i) => [p, own[i + 1]] as const)
-    .find(([a, b]) => isGear(a) && b && isGear(b) && !taken(a) && !taken(b) && gapOf(a, b) < width * 3) as
-    | [GearPart, GearPart]
-    | undefined;
+  // Between two gears that are neighbours, if there are any, and where the most room was left for it.
+  const [pair] = line
+    .flatMap((a, i): [GearPart, GearPart][] => {
+      const b = line[i + 1];
+      return b && isGear(a) && isGear(b) && [a, b].some((g) => g.arborId === arborId) ? [[a, b]] : [];
+    })
+    .filter(([a, b]) => !taken(a) && !taken(b) && gapOf(a, b) < width * 3)
+    .sort((a, b) => gapOf(...b) - gapOf(...a));
   const single = own.filter(isGear).findLast((g) => !taken(g) && g.id === own.at(-1)?.id);
   let next = design;
   let at: number;
@@ -88,7 +109,8 @@ function add(design: Design, arborId: string) {
     const missing = at + width / 2 + kit.gap - roof;
     if (missing > 1e-6 && !lying) next = insertLayer(next, roof, missing);
   } else at = beyond(design, arborId, radius, width / 2);
-  const freed = new Set((pair ?? (single ? [single] : [])).map((g) => g.id));
+  const caught = pair ?? (single ? [single] : []);
+  const freed = new Set(caught.filter((g) => g.arborId === arborId).map((g) => g.id));
   next = {
     ...next,
     parts: next.parts.map((p) => (freed.has(p.id) ? ({ ...p, loose: true } as GearPart) : p)),
@@ -117,7 +139,7 @@ export const shifter: SpecOf<'shifter'> = {
         id: `${p.id}/${gear.id}`,
         terms: [
           { body: p.arborId, k: 1 },
-          { body: gear.id, k: -1 },
+          { body: bodyOf(gear), k: -1 },
         ],
         ...{ efficiency: 1, part: p, open: p.position !== Number(side) },
       }),
@@ -126,7 +148,7 @@ export const shifter: SpecOf<'shifter'> = {
     const found = beside(design, p);
     const places = ([-1, 0, 1] as const).filter((s) => s === 0 || found[`${s}`]);
     const position = places[(places.indexOf(p.position) + 1) % places.length] ?? 0;
-    return { ...design, parts: design.parts.map((q) => (q.id === p.id ? { ...p, position } : q)) };
+    return shift(design, p, position);
   },
   review: (p, { design, say }) => {
     if (Object.keys(beside(design, p)).length === 0)
@@ -143,7 +165,7 @@ export const shifter: SpecOf<'shifter'> = {
           { value: 0, label: 'Neutral' },
           ...(found['1'] ? [{ value: 1, label: found['1'].name }] : []),
         ],
-        to: (v) => ({ position: Number(v) as -1 | 0 | 1 }),
+        to: (v) => (d) => shift(d, p, Number(v) as ShifterPart['position']),
       },
       {
         type: 'number',

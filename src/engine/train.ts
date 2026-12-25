@@ -23,6 +23,8 @@ const TAU = Math.PI * 2;
 const RAD_PER_RPM = Math.PI / 30;
 /** Long enough for everything to settle, seconds. */
 const EVER = 1e9;
+/** The most that a crank turns in one step, rad. */
+const SMALL_TURN = 0.03;
 const STEEL = 7850;
 const mod = (x: number, n: number) => ((x % n) + n) % n;
 
@@ -446,6 +448,7 @@ export class Train {
     };
     this.mechanisms.push(made);
     for (const n of nodes) this.home.set(n.id, made);
+    this.align(made);
     const [first] = own;
     const back = first !== undefined && 'reverse' in first && first.reverse;
     made.lead = senseOf(this.design, this, root.id) * (back ? -1 : 1) < 0 ? -1 : 1;
@@ -605,13 +608,14 @@ export class Train {
     return this.steadyOf(source.arborId);
   }
 
-  /** Whether two bodies that a coupling should hold together settle at different speeds. */
-  slips(a: string, b: string): boolean {
+  /** Whether two bodies that a coupling should hold together settle at different speeds. The first should turn
+   * `ratio` times as fast as the second. */
+  slips(a: string, b: string, ratio = 1): boolean {
     const m = this.home.get(a);
     const speeds = m && this.settle().get(m)?.speeds;
     const { nominal } = this.context();
-    const size = Math.max(Math.abs(nominal(a)), Math.abs(nominal(b)));
-    return Math.abs((speeds?.get(a) ?? 0) - (speeds?.get(b) ?? 0)) > size * 2e-3;
+    const size = Math.max(Math.abs(nominal(a)), Math.abs(nominal(b) * ratio));
+    return Math.abs((speeds?.get(a) ?? 0) - (speeds?.get(b) ?? 0) * ratio) > size * 2e-3;
   }
 
   // ---------------------------------------------------------------- moving
@@ -619,12 +623,77 @@ export class Train {
   /** Lets the sources and loads of a mechanism act for `dt` seconds. `pace` only slows down what is seen. */
   step(m: Mechanism, dt: number, pace = 1) {
     if (m.locked) return;
+    if (varies(m)) return this.follow(m, dt * pace);
     const flow = m.dynamics.step(dt, m.efforts, (e) => {
       const [first] = e.terms;
       return first && e.terms.length === 1 ? this.turned(first.body) : null;
     });
     this.advance(m, (n) => (flow.speeds.get(n.id) as number) * dt * pace);
     this.note(m, flow);
+  }
+
+  /** The same where the place of a crank or a cam counts. That needs small steps, and slow motion is real. */
+  private follow(m: Mechanism, time: number) {
+    const bodies = m.efforts.flatMap((e) => (e.stands || e.pose ? e.terms.map((t) => t.body) : []));
+    let flow: Flow | null = null;
+    // On average over the step it keeps its energy, but wheels that move in steps have to be where they should.
+    const share = m.efforts.some((e) => e.pose) ? 1 : 0.5;
+    for (let left = time; left > time * 1e-9; ) {
+      const fastest = Math.max(...bodies.map((id) => Math.abs(this.speedOf(id))));
+      const dt = Math.min(left, Math.max(time / 80, SMALL_TURN / (fastest || 1e-9)));
+      const efforts = m.efforts.map((e) => this.atOnce(e, dt));
+      const before = new Map(m.nodes.map((n) => [n.id, this.speedOf(n.id)]));
+      flow = m.dynamics.step(dt, efforts, (e) => {
+        const [first] = e.terms;
+        return first && e.terms.length === 1 ? this.turned(first.body) : null;
+      });
+      const { speeds } = flow;
+      const mean = (id: string) =>
+        share * (speeds.get(id) as number) + (1 - share) * (before.get(id) as number);
+      this.advance(m, (n) => mean(n.id) * dt);
+      left -= dt;
+    }
+    if (flow) this.note(m, flow);
+  }
+
+  /** An effort that depends on the place of its body, for the next short moment. */
+  private atOnce(e: Effort, dt: number): Effort {
+    if (e.pose) {
+      const { terms, lead } = e.pose(
+        (id) => this.angleOf(id),
+        (id) => this.speedOf(id),
+        dt,
+      );
+      return { ...e, terms, at: (speed) => e.at(speed - lead, null) };
+    }
+    const [term] = e.terms;
+    if (!e.stands || !term) return e;
+    const before = this.speedOf(term.body);
+    // Halfway through the step, no energy is made up or lost on the way.
+    const angle = this.angleOf(term.body) + (before * dt) / 2;
+    const [inertia, change] = e.swing?.(angle) ?? [0, 0];
+    const slows = -inertia / dt - (change * before) / 2;
+    return {
+      ...e,
+      at: (speed) => {
+        const [torque, slope] = e.at(speed, angle);
+        return [torque + slows * speed + (inertia * before) / dt, slope + slows];
+      },
+    };
+  }
+
+  /** Turns wheels that move in steps to a place that fits the arm that moves them. */
+  private align(m: Mechanism) {
+    for (const j of this.joints) {
+      const [a, b] = j.terms;
+      if (!j.aim || j.open || !a || !b || this.home.get(a.body) !== m) continue;
+      const { every, to } = j.aim;
+      const own = this.node(b.body);
+      const off = to(this.angleOf(a.body)) - this.angleOf(own.id);
+      const by = (off - every * Math.round(off / every)) / own.share;
+      m.turned.set(own.cluster, (m.turned.get(own.cluster) as number) + by);
+      for (const n of m.nodes) if (n.cluster === own.cluster) n.before -= by * n.share;
+    }
   }
 
   /** Turns a mechanism as its first body does, with loads that depend on nothing. */
@@ -664,6 +733,7 @@ export class Train {
         done.add(n.cluster);
         n.before = before.turned(was(n.id)) - (m.turned.get(n.cluster) as number) * n.share;
       }
+      this.align(m);
       m.dynamics.join(new Map(m.nodes.map((n) => [n.id, before.speedOf(was(n.id))])));
     }
   }
@@ -684,6 +754,9 @@ export class Train {
     }
   }
 }
+
+/** Whether what goes through a mechanism depends on where it stands. */
+export const varies = (m: Mechanism) => m.efforts.some((e) => e.stands || e.pose);
 
 /** The rule that two gears in mesh make. */
 function meshOf(c: Contact): Joint {

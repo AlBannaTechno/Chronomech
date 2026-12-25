@@ -44,6 +44,8 @@ export interface PartTool {
   kinds?: readonly Kind[];
   /** Kinds of design where it stands on the toolbar from the start. The others find it in the library. */
   usual?: readonly Kind[];
+  /** For a part between two arbors: what to do after the first click. */
+  second?: string;
 }
 
 /** A change to the part, or to the whole design when more than the part is involved. */
@@ -105,8 +107,16 @@ export interface PartSpec<P> {
   tool?: PartTool;
   /** Puts a new one on an arbor, with sizes that suit the kind of design. */
   add?: (design: Design, arborId: string) => Made;
+  /** Puts a new one between two arbors that were clicked one after the other. */
+  join?: (design: Design, arborId: string, otherId: string) => Made;
+  /** Why it cannot join these two, or null when it can. */
+  refuse?: (design: Design, arborId: string, otherId: string) => string | null;
   /** Fields that hold the ids of further arbors. */
   links?: readonly (keyof P & string)[];
+  /** Its arbors stand side by side. Without it, they stand in one line. */
+  beside?: boolean;
+  /** The part as it has to be for the places that its arbors have now. */
+  fit?: (part: P, design: Design) => P;
   /** Left out when its arbor is duplicated. */
   single?: boolean;
   /** Space along the arbor to each side of its middle. */
@@ -125,7 +135,9 @@ export interface PartSpec<P> {
   /** Its size in the parts list. */
   size?: (part: P) => string;
   /** What turns, for finding clashes. Left out, one disc. Empty for something that cannot clash. */
-  discs?: (part: P, at: Point) => Disc[];
+  discs?: (part: P, at: Point, design: Design) => Disc[];
+  /** Discs on its further arbors, when they lie flat. */
+  others?: (part: P) => { arborId: string; at: number; half: number; radius: number }[];
   /** Moment of inertia it adds to its own body, kg·m². */
   inertia?: (part: P) => number;
   /** Rules it makes for the speeds, also the ones that are let go for now. */

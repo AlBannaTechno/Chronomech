@@ -4,6 +4,7 @@ import {
   type Design,
   type GearPart,
   isGear,
+  isSource,
   leadAngle,
   MATERIALS,
   type MaterialId,
@@ -198,8 +199,8 @@ function efficiencyOf(m: Mechanism, flow: Flow, train: Train): number | null {
   m.efforts.forEach((e, i) => {
     if (e.terms.length !== 1) return;
     const power = (flow.efforts[i]?.[0] ?? 0) * (flow.speeds.get(e.terms[0]?.body ?? '') ?? 0);
-    if (e.part?.kind === 'brake') out -= power;
-    else into += power;
+    if (e.part && isSource(e.part)) into += power;
+    else out -= power;
   });
   if (m.sources.every((s) => s.kind === 'spring' || s.kind === 'weight')) {
     // A clock hands its power to the escapement, which is no load of its own.

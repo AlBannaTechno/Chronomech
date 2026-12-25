@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, Group, type Mesh } from 'three/webgpu';
+import { type BufferGeometry, Color, Group, InstancedMesh, type Mesh } from 'three/webgpu';
 import { solid } from './hardware';
 import { partMetal, xray } from './materials';
 
@@ -25,6 +25,21 @@ export class Piece {
     const skin = this.skins.get(key) ?? partMetal(hex, roughness, metalness, striped);
     this.skins.set(key, skin);
     const mesh = solid(geometry, skin.material);
+    this.solids.push({ mesh, key });
+    into.add(mesh);
+    return mesh;
+  }
+
+  /** Many of the same, such as the links of a chain. Their places are set with `setMatrixAt`. */
+  many(geometry: BufferGeometry, count: number, hex: string, roughness: number, into = this.group) {
+    const key = `${hex} ${roughness} 1 false`;
+    const skin = this.skins.get(key) ?? partMetal(hex, roughness, 1);
+    this.skins.set(key, skin);
+    const mesh = new InstancedMesh(geometry, skin.material, count);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // They move all the time, within the same loop.
+    mesh.frustumCulled = false;
     this.solids.push({ mesh, key });
     into.add(mesh);
     return mesh;

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type { Design } from '../engine/design';
 import { boundsOf, top } from '../engine/frame';
-import { PartInk, PlateInk } from './ink';
+import { LyingInk, PartInk, PlateInk } from './ink';
 
 /** A small plan of a design, for the start screen. Bridges are left out, because they cover the wheels. */
 export const Sketch = memo(function Sketch({ design }: { design: Design }) {
@@ -24,6 +24,7 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
         {parts.map((p) => (
           <PartInk key={p.id} design={design} part={p} />
         ))}
+        {design.arbors.map((a) => a.lying && <LyingInk key={a.id} design={design} arbor={a} />)}
       </g>
     </svg>
   );

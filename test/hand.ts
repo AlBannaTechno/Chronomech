@@ -7,9 +7,13 @@ import {
   defaultWidth,
   type GearSettings,
   gearSettings,
+  gearSpot,
+  layArbor,
   type Made,
+  NEW_ARBOR,
   placeGear,
   setDirection,
+  updateArbor,
   updatePart,
 } from '../src/engine/compose';
 import { arborOf, type Design, emptyDesign, isGear, type Kind, type Part } from '../src/engine/design';
@@ -20,7 +24,7 @@ import { reviewOf } from '../src/engine/review';
 import { gearTarget, targetsAt } from '../src/engine/target';
 import { Train } from '../src/engine/train';
 import type { Tool } from '../src/state/store';
-import { adderOf } from '../src/ui/place';
+import { adderOf, arborFor } from '../src/ui/place';
 
 export const RAD = Math.PI / 180;
 
@@ -97,6 +101,56 @@ export class Hand {
     if (target?.choices[0]) return this.take(tool.add(this.design, target.choices[0].id));
     const made = addArbor(this.design, { x, y });
     return this.take(tool.add(made.design, made.id));
+  }
+
+  /** The arbor tool. */
+  arbor(x: number, y: number) {
+    return this.take(addArbor(this.design, this.pixel(x, y)));
+  }
+  /** The panel of an arbor: lying flat, in a direction and at a height. */
+  lie(arborId: string, angle: number, z: number) {
+    this.design = updateArbor(layArbor(this.design, arborId, true), arborId, { lying: { angle, z } });
+    return arborId;
+  }
+  /** The X and Y fields of an arbor. */
+  move(arborId: string, x: number, y: number) {
+    this.design = updateArbor(this.design, arborId, { x, y });
+    return arborId;
+  }
+  /** Any tool, on an arbor that is clicked in the list or in the section. */
+  on(name: Tool, arborId: string) {
+    const tool = adderOf(name);
+    if (!tool) throw new Error(`No tool "${name}"`);
+    return this.take(tool.add(this.design, arborId));
+  }
+  /** The gear tool, on an arbor that is clicked in the list. */
+  gearOn(arborId: string, patch: Partial<GearSettings> & { teeth: number }) {
+    const settings = { ...gearSettings(this.design, patch.type ?? 'spur'), ...patch };
+    const at = arborOf(this.design, arborId);
+    const spot = gearSpot(this.design, settings, at, { reach: 0, grid: 0 }, arborId);
+    return this.take(placeGear(this.design, spot));
+  }
+  /** An arbor that came with a part, such as the output of a clutch. */
+  arborOf(partId: string, key: string) {
+    return String((this.part(partId) as unknown as Record<string, unknown>)[key]);
+  }
+
+  /** A tool that joins two arbors, with a click on each. An empty spot gets an arbor of its own. */
+  link(name: Tool, from: [number, number], to: [number, number]) {
+    const tool = adderOf(name);
+    if (!tool?.join) throw new Error(`"${name}" does not join two arbors`);
+    this.selected = undefined;
+    const pick = ([x, y]: [number, number], first: string | null) => {
+      const target = targetsAt(this.design, tool.load, this.pixel(x, y), this.grip.reach, this.selected);
+      const found = target?.choices[0]?.id;
+      if (found && found !== NEW_ARBOR) return found;
+      return this.take(arborFor(this.design, target?.at ?? { x, y }, first));
+    };
+    const first = pick(from, null);
+    this.selected = first;
+    const second = pick(to, first);
+    expect(tool.refuse?.(this.design, first, second) ?? null).toBeNull();
+    return this.take(tool.join(this.design, first, second));
   }
 
   bridge(...points: [number, number][]) {
