@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { isGear, type Kind, nameOf, type Point } from '../engine/design';
 import { Viewport } from '../scene/Viewport';
 import { camera } from '../state/files';
-import { type Angle, useStore } from '../state/store';
+import { flowOf, type Paint } from '../state/flow';
+import { type Angle, type Cover, useStore } from '../state/store';
+import { duration, significant, torque } from './format';
+import { Icon } from './Icon';
 
 const ANGLES: { to: Angle; label: string }[] = [
   { to: 'free', label: 'Angle' },
@@ -16,7 +20,8 @@ export function Model() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   // WebGPU is still young. If the graphics driver drops it, carry on with WebGL.
   const [forceWebGL, setForceWebGL] = useState(false);
-  const { angle, explode, design, set, edit } = useStore();
+  const { angle, design, flipped, set } = useStore();
+  const [at, setAt] = useState<Point | null>(null);
 
   useEffect(() => {
     if (!host.current) return;
@@ -46,7 +51,17 @@ export function Model() {
 
   return (
     <div className="pane model">
-      <div className="canvas" ref={host} data-status={status} />
+      <div
+        className="canvas"
+        ref={host}
+        data-status={status}
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setAt(e.buttons === 0 ? { x: e.clientX - box.left, y: e.clientY - box.top } : null);
+        }}
+        onPointerLeave={() => setAt(null)}
+      />
+      {at && <Named {...at} />}
       <div className="pane-tools">
         {ANGLES.map((a) => (
           <button
@@ -58,33 +73,18 @@ export function Model() {
             {a.label}
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={flipped}
+          title={TURN[design.kind]}
+          onClick={() => set({ flipped: !flipped })}
+        >
+          Turn over
+        </button>
       </div>
-      <div className="pane-tools low">
-        <button
-          type="button"
-          aria-pressed={design.pose === 'flat'}
-          onClick={() => design.pose !== 'flat' && edit({ ...design, pose: 'flat' })}
-        >
-          Lying flat
-        </button>
-        <button
-          type="button"
-          aria-pressed={design.pose === 'upright'}
-          onClick={() => design.pose !== 'upright' && edit({ ...design, pose: 'upright' })}
-        >
-          Standing
-        </button>
-        <label>
-          Pull apart
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={explode}
-            onChange={(e) => set({ explode: Number(e.target.value) })}
-          />
-        </label>
+      <div className="model-foot">
+        <Legend />
+        <Look />
       </div>
       {status === 'loading' && <p className="empty">Preparing the 3D view…</p>}
       {status === 'failed' && (
@@ -94,5 +94,113 @@ export function Model() {
         </p>
       )}
     </div>
+  );
+}
+
+const TURN: Record<Kind, string> = {
+  watch: 'Show the dial side, or the side of the bridges',
+  clock: 'Show the back, or the dial',
+  machine: 'Show it from below, or from above',
+  large: 'Show it from below, or from above',
+};
+
+/** What the 3D view shows of the design: how much of the frame, a cut, colours, and distance between levels. */
+function Look() {
+  const { cover, cut, paint, explode, design, set, edit } = useStore();
+  const [more, setMore] = useState(false);
+  const flat = design.pose === 'flat';
+  return (
+    <div className="pane-tools low" data-more={more}>
+      <label title="Bridges, covers and walls can be made clear or taken away, to see the wheels">
+        <span>Frame</span>
+        <select value={cover} onChange={(e) => set({ cover: e.target.value as Cover })}>
+          <option value="solid">Solid</option>
+          <option value="clear">See-through</option>
+          <option value="hidden">Hidden</option>
+        </select>
+      </label>
+      <span className="pair">
+        <button
+          type="button"
+          aria-pressed={cut !== null}
+          title="Cut the model open. The slider moves the cut."
+          onClick={() => set({ cut: cut === null ? 0.5 : null })}
+        >
+          <Icon name="cut" /> Cut open
+        </button>
+        {cut !== null && (
+          <input
+            type="range"
+            aria-label="Where it is cut"
+            {...{ min: 0, max: 1, step: 0.005, value: cut }}
+            onChange={(e) => set({ cut: Number(e.target.value) })}
+          />
+        )}
+      </span>
+      <button
+        type="button"
+        className="more"
+        aria-pressed={more}
+        title="Colours, pull apart, stand up"
+        onClick={() => setMore(!more)}
+      >
+        More
+      </button>
+      <span className="rest">
+        <label title="Pulls the levels apart, so that each wheel can be seen">
+          <span>Pull apart</span>
+          <input
+            type="range"
+            {...{ min: 0, max: 1, step: 0.01, value: explode }}
+            onChange={(e) => set({ explode: Number(e.target.value) })}
+          />
+        </label>
+        <label title="Colour every part by how fast it turns, or by how much torque it carries">
+          <span>Colours</span>
+          <select value={paint} onChange={(e) => set({ paint: e.target.value as Paint })}>
+            <option value="metal">Metal</option>
+            <option value="speed">Speed</option>
+            <option value="torque">Torque</option>
+          </select>
+        </label>
+        <button type="button" onClick={() => edit({ ...design, pose: flat ? 'upright' : 'flat' })}>
+          {flat ? 'Stand up' : 'Lay flat'}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The scale for the colours, from the least to the most there is in this design. */
+function Legend() {
+  const { design, paint } = useStore();
+  if (paint === 'metal') return null;
+  const { range, steps } = flowOf(design, paint);
+  const say = (v: number) => {
+    if (paint === 'torque') return torque(v).join(' ');
+    // A slow arbor says more by the time that one turn takes.
+    return v < 1 ? `a turn in ${duration(60 / v)}` : `${significant(v)} rpm`;
+  };
+  if (!range) return <p className="legend">Nothing turns yet, so there is nothing to colour.</p>;
+  return (
+    <figure className="legend">
+      <figcaption>{paint === 'speed' ? 'Speed' : 'Torque, with the source at its strongest'}</figcaption>
+      <i style={{ background: `linear-gradient(90deg, ${steps.join(', ')})` }} />
+      <span>{say(range[0])}</span>
+      <span>{say(range[1])}</span>
+    </figure>
+  );
+}
+
+/** Name of what is under the pointer. */
+function Named({ x, y }: Point) {
+  const { design, hovered } = useStore();
+  if (!hovered) return null;
+  const part = design.parts.find((p) => p.id === hovered);
+  return (
+    <output className="named-tag" style={{ left: x + 14, top: y + 16 }}>
+      {nameOf(design, hovered)}
+      {part && isGear(part) ? `, ${part.teeth} ${part.type === 'worm' ? 'starts' : 'teeth'}` : ''}
+    </output>
   );
 }

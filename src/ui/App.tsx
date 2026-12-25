@@ -1,10 +1,10 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { type CSSProperties, useEffect, useSyncExternalStore } from 'react';
 import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
 import { KITS } from '../engine/design';
 import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
-import { usePanels } from '../state/panels';
+import { type Sizes, usePanels } from '../state/panels';
 import { simulation } from '../state/simulation';
 import { PACES, type Tool, useStore, type ViewName } from '../state/store';
 import { VIEWS } from './commands';
@@ -22,6 +22,7 @@ import { Properties } from './Properties';
 import { Ribbon } from './Ribbon';
 import { Search } from './Search';
 import { Section } from './Section';
+import { Splitter } from './Splitter';
 import { Start } from './Start';
 import { Table } from './Table';
 import { Tour } from './Tour';
@@ -84,7 +85,7 @@ function onKey(e: KeyboardEvent) {
 export function App() {
   useBrowserBack();
   const { start, view, set } = useStore();
-  const { sheet, finder, graphs } = usePanels();
+  const { sheet, finder, graphs, sizes } = usePanels();
   useEffect(() => {
     void connect();
     return simulation.start();
@@ -116,11 +117,11 @@ export function App() {
   );
   return (
     <>
-      <main data-graphs={graphs} inert={covered}>
+      <main data-graphs={graphs} inert={covered} style={shares(sizes)}>
         <Header />
         <Ribbon />
         <Tree />
-        <div className="views" data-view={view}>
+        <div className="views" data-view={view} style={shares(sizes)}>
           <div className="plan-place">
             <Plan>{<Sheet />}</Plan>
             {enlarge('plan')}
@@ -133,9 +134,12 @@ export function App() {
             <Section />
             {enlarge('section')}
           </div>
+          {view === 'all' && <Splitter edge="plan" label="Width of the plan" />}
+          {view === 'all' && <Splitter edge="section" label="Height of the section" />}
           {view === 'table' && <Table />}
         </div>
         {graphs && <Graphs />}
+        {graphs && <Splitter edge="graphs" label="Height of the graphs" />}
         {finder ? <Finder /> : <Properties />}
         {sheet === 'library' && <Library />}
         {sheet === 'search' && <Search />}
@@ -145,6 +149,10 @@ export function App() {
     </>
   );
 }
+
+/** How the drawings share the window, for the style sheet. What nobody has set follows from the window. */
+const shares = (sizes: Sizes) =>
+  Object.fromEntries(Object.entries(sizes).map(([edge, share]) => [`--${edge}`, share])) as CSSProperties;
 
 function Header() {
   const { design, past, future, view, set, edit, undo, redo } = useStore();
@@ -290,10 +298,10 @@ function Sheet() {
         {sides[1]}
       </button>
       <label>
-        <span>Bridges</span>
+        <span>Frame</span>
         <select value={cover} onChange={(e) => set({ cover: e.target.value as typeof cover })}>
-          <option value="solid">Shown</option>
-          <option value="clear">Outline</option>
+          <option value="solid">Solid</option>
+          <option value="clear">See-through</option>
           <option value="hidden">Hidden</option>
         </select>
       </label>

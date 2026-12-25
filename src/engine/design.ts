@@ -74,6 +74,8 @@ export interface Plate extends Point {
   z: number;
   thickness: number;
   material: MaterialId;
+  /** The main plate only: walls around its edge, which make a housing of it. */
+  walls?: boolean;
 }
 
 export type PlateShape =

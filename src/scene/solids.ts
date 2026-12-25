@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
+import { shared } from './shared';
 
 /** Corners sharper than this stay crisp; gentler ones are shaded as one smooth curve. */
 const CREASE_COS = Math.cos((32 * Math.PI) / 180);
@@ -8,7 +9,10 @@ const CREASE_COS = Math.cos((32 * Math.PI) / 180);
  * Extrudes an outline with holes between z0 and z1, with chamfered edges and smooth normals.
  * Unlike three's ExtrudeGeometry, tooth flanks come out curved instead of faceted.
  */
-export function extrude(outer: Vec2[], holes: Vec2[][], z0: number, z1: number, chamfer: number) {
+export const extrude = (outer: Vec2[], holes: Vec2[][], z0: number, z1: number, chamfer: number) =>
+  shared(['extrude', outer, holes, z0, z1, chamfer], () => extruded(outer, holes, z0, z1, chamfer));
+
+function extruded(outer: Vec2[], holes: Vec2[][], z0: number, z1: number, chamfer: number) {
   const position: number[] = [];
   const normal: number[] = [];
   const vertex = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
@@ -96,22 +100,14 @@ export function extrude(outer: Vec2[], holes: Vec2[][], z0: number, z1: number, 
     for (const p of [pa, r, q]) vertex(p.x, p.y, z0, 0, 0, -1);
   }
 
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
-  return geometry;
+  return geometryFrom(position, normal);
 }
 
 /** One cross-section of a lofted body: its height, turn and size. */
 export type Level = [z: number, turn: number, size: number];
 
-/**
- * A body that turns or tapers on its way up: the teeth of helical and bevel gears. The hole through it
- * stays straight.
- */
-export function loft(outline: Vec2[], hole: Vec2[], levels: Level[]) {
-  const position: number[] = [];
-  const normal: number[] = [];
+/** Walls between turned and resized copies of a closed loop. They face right of the way it runs. */
+function walls(outline: Vec2[], levels: Level[], position: number[], normal: number[]) {
   const n = outline.length;
   const rings = levels.map(([z, turn, size]) => {
     const [c, s] = [Math.cos(turn) * size, Math.sin(turn) * size];
@@ -130,41 +126,125 @@ export function loft(outline: Vec2[], hole: Vec2[], levels: Level[]) {
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
       return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l] as const;
     });
-    const blend = (a: readonly [number, number], b: readonly [number, number]) => {
-      if (a[0] * b[0] + a[1] * b[1] < CREASE_COS) return [b[0], b[1], 0];
-      const l = Math.hypot(a[0] + b[0], a[1] + b[1]);
-      return [(a[0] + b[0]) / l, (a[1] + b[1]) / l, 0];
-    };
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const e = edges[i] as readonly [number, number];
       const from = blend(edges[(i + n - 1) % n] as readonly [number, number], e);
       const to = blend(edges[j] as readonly [number, number], e);
-      quad([lower[i], lower[j], upper[j], upper[i]] as number[][], [from, to, to, from]);
+      quad(
+        [lower[i], lower[j], upper[j], upper[i]] as number[][],
+        [from, to, to, from].map(([x, y]) => [x, y, 0]),
+      );
     }
   });
-  const inner = hole.map(([x, y]) => new Vector2(x, y)).reverse();
-  for (const [ring, up] of [
-    [rings[0], -1],
-    [rings.at(-1), 1],
-  ] as const) {
-    if (!ring) continue;
-    const cap = ring.map(([x, y]) => new Vector2(x, y));
-    const all = [...cap, ...inner];
-    const z = (ring[0] as number[])[2] as number;
-    for (const face of ShapeUtils.triangulateShape(cap, [inner])) {
-      for (const i of up === 1 ? face : [...face].reverse()) {
-        const p = all[i as number] as Vector2;
-        position.push(p.x, p.y, z);
-        normal.push(0, 0, up);
+  return rings;
+}
+
+/** The normal at a corner: that of its own side when it is sharp, and halfway when it is gentle. */
+function blend(a: readonly [number, number], own: readonly [number, number]): [number, number] {
+  if (a[0] * own[0] + a[1] * own[1] < CREASE_COS) return [own[0], own[1]];
+  const l = Math.hypot(a[0] + own[0], a[1] + own[1]);
+  return [(a[0] + own[0]) / l, (a[1] + own[1]) / l];
+}
+
+/**
+ * A body that turns or tapers on its way up: the teeth of helical and bevel gears. The hole through it
+ * stays straight. With `inside` it is the other way round, for a ring with slanted teeth.
+ */
+export const loft = (outline: Vec2[], hole: Vec2[], levels: Level[], inside = false) =>
+  shared(['loft', outline, hole, levels, inside ? 1 : 0], () => {
+    const position: number[] = [];
+    const normal: number[] = [];
+    const ccw = (loop: Vec2[]) =>
+      ShapeUtils.area(loop.map(([x, y]) => new Vector2(x, y))) > 0 ? loop : [...loop].reverse();
+    const straight = levels.map(([z]): Level => [z, 0, 1]);
+    const outer = ccw(outline);
+    const inner = ccw(hole).reverse();
+    const outers = walls(outer, inside ? straight : levels, position, normal);
+    const inners = walls(inner, inside ? levels : straight, position, normal);
+    for (const [k, up] of [
+      [0, -1],
+      [levels.length - 1, 1],
+    ] as const) {
+      const flat = (ring: number[][] | undefined) =>
+        (ring ?? []).map(([x, y]) => new Vector2(x as number, y as number));
+      const [edge, opening] = [flat(outers[k]), flat(inners[k])];
+      const all = [...edge, ...opening];
+      const z = levels[k]?.[0] ?? 0;
+      for (const face of ShapeUtils.triangulateShape(edge, [opening])) {
+        const [a, b, c] = face.map((i) => all[i as number]) as [Vector2, Vector2, Vector2];
+        const left = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0;
+        for (const p of left === (up === 1) ? [a, b, c] : [a, c, b]) {
+          position.push(p.x, p.y, z);
+          normal.push(0, 0, up);
+        }
       }
     }
-  }
-  return geometryFrom(position, normal);
+    return geometryFrom(position, normal);
+  });
+
+/** A turned body: a closed outline of distance to the axis and height, taken around z. */
+export const turned = (profile: Vec2[], segments = 72) =>
+  shared(['turned', profile, segments], () => {
+    const loop = profile.map(([r, z]) => new Vector2(r, z));
+    if (ShapeUtils.area(loop) < 0) loop.reverse();
+    const n = loop.length;
+    const edges = loop.map((p, i) => {
+      const q = loop[(i + 1) % n] as Vector2;
+      const l = p.distanceTo(q) || 1;
+      return [(q.y - p.y) / l, -(q.x - p.x) / l] as const;
+    });
+    const position: number[] = [];
+    const normal: number[] = [];
+    loop.forEach((p, i) => {
+      const q = loop[(i + 1) % n] as Vector2;
+      if (p.x < 1e-9 && q.x < 1e-9) return;
+      const e = edges[i] as readonly [number, number];
+      const from = blend(edges[(i + n - 1) % n] as readonly [number, number], e);
+      const to = blend(edges[(i + 1) % n] as readonly [number, number], e);
+      const put = (at: Vector2, [r, z]: [number, number], a: number) => {
+        position.push(at.x * Math.cos(a), at.x * Math.sin(a), at.y);
+        normal.push(r * Math.cos(a), r * Math.sin(a), z);
+      };
+      for (let s = 0; s < segments; s++) {
+        const [a, b] = [(s / segments) * TAU, ((s + 1) / segments) * TAU];
+        put(p, from, a);
+        put(p, from, b);
+        put(q, to, b);
+        put(p, from, a);
+        put(q, to, b);
+        put(q, to, a);
+      }
+    });
+    return geometryFrom(position, normal);
+  });
+
+/** Several bodies of one metal as a single one, which is drawn in one go. */
+export function merged(bodies: BufferGeometry[]) {
+  const flat = bodies.map((b) => (b.index ? b.toNonIndexed() : b));
+  const join = (name: 'position' | 'normal') => {
+    const lists = flat.map((b) => b.getAttribute(name).array as Float32Array);
+    const all = new Float32Array(lists.reduce((sum, l) => sum + l.length, 0));
+    let at = 0;
+    for (const list of lists) {
+      all.set(list, at);
+      at += list.length;
+    }
+    return new BufferAttribute(all, 3);
+  };
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', join('position'));
+  geometry.setAttribute('normal', join('normal'));
+  return geometry;
 }
 
 /** A screw thread around z, from its pitch radius and the size of one turn. */
-export function thread(radius: number, module: number, length: number, starts: number, hand: number) {
+export const thread = (radius: number, module: number, length: number, starts: number, hand: number) =>
+  shared(['thread', radius, module, length, starts, hand], () =>
+    threaded(radius, module, length, starts, hand),
+  );
+
+function threaded(radius: number, module: number, length: number, starts: number, hand: number) {
   const pitch = Math.PI * module;
   const [around, up] = [72, Math.max(40, Math.round((length / pitch) * 22))];
   const position: number[] = [];

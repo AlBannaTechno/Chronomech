@@ -2,9 +2,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { builtinAOContext, mrt, normalView, pass, screenUV } from 'three/tsl';
 import {
+  ClippingGroup,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
+  Plane,
   Raycaster,
   RenderPipeline,
   Scene,
@@ -14,9 +16,12 @@ import {
 } from 'three/webgpu';
 import type { Design } from '../engine/design';
 import { analyse } from '../state/analysis';
+import { flowOf, type Paint } from '../state/flow';
 import { press } from '../state/press';
 import { type Angle, useStore } from '../state/store';
+import { onAwake } from './awake';
 import { DesignView } from './DesignView';
+import { openMetals } from './materials';
 import { buildStudio, FLOOR_Y, type Studio } from './studio';
 
 /** Where the camera looks from, for something that lies on the table and for something that stands. */
@@ -37,6 +42,10 @@ const VIEWS: Record<'flat' | 'upright', Record<Angle, Vector3>> = {
 const FIELD = 28;
 const WARM_UP = 3;
 const MIN_PIXEL_RATIO = 0.75;
+/** Frames that are still drawn after the last change, so that soft shade and damping come to rest. */
+const LINGER = 4;
+/** Room for the buttons over the picture, in pixels: beside it, and above and below it. */
+const MARGIN = { x: 26, y: 50 };
 
 export interface ViewportOptions {
   forceWebGL: boolean;
@@ -56,8 +65,15 @@ export class Viewport {
   private studio: Studio | null = null;
   private readonly resizer = new ResizeObserver(() => {
     this.resized = true;
+    this.wake();
   });
+  /** Everything that can be cut open. */
+  private readonly block = new ClippingGroup();
+  private readonly plane = new Plane(new Vector3(0, 0, -1), 0);
+  /** How far the model reaches along the direction it is cut in. */
+  private reach: [low: number, high: number] = [-1, 1];
   private readonly cleanup = new AbortController();
+  private readonly raycaster = new Raycaster();
 
   private lastTime = 0;
   private explode = 0;
@@ -70,6 +86,14 @@ export class Viewport {
   private sinceCheck = 0;
   /** A new size empties the canvas, so it waits for the next frame, which fills it again at once. */
   private resized = false;
+  /** Frames left to draw. */
+  private left = LINGER;
+  /** The last picture before a rest is drawn as fine as the screen allows. */
+  private fine = false;
+  /** Whether a person has moved the camera since it was last placed. */
+  private touched = false;
+  private painted: Paint = 'metal';
+  private pointer: { x: number; y: number } | null = null;
   private asked: ((picture: Blob | null) => void) | null = null;
 
   constructor(
@@ -93,7 +117,20 @@ export class Viewport {
     this.controls.dampingFactor = 0.08;
     this.controls.addEventListener('start', () => {
       this.flight = null;
+      this.touched = true;
     });
+    this.controls.addEventListener('change', () => this.wake());
+    this.block.clippingPlanes = [this.plane];
+    this.block.clipShadows = true;
+    this.block.enabled = false;
+    this.scene.add(this.block);
+    const { signal } = this.cleanup;
+    for (const stop of [useStore.subscribe(() => this.wake()), onAwake(() => this.wake())])
+      signal.addEventListener('abort', stop);
+  }
+
+  private wake() {
+    this.left = LINGER;
   }
 
   /** Resolves once the first frame is on screen. */
@@ -103,11 +140,10 @@ export class Viewport {
     this.host.appendChild(this.renderer.domElement);
     this.studio = buildStudio(this.scene, this.renderer);
     this.show();
-    this.camera.position.copy(this.station(this.request.to));
-    this.controls.target.copy(this.aim());
+    this.place(this.request.to);
     this.pipeline = this.buildPipeline();
     this.resizer.observe(this.host);
-    this.resize();
+    this.resize(this.pixelRatio);
     this.listen();
     await new Promise<void>((resolve) => {
       this.renderer.setAnimationLoop((time) => {
@@ -121,6 +157,7 @@ export class Viewport {
   picture(): Promise<Blob | null> {
     return new Promise((resolve) => {
       this.asked = resolve;
+      this.wake();
     });
   }
 
@@ -171,36 +208,103 @@ export class Viewport {
     this.flipped = flipped;
     this.view?.dispose();
     this.view = new DesignView(design, analyse(design), flipped);
-    this.scene.add(this.view.root);
+    this.block.add(this.view.root);
     this.studio?.fit(this.view.size.radius);
+    this.update();
+    this.applyPaint();
+    // Along the way to the viewer when it lies, and sideways when it stands and shows its face.
+    const axis = this.view.size.upright ? 'x' : 'z';
+    const along = this.view.outline().map((p) => p[axis]);
+    this.reach = [Math.min(...along), Math.max(...along)];
   }
 
-  /** The middle of the model. */
-  private aim(): Vector3 {
-    const { height, upright } = (this.view as DesignView).size;
-    return new Vector3(0, FLOOR_Y + height * (upright ? 0.5 : 0.35), 0);
+  private update(): boolean {
+    const s = useStore.getState();
+    const { explode } = this;
+    const { cover, selection, hovered, design } = s;
+    return (
+      this.view?.update({
+        ...{ explode, cover, selection, hovered, hidden: design.hidden },
+        faults: analyse(design).faults,
+      }) ?? false
+    );
   }
 
-  private station(angle: Angle): Vector3 {
-    const { radius, height, upright } = (this.view as DesignView).size;
+  private applyPaint() {
+    const { design, paint } = useStore.getState();
+    this.painted = paint;
+    this.view?.paint(paint === 'metal' ? null : flowOf(design, paint).colour);
+  }
+
+  /** Cuts the model open where the slider is. */
+  private slice() {
+    const { cut } = useStore.getState();
+    this.block.enabled = cut !== null;
+    if (cut !== null) {
+      const [low, high] = this.reach;
+      const upright = this.view?.size.upright;
+      const at = upright ? low + (high - low) * cut : high - (high - low) * cut;
+      this.plane.normal.set(upright ? 1 : 0, 0, upright ? 0 : -1);
+      this.plane.constant = upright ? -at : at;
+    }
+    openMetals(cut === null ? null : this.plane);
+  }
+
+  /** Where to stand and what to look at, so that the model just fills the window from this side. */
+  private station(angle: Angle): { eye: Vector3; aim: Vector3 } {
+    const view = this.view as DesignView;
+    const { flipped, design } = useStore.getState();
+    const way = VIEWS[view.size.upright ? 'upright' : 'flat'][angle].clone();
+    // A dial is read from straight in front.
+    const dial = design.parts.find((p) => p.kind === 'hand' && (p.faces === 'down') === flipped);
+    if (dial && angle === 'free' && !view.size.upright) way.x = 0;
+    way.normalize();
+    const right = new Vector3(0, 1, 0).cross(way).normalize();
+    const up = way.clone().cross(right);
     const { clientWidth: w, clientHeight: h } = this.host;
-    const aspect = h > 0 ? w / h : 1.4;
-    // Far enough for the model to fit the width and the height.
     const tan = Math.tan((FIELD * Math.PI) / 360);
-    const tall = upright ? height * 0.6 : angle === 'free' ? radius * 0.86 : radius * 1.04;
-    const spread = 1 + this.explode * 0.5;
-    const distance = Math.max(tall / tan, (radius * 1.06) / (tan * aspect)) * 1.04 * spread;
-    const from = VIEWS[upright ? 'upright' : 'flat'][angle];
-    return from.clone().normalize().multiplyScalar(distance).add(this.aim());
+    const free = (all: number, margin: number) => Math.max(0.6, 1 - (2 * margin) / Math.max(1, all));
+    const wide = tan * (h > 0 ? w / h : 1.4) * free(w, MARGIN.x);
+    const tall = tan * free(h, MARGIN.y);
+    // What is nearer looks larger, so each point asks for room by its depth as well.
+    const ends = { right: -1e9, left: -1e9, top: -1e9, bottom: -1e9 };
+    const points = view.outline();
+    // What is cut away needs no room.
+    if (this.block.enabled)
+      for (const p of points) {
+        const off = this.plane.distanceToPoint(p);
+        if (off < 0) p.addScaledVector(this.plane.normal, -off);
+      }
+    for (const p of points) {
+      const [x, y, z] = [p.dot(right), p.dot(up), p.dot(way)];
+      ends.right = Math.max(ends.right, x + z * wide);
+      ends.left = Math.max(ends.left, -x + z * wide);
+      ends.top = Math.max(ends.top, y + z * tall);
+      ends.bottom = Math.max(ends.bottom, -y + z * tall);
+    }
+    const far = Math.max((ends.right + ends.left) / (2 * wide), (ends.top + ends.bottom) / (2 * tall));
+    const middle = right
+      .multiplyScalar((ends.right - ends.left) / 2)
+      .addScaledVector(up, (ends.top - ends.bottom) / 2);
+    const eye = middle.clone().addScaledVector(way, far);
+    // The camera turns around the middle of the model, not around a point in front of it.
+    const height = FLOOR_Y + view.size.height / 2;
+    const depth = Math.min(far * 0.98, Math.max(far * 0.3, eye.distanceTo(new Vector3(0, height, 0))));
+    return { eye, aim: eye.clone().addScaledVector(way, -depth) };
+  }
+
+  private place(angle: Angle) {
+    const { eye, aim } = this.station(angle);
+    this.camera.position.copy(eye);
+    this.controls.target.copy(aim);
+    this.touched = false;
+    this.wake();
   }
 
   private flyTo(angle: Angle) {
-    const [to, aimTo] = [this.station(angle), this.aim()];
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.camera.position.copy(to);
-      this.controls.target.copy(aimTo);
-      return;
-    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return this.place(angle);
+    const { eye: to, aim: aimTo } = this.station(angle);
+    this.touched = false;
     this.flight = {
       ...{ from: this.camera.position.clone(), to, t: 0 },
       ...{ aimFrom: this.controls.target.clone(), aimTo },
@@ -231,12 +335,23 @@ export class Viewport {
       this.request = s.angle;
       this.flyTo(s.angle.to);
     }
-    this.explode += (s.explode - this.explode) * (1 - Math.exp(-dt * 9));
-    if (Math.abs(s.explode - this.explode) < 0.002) this.explode = s.explode;
-    this.view.update({
-      ...{ explode: this.explode, cover: s.cover, selection: s.selection, hidden: s.design.hidden },
-      faults: analyse(s.design).faults,
-    });
+    if (s.paint !== this.painted) this.applyPaint();
+    if (s.explode !== this.explode) {
+      this.explode += (s.explode - this.explode) * (1 - Math.exp(-dt * 9));
+      if (Math.abs(s.explode - this.explode) < 0.002) this.explode = s.explode;
+      this.wake();
+    }
+    this.point();
+    this.controls.update(dt);
+    if (this.flight || (s.running && s.draft === null) || this.warmth < WARM_UP) this.wake();
+    if (this.left === 0) return this.rest();
+    this.left--;
+    if (this.update()) this.wake();
+    const opened = this.block.enabled;
+    this.slice();
+    if (opened !== this.block.enabled && !this.touched) this.flyTo(s.angle.to);
+    // Pulled apart it needs more room, as long as nobody has chosen another place to look from.
+    if (s.explode !== this.explode && !this.touched && !this.flight) this.place(s.angle.to);
     if (this.flight) {
       const f = this.flight;
       f.t = Math.min(1, f.t + dt / 0.9);
@@ -245,15 +360,44 @@ export class Viewport {
       this.controls.target.lerpVectors(f.aimFrom, f.aimTo, eased);
       if (f.t === 1) this.flight = null;
     }
-    if (this.resized) this.resize();
-    this.controls.update(dt);
+    if (this.fine) this.resized = true;
+    this.fine = false;
+    if (this.resized) this.resize(this.pixelRatio);
     this.camera.position.y = Math.max(this.camera.position.y, FLOOR_Y + 0.1);
+    this.camera.lookAt(this.controls.target);
     if (this.asked) {
       this.expose(this.asked);
       this.asked = null;
     } else this.pipeline?.render();
     this.warmth++;
     this.adaptQuality(raw);
+  }
+
+  /** Nothing moves: one last fine picture, and then none until something changes. */
+  private rest() {
+    const best = Math.min(window.devicePixelRatio, 2);
+    if (this.fine || this.pixelRatio >= best) return;
+    this.fine = true;
+    this.resize(best);
+    this.pipeline?.render();
+  }
+
+  /** Marks what is under the pointer, as the drawings do. */
+  private point() {
+    const { pointer } = this;
+    if (!pointer || !this.view) return;
+    this.pointer = null;
+    const { hovered, set } = useStore.getState();
+    const id = this.under(pointer);
+    this.renderer.domElement.style.cursor = id ? 'pointer' : '';
+    if (id !== hovered) set({ hovered: id });
+  }
+
+  private under({ x, y }: { x: number; y: number }): string | null {
+    const box = this.renderer.domElement.getBoundingClientRect();
+    const at = new Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
+    this.raycaster.setFromCamera(at, this.camera);
+    return this.view?.pick(this.raycaster, this.block.enabled ? this.plane : null) ?? null;
   }
 
   /** Lowers the resolution on slow machines instead of dropping frames. */
@@ -269,12 +413,12 @@ export class Viewport {
     }
   }
 
-  private resize() {
+  private resize(pixelRatio: number) {
     this.resized = false;
     const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) return;
     const before = this.camera.aspect;
-    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -284,7 +428,6 @@ export class Viewport {
   private listen() {
     const canvas = this.renderer.domElement;
     const { signal } = this.cleanup;
-    const raycaster = new Raycaster();
     let pressed = { x: 0, y: 0 };
     canvas.addEventListener(
       'pointerdown',
@@ -294,18 +437,27 @@ export class Viewport {
       { signal },
     );
     canvas.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.buttons === 0) this.pointer = { x: e.clientX, y: e.clientY };
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      'pointerleave',
+      () => {
+        this.pointer = null;
+        useStore.getState().set({ hovered: null });
+      },
+      { signal },
+    );
+    canvas.addEventListener(
       'pointerup',
       (e) => {
         if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4 || e.button !== 0) return;
-        const box = canvas.getBoundingClientRect();
-        const at = new Vector2(
-          ((e.clientX - box.left) / box.width) * 2 - 1,
-          1 - ((e.clientY - box.top) / box.height) * 2,
-        );
-        raycaster.setFromCamera(at, this.camera);
         const { select, set } = useStore.getState();
         set({ tool: 'select' });
-        const id = this.view?.pick(raycaster) ?? null;
+        const id = this.under({ x: e.clientX, y: e.clientY });
         if (e.shiftKey || !press(id)) select(id, e.shiftKey);
       },
       { signal },

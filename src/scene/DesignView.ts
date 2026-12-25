@@ -4,6 +4,7 @@ import {
   Matrix4,
   Mesh,
   type Object3D,
+  type Plane,
   Quaternion,
   type Raycaster,
   Vector3,
@@ -23,27 +24,31 @@ import {
 } from '../engine/design';
 import { boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
+import { type Walls, wallsOf } from '../engine/housing';
 import { circle, plateOutline, plateReach } from '../engine/outline';
 import { axisOf } from '../engine/space';
 import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
 import type { Cover } from '../state/store';
-import { hourRing } from './dial';
+import { hourMarks, hourRing } from './dial';
 import { toneOf } from './gears';
-import { rod } from './hardware';
-import { frameMetal } from './materials';
+import { bearing, rod, screwHead, socketHead } from './hardware';
+import { ghost, metal } from './materials';
 import { Piece } from './Piece';
 import { builderOf } from './parts';
-import { BLUED, GARNET, GOLD, STEEL } from './parts/tones';
+import { BLUED, GOLD, STEEL } from './parts/tones';
+import { nextRound } from './shared';
 import { extrude } from './solids';
 import { FLOOR_Y } from './studio';
 
 const TAU = Math.PI * 2;
 /** The largest side of any design, in world units. Everything is drawn at the size of a small table. */
 const WORLD = 4.2;
-const INK = '#6a5b4d';
 
 const moved = (points: Vec2[], { x, y }: Point): Vec2[] => points.map(([px, py]) => [px + x, py + y]);
+
+/** Frames and everything else that does not turn, when colours stand for speed or torque. */
+const CLAY = '#cdc1b1';
 
 /** Something whose height follows the levels as they come apart. */
 interface Lifted {
@@ -64,20 +69,27 @@ export class DesignView {
   private readonly spins: { body: string; group: Group }[] = [];
   private readonly ticks: (() => void)[] = [];
   private readonly stand = new Group();
-  private readonly plates: { plate: Plate; piece: Piece }[] = [];
+  /** Plates, and the walls of a housing. What covers the wheels can be made clear or taken away. */
+  private readonly plates: { plate: Plate; piece: Piece; covers: boolean }[] = [];
+  private readonly walls: Walls | null;
   /** Real millimetres to the size it is built at. */
   private readonly k: number;
   private readonly scale: number;
   private readonly middle: number;
   private spread = -1;
+  private painted = false;
   private readonly staffs: Staff[];
+  /** Pieces that belong to something that has another piece of its own. */
+  private readonly loose: { id: string; piece: Piece }[] = [];
 
   constructor(
     private readonly design: Design,
     analysis: Analysis,
     flipped: boolean,
   ) {
+    nextRound();
     this.k = KITS[design.kind].detail;
+    this.walls = wallsOf(design);
     this.staffs = analysis.staffs;
     const box = boundsOf(design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
     const range = rangeOf(design);
@@ -86,6 +98,7 @@ export class DesignView {
     this.middle = (range.low + range.high) / 2;
 
     for (const plate of design.plates) this.buildPlate(plate);
+    if (this.walls) this.buildWalls(this.walls);
     this.buildPillars();
     for (const arbor of design.arbors) this.buildArbor(arbor);
     for (const part of design.parts) this.buildPart(part);
@@ -123,7 +136,7 @@ export class DesignView {
   }
 
   private piece(id: string): Piece {
-    const piece = this.pieces.get(id) ?? new Piece(INK);
+    const piece = this.pieces.get(id) ?? new Piece(this.pieces.size % 2 === 0 ? 1 : -1);
     piece.group.userData.partId = id;
     this.pieces.set(id, piece);
     return piece;
@@ -148,56 +161,83 @@ export class DesignView {
       piece.add(extrude(outline, [circle(radius * 0.05, 48)], 0, thick, edge), '#ece3d4', 0.55, 0);
       const ring = hourRing(radius * 0.05, radius * 0.985, this.design.kind === 'watch');
       if (faces === 'down') ring.rotation.y = Math.PI;
+      ring.receiveShadow = true;
       ring.position.z = faces === 'down' ? -0.1 : thick + 0.1;
       piece.group.add(ring);
+      if (this.design.kind === 'watch') {
+        const marks = piece.add(hourMarks(radius * 0.985), STEEL, 0.3);
+        if (faces === 'down') marks.rotation.y = Math.PI;
+        marks.position.z = ring.position.z;
+      }
     } else {
       const [hex, roughness] = toneOf(plate.material);
-      const holes: Vec2[][] = [];
       const small = this.design.kind === 'watch';
+      const kind = small ? 'jewel' : this.design.kind === 'machine' ? 'balls' : 'bush';
+      const holes: { x: number; y: number; r: number }[] = [];
       for (const s of this.staffs) {
         if (!s.bearings.some((b) => b.id === plate.id)) continue;
         const r = (s.diameter / 2) * k;
         const at = { x: (s.x - plate.x) * k, y: (s.y - plate.y) * k };
-        const seat = small ? Math.max(r * 2.6, 4.4) : r * 1.55;
-        holes.push(moved(circle(seat, 48), at));
-        const bush = piece.add(
-          extrude(circle(seat, 48), [circle(r * 1.04, 32)], thick * 0.12, thick * 0.94, edge),
-          small ? GARNET : '#b98f62',
-          0.3,
-          small ? 0.1 : 1,
-        );
-        bush.position.set(at.x, at.y, 0);
+        // Two arbors in line share one hole.
+        if (holes.some((h) => Math.hypot(h.x - at.x, h.y - at.y) < 3)) continue;
+        const seat = small ? Math.max(r * 2.5, 4.2) : r * (kind === 'balls' ? 2 : 1.6);
+        holes.push({ ...at, r: seat });
+        for (const { body, hex, roughness, metalness } of bearing(kind, r, seat, thick))
+          piece.add(body, hex, roughness, metalness).position.set(at.x, at.y, 0);
       }
-      // Two arbors in line share one hole.
-      const own = holes.filter((h, i) => holes.findIndex((o) => near(o, h)) === i);
-      piece.add(
-        extrude(outline, own, 0, thick, edge),
-        hex,
-        roughness + 0.06,
-        0.75,
-        piece.group,
-        small && plate.role === 'bridge',
-      );
+      const own = holes.map((h) => moved(circle(h.r, 48), h));
+      const finish = !small ? 'plain' : plate.role === 'bridge' ? 'striped' : 'grained';
+      piece.add(extrude(outline, own, 0, thick, edge), hex, roughness + 0.08, 0.75, piece.group, finish);
     }
     piece.group.position.set(plate.x * k, plate.y * k, 0);
     this.lift(piece.group, plate.z);
     this.model.add(piece.group);
-    this.plates.push({ plate, piece });
+    this.plates.push({ plate, piece, covers: plate.id !== mainPlate(this.design)?.id });
+  }
+
+  /** The walls of a housing, with a rim and screws around its edge. They look and act like their plate. */
+  private buildWalls({ plate, outer, inner, low, high, thickness, lid }: Walls) {
+    const { k } = this;
+    const piece = new Piece(-1);
+    this.loose.push({ id: plate.id, piece });
+    piece.group.userData.partId = plate.id;
+    const big = (loop: Vec2[], by = 1) => loop.map(([x, y]): Vec2 => [x * k * by, y * k * by]);
+    const [hex, roughness] = toneOf(plate.material);
+    const tall = (high - low) * k;
+    const chamfer = Math.min(thickness * k * 0.12, 1.2);
+    piece.add(extrude(big(outer), [big(inner)], 0, tall, chamfer), hex, roughness + 0.12, 0.7);
+    piece.group.position.set(plate.x * k, plate.y * k, 0);
+    this.lift(piece.group, low);
+    this.model.add(piece.group);
+    this.plates.push({ plate, piece, covers: true });
+    if (!lid) return;
+    const cover = this.piece(lid.id);
+    const r = Math.min(thickness * 0.36, KITS[this.design.kind].bridge.radius * 0.3) * k;
+    const count = 8;
+    for (let i = 0; i < count; i++) {
+      const at = Math.round(((i + 0.5) / count) * outer.length) % outer.length;
+      const [a, b] = [outer[at], inner[Math.round(((i + 0.5) / count) * inner.length) % inner.length]];
+      if (!a || !b) continue;
+      const head = cover.add(socketHead(r, r * 0.8, i * 0.7), STEEL, 0.4);
+      head.position.set(((a[0] + b[0]) / 2) * k, ((a[1] + b[1]) / 2) * k, lid.thickness * k);
+    }
   }
 
   private buildPillars() {
     const { k } = this;
     const radius = KITS[this.design.kind].bridge.radius * 0.5;
-    for (const p of pillarsOf(this.design)) {
+    const machine = isMachine(this.design);
+    for (const [i, p] of pillarsOf(this.design).entries()) {
+      if (p.plateId === this.walls?.lid?.id) continue;
       const piece = this.piece(p.plateId);
       const plate = this.design.plates.find((q) => q.id === p.plateId) as Plate;
       const post = piece.add(rod(radius * k, (p.from - p.to) * k, 0, 48), STEEL);
-      const head = piece.add(
-        rod(radius * 0.55 * k, plate.thickness * k, (plate.thickness + radius * 0.16) * k, 40),
-        isMachine(this.design) ? STEEL : BLUED,
-        0.34,
-      );
-      for (const m of [post, head]) m.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, 0);
+      const size = radius * 0.62 * k;
+      const head = machine
+        ? piece.add(socketHead(size, size * 0.7, i * 0.9), STEEL, 0.36)
+        : piece.add(screwHead(size, size * 0.42, i * 2.4), BLUED, 0.4);
+      post.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, 0);
+      head.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, plate.thickness * k * 0.98);
     }
   }
 
@@ -210,7 +250,7 @@ export class DesignView {
     box: { left: number; right: number; top: number; bottom: number },
   ) {
     const { k } = this;
-    const metal = frameMetal('#a0978d', 0.5, 0.6);
+    const tin = metal('#b9ab99', 0.6, 0.35);
     const x = (flipped ? -1 : 1) * (base.x - (box.left + box.right) / 2) * k;
     const y = (base.y - (box.top + box.bottom) / 2) * k;
     const add = (mesh: Mesh) => {
@@ -218,7 +258,15 @@ export class DesignView {
       mesh.receiveShadow = true;
       this.stand.add(mesh);
     };
-    if (base.shape.type === 'round') {
+    const dial = this.design.plates.find((p) => p.role === 'dial');
+    if (base.shape.type === 'round' && dial && !flipped && dial.z < base.z) {
+      // It lies on the edge of its dial, over a ring that leaves room for the hands.
+      const r = plateReach(dial) * k;
+      const foot = (dial.z - rangeOf(this.design).low) * k + from + 6 / this.scale / 100;
+      add(new Mesh(extrude(circle(r * 0.99, 160), [circle(r * 0.93, 160)], from, foot, 0.4), tin));
+      return;
+    }
+    if (base.shape.type === 'round' && !isMachine(this.design)) {
       const r = base.shape.radius * k;
       add(
         new Mesh(
@@ -229,20 +277,22 @@ export class DesignView {
             to + base.thickness * k * 0.4,
             0.4,
           ),
-          metal,
+          tin,
         ),
       );
       return;
     }
-    const reachX = base.shape.type === 'rect' ? base.shape.width * 0.44 * k : 10;
-    const reachY = base.shape.type === 'rect' ? base.shape.height * 0.4 * k : 10;
+    const { shape } = base;
+    const round = shape.type === 'round' ? shape.radius * 0.6 : 10;
+    const reachX = (shape.type === 'rect' ? shape.width * 0.44 : round) * k;
+    const reachY = (shape.type === 'rect' ? shape.height * 0.4 : round) * k;
     for (const [sx, sy] of [
       [-1, -1],
       [1, -1],
       [1, 1],
       [-1, 1],
     ] as const) {
-      const foot = new Mesh(rod(9, from, to, 40), metal);
+      const foot = new Mesh(rod(Math.max(9, reachX * 0.07), from, to, 40), tin);
       foot.position.set(x + sx * reachX, y + sy * reachY, 0);
       add(foot);
     }
@@ -256,8 +306,8 @@ export class DesignView {
   ) {
     const { k } = this;
     const base = mainPlate(this.design);
-    const wood = frameMetal('#8f7a68', 0.75, 0);
-    const steel = frameMetal('#a0978d', 0.5, 0.6);
+    const wood = metal('#8f7a68', 0.75, 0);
+    const steel = metal('#a0978d', 0.5, 0.6);
     const range = rangeOf(this.design);
     const back = ((range.low - range.high) / 2) * k;
     const add = (mesh: Mesh) => {
@@ -395,16 +445,21 @@ export class DesignView {
       if (arbor.lying) object.position.z = part.at * k;
       else this.lift(object, part.at);
     };
+    const own = (object: Object3D) => {
+      if (object !== piece.group) object.userData.partId ??= part.id;
+      piece.adopt(object);
+      return object;
+    };
     builderOf(part)(part, {
       ...{ design, k, arbor, bore: (arbor.diameter / 2) * k, piece, model },
       turning: (body) => this.turning(body),
       mount: (object = piece.group, body = arbor.id) => {
         this.turning(body).add(object);
-        place(object);
+        place(own(object));
       },
       fix: (object) => {
         this.turning(arbor.id).parent?.add(object);
-        place(object);
+        place(own(object));
       },
       lift: (object, base, level) => this.lift(object, base, level),
       tick: (update) => this.ticks.push(update),
@@ -418,13 +473,26 @@ export class DesignView {
     return (z + (z - this.middle) * this.spread * 3) * this.k;
   }
 
+  /** Colours that stand for speed or torque, or null for the metals themselves. */
+  paint(colour: ((id: string) => string | null) | null) {
+    this.painted = colour !== null;
+    if (!colour) return;
+    for (const { id, piece } of this.all()) piece.look.paint.set(colour(id) ?? CLAY);
+  }
+
+  private all() {
+    return [...[...this.pieces].map(([id, piece]) => ({ id, piece })), ...this.loose];
+  }
+
+  /** Brings the model up to date. True while a colour is still on its way. */
   update(state: {
     explode: number;
     cover: Cover;
     selection: string[];
+    hovered: string | null;
     hidden: string[];
     faults: ReadonlySet<string>;
-  }) {
+  }): boolean {
     if (this.spread !== state.explode) {
       this.spread = state.explode;
       for (const { object, base, level } of this.lifted)
@@ -432,25 +500,31 @@ export class DesignView {
     }
     for (const { body, group } of this.spins) group.rotation.z = simulation.angle(body);
     for (const tick of this.ticks) tick();
-    const base = mainPlate(this.design)?.id;
-    for (const { plate, piece } of this.plates) {
-      const covers = plate.id !== base;
+    for (const { plate, piece, covers } of this.plates) {
       piece.setClear(state.cover === 'clear' && covers);
       piece.group.visible = !(state.cover === 'hidden' && covers) && !state.hidden.includes(plate.id);
     }
     const chosen = new Set(state.selection);
-    for (const [id, piece] of this.pieces) piece.update(chosen.has(id), state.faults.has(id));
-    if (state.hidden.length === 0) return;
+    let busy = false;
+    for (const { id, piece } of this.all()) {
+      const to = { chosen: chosen.has(id), hovered: state.hovered === id, painted: this.painted };
+      if (piece.update({ ...to, fault: state.faults.has(id) })) busy = true;
+    }
+    if (state.hidden.length === 0) return busy;
     this.model.traverse((o) => {
       const id = o.userData.partId as string | undefined;
       if (!id || this.plates.some((p) => p.plate.id === id)) return;
       const owner = this.design.parts.find((p) => p.id === id)?.arborId ?? id;
       o.visible = !state.hidden.includes(id) && !state.hidden.includes(owner);
     });
+    return busy;
   }
 
-  pick(raycaster: Raycaster): string | null {
+  /** What a ray meets first. Outlines are looked through, unless there is nothing behind them. */
+  pick(raycaster: Raycaster, cut: Plane | null): string | null {
+    let outline: string | null = null;
     for (const hit of raycaster.intersectObject(this.model, true)) {
+      if (cut && cut.distanceToPoint(hit.point) < 0) continue;
       let object: Object3D | null = hit.object;
       let seen = true;
       let id: string | null = null;
@@ -459,21 +533,32 @@ export class DesignView {
         id ??= (object.userData.partId as string | undefined) ?? null;
         object = object.parent;
       }
-      if (seen && id) return id;
+      if (!seen || !id) continue;
+      if (!(hit.object instanceof Mesh) || hit.object.material !== ghost) return id;
+      outline ??= id;
     }
-    return null;
+    return outline;
+  }
+
+  /** Points all over the model as it is now, in the world, to see how much room it takes. */
+  outline(): Vector3[] {
+    this.root.updateMatrixWorld(true);
+    const points: Vector3[] = [];
+    this.root.traverseVisible((o) => {
+      if (!(o instanceof Mesh)) return;
+      const position = o.geometry.getAttribute('position');
+      const step = Math.max(1, Math.floor(position.count / 90));
+      for (let i = 0; i < position.count; i += step)
+        points.push(new Vector3().fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld));
+    });
+    return points;
   }
 
   dispose() {
     this.root.removeFromParent();
-    for (const piece of this.pieces.values()) piece.dispose();
+    for (const { piece } of this.all()) piece.dispose();
     this.stand.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
     });
   }
 }
-
-const near = (a: Vec2[], b: Vec2[]) => {
-  const [p, q] = [a[0], b[0]];
-  return p !== undefined && q !== undefined && Math.hypot(p[0] - q[0], p[1] - q[1]) < 3;
-};

@@ -4,6 +4,7 @@ import { type Design, emptyDesign, type GearType, type Kind, type Part, type Poi
 import type { ClockReading } from '../engine/regulator';
 import type { Reading } from '../engine/train';
 import { freeName, loadCurrent, newId, saveDesign, storeCurrent } from './designs';
+import type { Paint } from './flow';
 
 /** What a click on the drawing does. */
 export type Tool =
@@ -21,6 +22,8 @@ export type Tool =
 export type ViewName = 'all' | 'plan' | 'section' | 'model' | 'table';
 /** How plates and bridges are shown, because they cover the wheels. */
 export type Cover = 'solid' | 'clear' | 'hidden';
+/** How the 3D view is cut open: how far through the model, 0 to 1, or not at all. */
+export type Cut = number | null;
 export type Angle = 'free' | 'top' | 'front' | 'side';
 
 export interface Readings {
@@ -52,6 +55,9 @@ interface State {
   follow: boolean;
   /** Distance between the levels in the 3D view, 0 to 1. */
   explode: number;
+  cut: Cut;
+  /** What the colours in the 3D view stand for. */
+  paint: Paint;
   angle: { to: Angle };
   /** Changes when the drawing should be fitted to its window again. */
   fitted: number;
@@ -107,6 +113,7 @@ export const useStore = create<State>()((set) => {
   const fresh = (s: State, design: Design): Partial<State> => ({
     ...swap(s, design, [], [], []),
     ...{ opened: true, start: false, tool: 'select', view: 'all', flipped: false, cover: 'solid' },
+    ...{ cut: null, paint: 'metal' },
     ...{ explode: 0, running: false, notice: null, hovered: null, fitted: s.fitted + 1 },
     ...{ gear: gearSettings(design), pace: paceFor(design), angle: { to: 'free' } },
   });
@@ -125,6 +132,8 @@ export const useStore = create<State>()((set) => {
     snap: true,
     follow: true,
     explode: 0,
+    cut: null,
+    paint: 'metal',
     angle: { to: 'free' },
     fitted: 0,
     running: false,

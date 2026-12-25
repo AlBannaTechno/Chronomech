@@ -168,6 +168,7 @@ input[type="range"] {
 
 /* The workspace: a frame of panels around the drawings. */
 main {
+  position: relative;
   height: 100dvh;
   min-height: 560px;
   min-width: 900px;
@@ -184,7 +185,7 @@ main[data-graphs="true"] {
     "bar bar bar" 44px
     "ribbon ribbon ribbon" auto
     "tree views properties" minmax(0, 1fr)
-    "graphs graphs properties" 184px / 208px minmax(0, 1fr) 280px;
+    "graphs graphs properties" clamp(130px, calc(var(--graphs, 0.2) * 100%), 50%) / 208px minmax(0, 1fr) 280px;
 }
 .bar {
   grid-area: bar;
@@ -638,16 +639,61 @@ input.naming:not(:hover, :focus) {
 }
 
 /* Plan and 3D side by side, the long section below. One of them can take the whole place. */
+/* The edges between the drawings. They lie over the line that is there anyway. */
+.splitter {
+  position: absolute;
+  z-index: 3;
+  margin: 0;
+  border: 0;
+  touch-action: none;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 2px;
+}
+.splitter:hover::after,
+.splitter:active::after,
+.splitter:focus-visible::after {
+  background: var(--petrol);
+}
+.splitter:focus-visible {
+  outline: none;
+}
+.splitter.plan {
+  top: 0;
+  bottom: calc(var(--section, 0.3) * 100%);
+  left: calc(var(--plan, 0.555) * 100% - 4px);
+  width: 9px;
+  cursor: col-resize;
+}
+.splitter.section,
+.splitter.graphs {
+  left: 0;
+  right: 0;
+  height: 9px;
+  cursor: row-resize;
+}
+.splitter.section {
+  bottom: calc(var(--section, 0.3) * 100% - 4px);
+}
+.splitter.graphs {
+  right: 280px;
+  bottom: calc(clamp(130px, var(--graphs, 0.2) * 100%, 50%) - 4px);
+}
 .views {
+  position: relative;
   grid-area: views;
   display: grid;
   grid-template:
     "plan model" minmax(0, 1fr)
-    "section section" 30% / minmax(0, 1.25fr) minmax(0, 1fr);
+    "section section" calc(var(--section, 0.3) * 100%) /
+    calc(var(--plan, 0.555) * 100%) minmax(0, 1fr);
   gap: 1px;
   min-width: 0;
 }
-.views > div {
+.views > div:not(.splitter) {
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -723,9 +769,87 @@ input.naming:not(:hover, :focus) {
 .section .pane-tools {
   left: 48px;
 }
-.pane-tools.low {
-  top: auto;
+.model {
+  container-type: inline-size;
+}
+.model-foot {
+  position: absolute;
   bottom: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+.model-foot > * {
+  pointer-events: auto;
+}
+.pane-tools.low {
+  position: static;
+  max-width: 100%;
+}
+.pair,
+.rest {
+  display: flex;
+  align-items: center;
+}
+.pair input {
+  margin-right: 8px;
+}
+.pane-tools .more {
+  display: none;
+}
+/* In a narrow window what is needed less often waits behind a button. */
+@container (max-width: 640px) {
+  .pane-tools .more {
+    display: flex;
+  }
+  .low[data-more="false"] .rest {
+    display: none;
+  }
+  .rest {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--line);
+  }
+}
+.legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 16px;
+  width: 260px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(253 250 245 / 0.94);
+  font: var(--small);
+}
+.legend span:last-child {
+  text-align: right;
+}
+p.legend {
+  display: block;
+}
+.legend figcaption,
+.legend i {
+  grid-column: 1 / -1;
+}
+.legend i {
+  height: 8px;
+  border-radius: 2px;
+}
+.named-tag {
+  position: absolute;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--sheet);
+  font: var(--small);
+  white-space: nowrap;
+  pointer-events: none;
 }
 .pane-tools button,
 .pane-tools label {
@@ -1795,6 +1919,9 @@ td .entry input {
   main,
   main[data-graphs="true"] {
     grid-template-columns: 172px minmax(0, 1fr) 252px;
+  }
+  .splitter.graphs {
+    right: 252px;
   }
   .offer {
     margin-top: 94px;

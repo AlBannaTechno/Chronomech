@@ -25,6 +25,7 @@ import {
   top,
 } from './frame';
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
+import { wallClashes } from './housing';
 import { plateDistance, plateReach } from './outline';
 import { linksOf, specOf } from './parts';
 import {
@@ -317,6 +318,10 @@ function clashes(design: Design, train: Train, say: Say) {
   for (const p of solidPlates(design))
     for (const b of bodies)
       if (b.lying && cutsPlate(b, p, slack)) say('error', `${name(b.id)} cuts into ${p.name}.`, b.id, p.id);
+
+  const walled = mainPlate(design)?.name ?? '';
+  for (const id of wallClashes(design))
+    say('error', `${name(id)} runs into the wall around ${walled}. Make the plate larger.`, id);
 
   dials(design, say);
   for (const e of design.parts) {

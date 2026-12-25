@@ -206,6 +206,7 @@ const DRAWINGS = {
     </>
   ),
   enlarge: <path d="M4 9V4.5h4.5M20 9V4.5h-4.5M4 15v4.5h4.5M20 15v4.5h-4.5" />,
+  cut: <path d="M4 18.5V9l8-4 8 4v9.5zM12 5v13.5M14.5 18l5-5M12.5 15.5l6.5-6.5" />,
   down: <path d="m6 9.5 6 6 6-6" />,
   search: (
     <>
