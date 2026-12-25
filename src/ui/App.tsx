@@ -6,7 +6,7 @@ import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
 import { type Sizes, usePanels } from '../state/panels';
 import { simulation } from '../state/simulation';
-import { PACES, type Tool, useStore, type ViewName } from '../state/store';
+import { centreOnSelection, PACES, type Tool, useStore, type ViewName } from '../state/store';
 import { First, NewDesign } from './Blank';
 import { VIEWS } from './commands';
 import { Files } from './Export';
@@ -80,6 +80,7 @@ function onKey(e: KeyboardEvent) {
     const side = s.flipped ? -1 : 1;
     edit(moveBy(design, movedBy(design, selection, s.follow), nudge[0] * by * side, nudge[1] * by));
   } else if (e.code === 'KeyF') set({ fitted: s.fitted + 1 });
+  else if (e.code === 'KeyC' && selection.length > 0) centreOnSelection();
   else if (KEYS[e.code]) s.pick(KEYS[e.code] as Tool);
   else return;
   e.preventDefault();

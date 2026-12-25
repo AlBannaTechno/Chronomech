@@ -840,6 +840,25 @@ input.naming:not(:hover, :focus) {
   position: static;
   max-width: 100%;
 }
+.around {
+  align-items: center;
+}
+.around button:last-child {
+  border-left: 1px solid var(--line);
+}
+.around > span {
+  padding-left: 9px;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.around .chosen-one {
+  min-width: 0;
+}
+.chosen-one span {
+  overflow: hidden;
+  max-width: 110px;
+  text-overflow: ellipsis;
+}
 .pair,
 .rest {
   display: flex;
@@ -1063,6 +1082,12 @@ p.legend {
   width: 24px;
   height: 24px;
   margin-left: -4px;
+}
+@container (max-width: 420px) {
+  .notes:has(.advice) {
+    bottom: 40px;
+    max-width: calc(100% - 40px);
+  }
 }
 /* What can be done next is said once. */
 .advice + .hint[data-idle="true"] {
@@ -1740,7 +1765,7 @@ td .entry input {
   display: grid;
   justify-items: center;
   gap: 4px;
-  width: min(316px, 100% - 24px);
+  width: min(390px, 100% - 24px);
   padding: 18px 16px;
   text-align: center;
   transform: translate(-50%, -50%);
@@ -1756,6 +1781,8 @@ td .entry input {
 }
 .first div {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   padding: 10px 0;
 }

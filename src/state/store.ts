@@ -64,6 +64,10 @@ interface State {
   /** What the colours in the 3D view stand for. */
   paint: Paint;
   angle: { to: Angle };
+  /** What a drag turns the 3D view around: the middle of the picture, or what is selected. */
+  around: 'screen' | 'chosen';
+  /** Changes when the 3D view should move until the selection is in its middle. */
+  centred: number;
   /** Changes when the drawing should be fitted to its window again. */
   fitted: number;
   running: boolean;
@@ -160,6 +164,8 @@ export const useStore = create<State>()((set) => {
     cut: null,
     paint: 'metal',
     angle: { to: 'free' },
+    around: 'screen',
+    centred: 0,
     fitted: 0,
     running: false,
     pace: stored ? paceFor(stored) : 1,
@@ -248,6 +254,9 @@ if (typeof document !== 'undefined') {
 /** Tools that do not look for an arbor. */
 const FREE: Tool[] = ['plate', 'rect', 'bridge', 'arbor', 'measure'];
 const lower = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+
+/** Moves the 3D view until what is selected is in its middle. */
+export const centreOnSelection = () => useStore.setState((s) => ({ centred: s.centred + 1 }));
 
 /** The design as it is shown: with a drag in progress already applied. */
 export const useShown = () => useStore((s) => s.draft ?? s.design);

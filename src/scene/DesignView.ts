@@ -1,4 +1,5 @@
 import {
+  Box3,
   BoxGeometry,
   Group,
   Matrix4,
@@ -647,6 +648,18 @@ export class DesignView {
         points.push(new Vector3().fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld));
     });
     return points;
+  }
+
+  /** The middle of some things as they are shown now, in the world. An arbor or group counts with all of it. */
+  middleOf(ids: string[]): Vector3 | null {
+    const { parts, groups } = this.design;
+    const all = new Set(ids);
+    for (const g of groups) if (all.has(g.id)) for (const m of g.members) all.add(m);
+    for (const p of parts) if (all.has(p.arborId)) all.add(p.id);
+    this.root.updateMatrixWorld(true);
+    const box = new Box3();
+    for (const { id, piece } of this.all()) if (all.has(id)) box.expandByObject(piece.group);
+    return box.isEmpty() ? null : box.getCenter(new Vector3());
   }
 
   dispose() {

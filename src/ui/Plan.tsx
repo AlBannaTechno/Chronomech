@@ -712,7 +712,7 @@ function tip(
     case 'select':
       if (bridged) return 'Drag a foot of the bridge to move it. The panel lists the arbors it holds.';
       return design.plates.length + design.arbors.length === 0
-        ? 'The drawing is empty. Start with a plate, or with a gear.'
+        ? 'The drawing is empty. Start with any piece you like.'
         : 'Click to select, drag to move. Drag over an empty spot to select several.';
     case 'plate':
       return 'Press in the middle of the plate and drag to its edge. A click gives the usual size.';

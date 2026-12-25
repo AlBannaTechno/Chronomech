@@ -3,7 +3,7 @@ import { isGear, type Kind, nameOf, type Point } from '../engine/design';
 import { Viewport } from '../scene/Viewport';
 import { camera } from '../state/files';
 import { flowOf, type Paint } from '../state/flow';
-import { type Angle, type Cover, useStore } from '../state/store';
+import { type Angle, type Cover, centreOnSelection, useStore } from '../state/store';
 import { duration, significant, torque } from './format';
 import { Icon } from './Icon';
 
@@ -85,6 +85,7 @@ export function Model() {
       </div>
       <div className="model-foot">
         <Legend />
+        <Around />
         <Look />
       </div>
       {status === 'loading' && <p className="empty">Preparing the 3D view…</p>}
@@ -104,6 +105,38 @@ const TURN: Record<Kind, string> = {
   machine: 'Show it from below, or from above',
   large: 'Show it from below, or from above',
 };
+
+/** What a drag turns the view around. It is only a question once something is selected. */
+function Around() {
+  const { design, selection, around, set } = useStore();
+  const [one, ...others] = selection;
+  if (!one) return null;
+  const what = others.length > 0 ? `${selection.length} parts` : nameOf(design, one);
+  return (
+    <div className="pane-tools low around">
+      <span title="Drag in the picture to turn it">Turn around</span>
+      <button type="button" aria-pressed={around === 'screen'} onClick={() => set({ around: 'screen' })}>
+        Screen centre
+      </button>
+      <button
+        type="button"
+        className="chosen-one"
+        aria-pressed={around === 'chosen'}
+        title={`Turn around ${what}, wherever it is in the picture`}
+        onClick={() => set({ around: 'chosen' })}
+      >
+        <span>{what}</span>
+      </button>
+      <button
+        type="button"
+        title={`Move ${what} to the middle of the picture (C, or double-click it)`}
+        onClick={centreOnSelection}
+      >
+        <Icon name="centre" /> Centre it
+      </button>
+    </div>
+  );
+}
 
 /** What the 3D view shows of the design: how much of the frame, a cut, colours, and distance between levels. */
 function Look() {

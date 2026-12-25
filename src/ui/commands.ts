@@ -4,7 +4,7 @@ import { mainPlate } from '../engine/frame';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
-import { useStore, type ViewName } from '../state/store';
+import { centreOnSelection, useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
 import { goHome } from './navigate';
 import type { Findable } from './search';
@@ -83,6 +83,18 @@ export function commands(): Command[] {
     {
       ...{ label: 'Fit the drawing to the window', icon: 'enlarge', keys: 'F', words: 'zoom whole all' },
       run: () => set({ fitted: s.fitted + 1 }),
+    },
+    selection.length > 0 && {
+      ...{
+        label: 'Centre the 3D view on the selection',
+        icon: 'centre',
+        keys: 'C',
+        words: 'middle focus look',
+      },
+      run: () => {
+        if (view !== 'all') set({ view: 'model' });
+        centreOnSelection();
+      },
     },
     {
       ...{ label: 'Turn the plan over', icon: 'mirrorX', words: 'flip dial side back below other side' },

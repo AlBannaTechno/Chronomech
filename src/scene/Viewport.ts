@@ -7,6 +7,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
+  Quaternion,
   Raycaster,
   RenderPipeline,
   Scene,
@@ -18,7 +19,7 @@ import type { Design } from '../engine/design';
 import { analyse } from '../state/analysis';
 import { flowOf, type Paint } from '../state/flow';
 import { press } from '../state/press';
-import { type Angle, useStore } from '../state/store';
+import { type Angle, centreOnSelection, useStore } from '../state/store';
 import { onAwake } from './awake';
 import { DesignView } from './DesignView';
 import { openMetals } from './materials';
@@ -82,6 +83,11 @@ export class Viewport {
   private warmth = 0;
   private request = useStore.getState().angle;
   private fitted = useStore.getState().fitted;
+  private centred = useStore.getState().centred;
+  /** The point that a drag turns the view around, when that is not the middle of the picture. */
+  private pivot: Vector3 | null = null;
+  /** Which way the camera looked in the last frame. */
+  private readonly facing = new Quaternion();
   private flight: { from: Vector3; to: Vector3; aimFrom: Vector3; aimTo: Vector3; t: number } | null = null;
   private pixelRatio = Math.min(window.devicePixelRatio, 2);
   private frameTime = 1 / 60;
@@ -120,6 +126,8 @@ export class Viewport {
     this.controls.addEventListener('start', () => {
       this.flight = null;
       this.touched = true;
+      const { around, selection } = useStore.getState();
+      this.pivot = around === 'chosen' ? (this.view?.middleOf(selection) ?? null) : null;
     });
     this.controls.addEventListener('change', () => this.wake());
     this.block.clippingPlanes = [this.plane];
@@ -314,6 +322,39 @@ export class Viewport {
     };
   }
 
+  /** Moves the camera sideways until what is selected is in the middle, as near and from the same side as now. */
+  private centre() {
+    const aim = this.view?.middleOf(useStore.getState().selection);
+    if (!aim) return;
+    const { target } = this.controls;
+    const to = this.camera.position.clone().add(aim).sub(target);
+    this.touched = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.camera.position.copy(to);
+      target.copy(aim);
+      this.wake();
+    } else
+      this.flight = {
+        ...{ from: this.camera.position.clone(), to, t: 0 },
+        ...{ aimFrom: target.clone(), aimTo: aim },
+      };
+  }
+
+  /**
+   * The controls turn the camera around the middle of the picture. Moving it along with the point that should
+   * have stood still makes that point the one it turns around.
+   */
+  private turnAround() {
+    if (!this.pivot || this.flight) return;
+    const turn = this.camera.quaternion.clone().multiply(this.facing.clone().invert());
+    const { target } = this.controls;
+    const arm = this.pivot.clone().sub(target);
+    const shift = arm.clone().sub(arm.applyQuaternion(turn));
+    if (shift.lengthSq() < 1e-14) return;
+    this.camera.position.add(shift);
+    target.add(shift);
+  }
+
   private frame(now: number) {
     const raw = this.lastTime === 0 ? 1 / 60 : now - this.lastTime;
     this.lastTime = now;
@@ -338,6 +379,10 @@ export class Viewport {
       this.request = s.angle;
       this.flyTo(s.angle.to);
     }
+    if (s.centred !== this.centred) {
+      this.centred = s.centred;
+      this.centre();
+    }
     if (s.paint !== this.painted) this.applyPaint();
     if (s.explode !== this.explode) {
       this.explode += (s.explode - this.explode) * (1 - Math.exp(-dt * 9));
@@ -346,6 +391,7 @@ export class Viewport {
     }
     this.point();
     this.controls.update(dt);
+    this.turnAround();
     if (this.flight || (s.running && s.draft === null) || this.warmth < WARM_UP) this.wake();
     if (this.left === 0) return this.rest();
     this.left--;
@@ -368,6 +414,7 @@ export class Viewport {
     if (this.resized) this.resize(this.pixelRatio);
     this.camera.position.y = Math.max(this.camera.position.y, FLOOR_Y + 0.1);
     this.camera.lookAt(this.controls.target);
+    this.facing.copy(this.camera.quaternion);
     if (this.asked) {
       this.expose(this.asked);
       this.asked = null;
@@ -465,5 +512,6 @@ export class Viewport {
       },
       { signal },
     );
+    canvas.addEventListener('dblclick', () => centreOnSelection(), { signal });
   }
 }
