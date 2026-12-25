@@ -105,10 +105,22 @@ export const TERMS: Term[] = [
     'angle degrees side',
   ),
   term(
+    'Droop',
+    'The few turns a minute that an engine loses between no load and full load. The balls of a governor only open the valve further once they have come down a little, so the speed has to fall a little too.',
+    ['Between full and no load', 'Speed gives way by'],
+    'governor speed drop regulation',
+  ),
+  term(
     'Drop',
     'How far the weight can sink. A longer way makes the clock run for more days.',
     [],
     'weight fall height',
+  ),
+  term(
+    'Eccentric',
+    'A round piece that sits off the middle of its shaft. What runs on it is swung around in a small circle.',
+    ['Bearing is off its middle by'],
+    'offset crank cycloidal',
   ),
   term(
     'Efficiency',
@@ -165,6 +177,12 @@ export const TERMS: Term[] = [
     'post sleeve pipe pivots support',
   ),
   term(
+    'Hunting',
+    'A governor that answers too late: the engine runs too fast, then too slow, then too fast again. Lighter balls, a heavier flywheel or a pot of oil that slows the sleeve stop it.',
+    ['Damping by the oil pot'],
+    'oscillation damping dashpot unstable governor surge',
+  ),
+  term(
     'In line',
     'Two arbors are in line when one stands exactly over the other. The second hand of a watch over its hour hand is an example.',
     ['Keep in line with', 'End in line with the start'],
@@ -175,6 +193,12 @@ export const TERMS: Term[] = [
     'It turns freely on its arbor, as if it stood on ice. It only drives once a shifter or clutch catches it.',
     ['Runs loose on its arbor'],
     'idle free gearbox shifter',
+  ),
+  term(
+    'Lunation',
+    'The time from one full moon to the next, 29.53 days on average. The gears on the arm of the Earth come close to it, as those of old planetariums did.',
+    ['Full moon to full moon', "Lean of the Moon's path"],
+    'month moon synodic metonic',
   ),
   term(
     'Mesh',
@@ -205,6 +229,12 @@ export const TERMS: Term[] = [
     'Everything that moves in a watch or clock, without the case, the dial and the hands.',
     [],
     'caliber watch clock mechanism',
+  ),
+  term(
+    'Orbital period',
+    'The time in which a planet goes around the Sun once, seen against the stars. For the Earth that is one year.',
+    ['Should go around in', 'Its gears give', 'Goes around here in', 'Off by'],
+    'year planet orbit days sidereal',
   ),
   term(
     'Outside diameter',
@@ -340,6 +370,12 @@ export const TERMS: Term[] = [
     'How many threads run around a worm side by side. One start moves the gear on by one tooth in each turn, two starts by two.',
     [],
     'worm thread screw',
+  ),
+  term(
+    'Strain wave',
+    'A bend that runs around a thin steel cup, twice for each turn of the oval inside. The metal is bent to and fro each time, so a cup with few teeth, which bends more sharply, would crack.',
+    ['The cup gives way by', 'Stress in the cup'],
+    'harmonic drive flexspline fatigue',
   ),
   term(
     'Stroke',

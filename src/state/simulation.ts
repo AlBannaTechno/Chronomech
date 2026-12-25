@@ -372,6 +372,11 @@ export class Simulation {
     return this.design?.parts.find((p) => p.id === body)?.arborId ?? body;
   }
 
+  /** What swings inside a part, such as the balls of a governor. */
+  inside<T extends object>(id: string): T | undefined {
+    return this.train?.insideOf(id) as T | undefined;
+  }
+
   /** Angle of a hand from twelve, clockwise as it is read, radians. */
   hand(shows: HandPart['shows'], arborId: string, faces: 'up' | 'down'): number {
     const turned = this.train?.turned(arborId) ?? 0;

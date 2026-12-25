@@ -13,3 +13,8 @@ export const OAK_DARK = '#8c7355';
 export const CLOTH = '#ece2d0';
 export const STONES = '#b5a999';
 export const WATER = '#a6b2ae';
+/** Balls of a planetarium, as they are painted: each close to its planet, and all of them calm. */
+export const SKY = {
+  ...{ sun: '#d9ad6c', mercury: '#a89c8d', venus: '#dcc7a0', earth: '#74858f', mars: '#a27561' },
+  ...{ jupiter: '#cfb08c', saturn: '#d8c094', other: '#b7aa9a', moon: '#dbd6cd', ring: '#c2a77f' },
+} as const;

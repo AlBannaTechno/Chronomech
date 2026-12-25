@@ -19,6 +19,7 @@ type Adder = {
   join?: ((design: Design, arborId: string, otherId: string) => Made) | undefined;
   refuse?: ((design: Design, arborId: string, otherId: string) => string | null) | undefined;
   second?: string | undefined;
+  stays?: boolean | undefined;
 };
 
 /** What a tool puts on an arbor, if it does. */
@@ -29,7 +30,7 @@ export function adderOf(tool: Tool): Adder | undefined {
   if (tool === 'seconds') return { load: 'hand', add: (d, arborId) => addHand(d, arborId, 'second') };
   if (!(tool in PARTS)) return undefined;
   const { add, join, refuse, tool: entry } = PARTS[tool as Part['kind']];
-  return add && { load: tool as Load, add, join, refuse, second: entry?.second };
+  return add && { load: tool as Load, add, join, refuse, second: entry?.second, stays: entry?.stays };
 }
 
 /** Takes over a changed design with something new in it, and says when a plate had to give way. */
@@ -69,7 +70,7 @@ export function apply(design: Design, arborId: string) {
   const store = useStore.getState();
   const tool = adderOf(store.tool);
   if (!tool) return;
-  if (!tool.join) return put(store.design, tool.add(design, arborId));
+  if (!tool.join) return put(store.design, tool.add(design, arborId), tool.stays);
   const { first } = store;
   if (first === null || !design.arbors.some((a) => a.id === first)) {
     if (design !== store.design) store.edit(design, [arborId]);

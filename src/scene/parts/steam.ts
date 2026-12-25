@@ -3,7 +3,8 @@ import { seatUnder } from '../../engine/compose';
 import type { SteamPart } from '../../engine/design';
 import type { Vec2 } from '../../engine/gear';
 import { circle } from '../../engine/outline';
-import { START, steamAngle, steamPose, steamSizes } from '../../engine/parts/steam';
+import { governorOf } from '../../engine/parts/governor';
+import { START, steamAngle, steamPose, steamSide, steamSizes } from '../../engine/parts/steam';
 import { along, axisOf } from '../../engine/space';
 import { analyse } from '../../state/analysis';
 import { simulation } from '../../state/simulation';
@@ -90,7 +91,7 @@ export const steam: Builder<SteamPart> = (p, { design, k, piece, arbor, bore: sh
   round(b * 0.17, near - thick * 1.1, near, GOLD, 0.32, 1);
 
   // The chest beside it, in which the valve slides, and the pipe that brings the steam.
-  const side = lying ? -Math.sign(turn) : 1;
+  const side = steamSide(p, arbor);
   const chest = b * 0.86;
   box([(far - near) * 0.6, b * 0.42, b * 0.62], [(near + far) / 2, side * chest, 0], IRON, 0.75);
   box([(far - near) * 0.64, b * 0.07, b * 0.7], [(near + far) / 2, side * (chest + b * 0.2), 0], CAST, 0.75);
@@ -214,7 +215,8 @@ export const steam: Builder<SteamPart> = (p, { design, k, piece, arbor, bore: sh
   const sleeve = piece.add(rod(b * 0.095, -b * 0.06, b * 0.06, 32), GOLD, 0.32, 1, post);
   post.add(spin);
   post.userData.partId = p.id;
-  bed.add(post);
+  // Real balls on an arbor take its place.
+  if (!governorOf(design, arbor.id)) bed.add(post);
 
   let speed = 0;
   tick(() => {

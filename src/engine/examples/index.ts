@@ -4,6 +4,7 @@ import { alarmClock, calendarWatch, chimingClock, chronographWatch } from './com
 import { angleDrive, gearbox, planetary } from './gearboxes';
 import { steamEngine, towerClock, waterMill, windmill, windTurbine } from './large';
 import { bicycle, carAxle, carGearbox, packingPress, pillarDrill } from './machines';
+import { planetarium, robotJoint } from './sky';
 import { automatic, handWatch, moonWatch, tourbillon } from './watches';
 
 export interface Example {
@@ -46,9 +47,11 @@ export const EXAMPLES: Example[] = [
   example('drill', 'Stepped pulleys give four speeds', pillarDrill),
   example('bicycle', 'A chain, and a hub that runs free', bicycle),
   example('packing', 'One shaft steps a table, pushes and stamps', packingPress),
+  example('robot', 'A cup that flexes, and discs that roll on pins', robotJoint),
+  example('planetarium', 'Six planets and the Moon, at their true speeds', planetarium),
   example('water-mill', 'A river grinds the corn', waterMill),
   example('windmill', 'Sails, wooden gears and two pairs of stones', windmill),
-  example('steam-engine', 'A piston, a flywheel and a fan for a mine', steamEngine),
+  example('steam-engine', 'Two spinning balls hold its speed', steamEngine),
   example('wind-turbine', 'From 22 turns a minute to 1,800', windTurbine),
   example('tower-clock', 'A falling weight keeps the time of a town', towerClock),
 ];

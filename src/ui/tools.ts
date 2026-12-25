@@ -168,7 +168,7 @@ export interface Step {
 }
 
 /** Parts that do work of their own. */
-const WORKERS = ['rack', 'slider', 'cam'];
+const WORKERS = ['rack', 'slider', 'cam', 'planet'];
 
 /** The order in which a movement comes together, and how far this one is. */
 export function stepsOf(design: Design): Step[] {
@@ -221,7 +221,13 @@ export function stepsOf(design: Design): Step[] {
       {
         ...{
           name: 'Gears',
-          done: gears > 1 || has('planetary') || has('belt') || has('chain'),
+          done:
+            gears > 1 ||
+            has('planetary') ||
+            has('harmonic') ||
+            has('cycloidal') ||
+            has('belt') ||
+            has('chain'),
           tool: 'gear',
           type: 'spur',
         },

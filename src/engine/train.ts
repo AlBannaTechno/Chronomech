@@ -17,6 +17,7 @@ import { Dynamics, type Flow } from './dynamics';
 import { pitchRadius } from './gear';
 import { type Effort, friction, type Joint, type Via } from './joint';
 import { specOf } from './parts';
+import { atRest, type GovernorPart, heldBy, throttled } from './parts/governor';
 import type { EffortContext } from './parts/types';
 import { senseOf } from './regulator';
 
@@ -211,6 +212,8 @@ export class Train {
   /** Groups of bodies that would hang together if nothing was let go. */
   private readonly reach = new Map<string, number>();
   private settled: Map<Mechanism, Flow> | null = null;
+  /** What moves inside of parts, by their ids. */
+  private readonly inside = new Map<string, object>();
 
   constructor(readonly design: Design) {
     this.contacts = contactsOf(design);
@@ -456,6 +459,15 @@ export class Train {
     made.efforts = this.design.parts
       .filter((p) => members.has(bodyOf(p)))
       .flatMap((p) => specOf(p).efforts?.(p, this.context()) ?? []);
+    const governor = this.governorAt(root.id);
+    if (governor)
+      made.efforts = throttled(
+        made.efforts,
+        governor,
+        this.own(governor.id, atRest),
+        (id) => this.way(id),
+        (id) => this.ratio(id),
+      );
     return made;
   }
 
@@ -503,6 +515,24 @@ export class Train {
     return sources.some((s) => found.has(s.arborId));
   }
 
+  private governorAt(body: string): GovernorPart | undefined {
+    const home = this.home.get(body);
+    return this.design.parts.find(
+      (p): p is GovernorPart => p.kind === 'governor' && this.home.get(bodyOf(p)) === home,
+    );
+  }
+
+  /** What moves inside a part, made when it is first asked for. */
+  own<T extends object>(id: string, make: () => T): T {
+    const known = this.inside.get(id) ?? make();
+    this.inside.set(id, known);
+    return known as T;
+  }
+
+  insideOf(id: string): object | undefined {
+    return this.inside.get(id);
+  }
+
   private context(): EffortContext {
     const lead = (id: string) => {
       const [first] = this.home.get(id)?.sources ?? [];
@@ -513,6 +543,8 @@ export class Train {
       nominal: (id) => (lead(id)?.speed ?? 0) * Math.abs(this.ratio(id)) * this.way(id),
       way: (id) => this.way(id),
       strength: (id) => (lead(id)?.torque ?? 1) / (Math.abs(this.ratio(id)) || 1),
+      own: (id, make) => this.own(id, make),
+      governed: (id) => this.governorAt(id) !== undefined,
     };
   }
 
@@ -585,7 +617,11 @@ export class Train {
       if (m.locked || m.sources.length === 0) continue;
       const before = Float64Array.from(m.dynamics.speeds);
       const { nominal } = this.context();
-      const start = Float64Array.from(m.nodes, (n) => nominal(n.id));
+      // A governor shuts its engine far above the speed that it holds, so the search begins at that one.
+      const governor = this.governorAt(m.root.id);
+      const [fast, held] = governor ? [Math.abs(nominal(governor.arborId)), heldBy(governor)] : [0, 0];
+      const share = held > 0 && fast > held ? held / fast : 1;
+      const start = Float64Array.from(m.nodes, (n) => nominal(n.id) * share);
       this.settled.set(
         m,
         m.dynamics.step(EVER, m.efforts, () => null, start),
@@ -635,7 +671,9 @@ export class Train {
 
   /** The same where the place of a crank or a cam counts. That needs small steps, and slow motion is real. */
   private follow(m: Mechanism, time: number) {
-    const bodies = m.efforts.flatMap((e) => (e.stands || e.pose ? e.terms.map((t) => t.body) : []));
+    const bodies = m.efforts.flatMap((e) =>
+      e.stands || e.pose || e.after ? e.terms.map((t) => t.body) : [],
+    );
     let flow: Flow | null = null;
     // On average over the step it keeps its energy, but wheels that move in steps have to be where they should.
     const share = m.efforts.some((e) => e.pose) ? 1 : 0.5;
@@ -652,6 +690,7 @@ export class Train {
       const mean = (id: string) =>
         share * (speeds.get(id) as number) + (1 - share) * (before.get(id) as number);
       this.advance(m, (n) => mean(n.id) * dt);
+      for (const e of m.efforts) e.after?.(dt, this.speedOf(e.terms[0]?.body ?? ''));
       left -= dt;
     }
     if (flow) this.note(m, flow);
@@ -671,7 +710,7 @@ export class Train {
     if (!e.stands || !term) return e;
     const before = this.speedOf(term.body);
     // Halfway through the step, no energy is made up or lost on the way.
-    const angle = this.angleOf(term.body) + (before * dt) / 2;
+    const angle = (e.start ? this.turned(term.body) : this.angleOf(term.body)) + (before * dt) / 2;
     const [inertia, change] = e.swing?.(angle) ?? [0, 0];
     const slows = -inertia / dt - (change * before) / 2;
     return {
@@ -725,6 +764,7 @@ export class Train {
 
   /** Goes on from where another version of the design stood, with the momentum it had. */
   adopt(before: Train) {
+    for (const [id, now] of this.inside) Object.assign(now, before.inside.get(id));
     // A gear that has just been let go was where its arbor is.
     const was = (id: string) => (before.nodes.has(id) ? id : (this.nodes.get(id)?.arbor.id ?? id));
     for (const m of this.mechanisms) {
@@ -757,7 +797,7 @@ export class Train {
 }
 
 /** Whether what goes through a mechanism depends on where it stands. */
-export const varies = (m: Mechanism) => m.efforts.some((e) => e.stands || e.pose);
+export const varies = (m: Mechanism) => m.efforts.some((e) => e.stands || e.pose || e.after);
 
 /** The rule that two gears in mesh make. */
 function meshOf(c: Contact): Joint {

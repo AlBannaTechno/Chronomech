@@ -2,6 +2,7 @@ import type { Made } from '../compose';
 import type { Arbor, Design, Kind, Part, Point } from '../design';
 import type { Disc } from '../frame';
 import type { Vec2 } from '../gear';
+import type { Advice } from '../join';
 import type { Effort, Joint } from '../joint';
 import type { Issue } from '../review';
 import type { Solid } from '../solids';
@@ -50,6 +51,8 @@ export interface PartTool {
   usual?: readonly Kind[];
   /** For a part between two arbors: what to do after the first click. */
   second?: string;
+  /** Stays in the hand, because people put several of it, one after the other. */
+  stays?: boolean;
 }
 
 /** A change to the part, or to the whole design when more than the part is involved. */
@@ -95,6 +98,8 @@ export interface Body {
   holes: Vec2[][];
   low: number;
   high: number;
+  /** One of many layers of something round, such as a ball. Drawings leave it out. */
+  slice?: boolean;
 }
 
 /** What is known about the speeds when the efforts of a part are worked out. */
@@ -106,6 +111,10 @@ export interface EffortContext {
   way: (body: string) => 1 | -1;
   /** Largest torque the sources can bring to a body, N·m, to scale things that have no size of their own. */
   strength: (body: string) => number;
+  /** Something that moves inside a part and goes on when the design changes, by the id of the part. */
+  own: <T extends object>(id: string, make: () => T) => T;
+  /** Whether a governor holds the speed of the train that a body belongs to. */
+  governed: (body: string) => boolean;
 }
 
 export interface ReviewContext {
@@ -216,7 +225,7 @@ export interface PartSpec<P> {
   /** Stands outside the plates, on top of everything else, as a motor does. */
   outside?: boolean;
   /** Bodies that do not turn around its arbor, such as the cylinder of an engine. */
-  still?: (part: P, arbor: Arbor) => Solid[];
+  still?: (part: P, arbor: Arbor, design: Design) => Solid[];
   /** What turns, for finding clashes. Left out, one disc. Empty for something that cannot clash. */
   discs?: (part: P, at: Point, design: Design) => Disc[];
   /** Discs on its further arbors, when they lie flat. */
@@ -251,6 +260,8 @@ export interface PartSpec<P> {
   press?: (part: P, design: Design) => Design;
   /** Anything wrong with it that the general checks do not see. */
   review?: (part: P, context: ReviewContext) => void;
+  /** A next step that would help it, with a way to take it. */
+  advice?: (part: P, design: Design, train: Train) => Advice | null;
   /** Lines of its panel. */
   fields?: (part: P, design: Design) => Field<P>[];
 }

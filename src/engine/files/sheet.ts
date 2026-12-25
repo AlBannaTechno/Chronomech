@@ -40,6 +40,8 @@ const [THIN, FINE, THICK] = [0.13, 0.18, 0.6];
 const LINE_HEIGHTS = [4.3, 4, 3.7] as const;
 const TITLE = { width: 180, height: 28 };
 const BALLOON = 3;
+/** Numbers side by side for one place. */
+const LONGEST = 11;
 const EDGE = { left: 20, other: 10 };
 
 export function sheetsOf(design: Design, train: Train, staffs: Staff[], options: SheetOptions): Sheets {
@@ -442,7 +444,14 @@ function stacksOf(design: Design, rows: Row[], flipped: boolean): Stack[] {
     if (twin) twin.numbers = [...new Set([...twin.numbers, ...numbers(ids)])];
     else stacks.push({ numbers: numbers(ids), at: [a.x, a.y] });
   }
-  return stacks.filter((s) => s.numbers.length > 0);
+  // Many pipes on one axis take several short rows instead of one that is wider than the paper.
+  return stacks
+    .filter((s) => s.numbers.length > 0)
+    .flatMap(({ numbers, at }) =>
+      Array.from({ length: Math.ceil(numbers.length / LONGEST) }, (_, i) => ({
+        ...{ at, numbers: numbers.slice(i * LONGEST, (i + 1) * LONGEST) },
+      })),
+    );
 }
 
 /** Numbers in circles above and below the plan, each with a line to its place. */

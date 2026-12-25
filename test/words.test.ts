@@ -36,7 +36,10 @@ The watch is|Thickness|Turned at|Turns in a cage (tourbillon)|Turns in a day|Tur
 Way of the piston|While it runs|Width|Wind|Wheels to the hand|Window at|Winds the spring|Works|Across the sails|Across the blades|Goes round in|Drawn as wide as|Its arbor turns|
 Counter goes to|Way to the counter|Distance to the counter|Length of the long hand|Shaft of the long hand|Set to day|
 Set to month|Set to year|Leap years|Room behind the dial|It strikes|Quarters|Way to the bells|Driven by|The alarm is|
-Goes off at, hour|Goes off at, minute|How often|Rings for|Way to the hammer|Low gong|Both gongs|High gong|Turned by`
+Goes off at, hour|Goes off at, minute|How often|Rings for|Way to the hammer|Low gong|Both gongs|High gong|Turned by|
+Planet|Radius of the ball|Length of the arm|Stands at the start|Thickness of the arm|The Moon goes along|Comes out|Pins in the ring|Lobes of a disc|
+Radius of a pin|Weight at the end|Pulls with up to|At the start, from straight up|Mass of the arm|Speed it holds|Mass of a ball|Length of an arm|
+Weight on the sleeve|Turns of the balls for one of the arbor|Turns to and fro|Turns each way`
     .replace(/\n/g, ' ')
     .split('|')
     .map((s) => s.trim());

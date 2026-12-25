@@ -59,6 +59,8 @@ export function steamEngine(): Design {
   const wheel = d.on(crank, 'Engine wheel', 96, 20);
   const pinion = d.beside(wheel.id, 180, 'Fan pinion', 24, { width: 170, ...STEEL });
   d.design = rename(d.design, pinion.arbor, 'Fan shaft');
+  const small = d.beside(wheel.id, 25, 'Governor pinion', 24, { width: 170, ...STEEL });
+  d.design = rename(d.design, small.arbor, 'Governor shaft');
   d.take(addPlate(d.design, bed, { x: 0, y: 0 }), 'Front frame');
   d.part('flywheel', crank, 'Flywheel', { radius: 1000, width: 180, material: 'iron' });
   d.part('steam', crank);
@@ -66,6 +68,8 @@ export function steamEngine(): Design {
   d.set(fan, 'Kind', 'fan');
   d.set(fan, 'Torque at that speed', 250);
   d.set(fan, 'Speed', 280);
+  // The balls hold the engine at 70 turns a minute, and the governor inside the engine is no longer asked.
+  d.set(d.part('governor', small.arbor), 'Speed it holds', 280);
   return d.design;
 }
 

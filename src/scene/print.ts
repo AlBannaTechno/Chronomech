@@ -1,6 +1,13 @@
 import { ShapeUtils, Vector2 } from 'three/webgpu';
 import { lyingSpan } from '../engine/compose';
-import { type Design, type GearPart, type Plate, ringOfPlanetary, wormRadius } from '../engine/design';
+import {
+  type Design,
+  type GearPart,
+  type Plate,
+  ringOfPlanetary,
+  sameSpot,
+  wormRadius,
+} from '../engine/design';
 import { escapeWheelOutline, wheelAngle } from '../engine/escapement';
 import { boreOf } from '../engine/face';
 import { bodyOf, coneOf } from '../engine/files/body';
@@ -251,7 +258,10 @@ export function designSolid(design: Design, train: Train): Solid {
     if (!span || span.to <= span.from) continue;
     const host = arbor.on ? design.arbors.find((a) => a.id === arbor.on) : undefined;
     const holes = host && host.diameter < arbor.diameter ? [circle(host.diameter / 2, 48)] : [];
-    place(arbor.id, 0, 0, new Solid().prism(circle(arbor.diameter / 2, 48), holes, span.from, span.to));
+    // Two arbors in line turn on their own, so they do not grow together where one ends at the other.
+    const next = !arbor.lying && staffs.some((s) => sameSpot(s, arbor) && Math.abs(s.from - span.to) < 1e-6);
+    const end = next ? span.to - Math.min(arbor.diameter * 0.02, (span.to - span.from) / 4) : span.to;
+    place(arbor.id, 0, 0, new Solid().prism(circle(arbor.diameter / 2, 48), holes, span.from, end));
   }
   for (const part of design.parts) {
     const turn = train.nodes.get(part.arborId)?.phase ?? 0;

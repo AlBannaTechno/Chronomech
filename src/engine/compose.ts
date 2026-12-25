@@ -2074,6 +2074,13 @@ function relayout(before: Train, after: Design, directions = new Map<string, num
     else if (now > 1e-9)
       moved.set(arbor.id, go(from, { x: shifted.x - from.x, y: shifted.y - from.y }, distance / now));
   }
+  // Pipes on one rod stay around it, even when the gears that turn them then no longer meet.
+  for (const pipe of after.arbors) {
+    const was = arborOf(before.design, pipe.id);
+    if (pipe.hold !== 'sleeve' || pipe.lying || pipe.inLine) continue;
+    const rod = before.design.arbors.find((a) => a.hold !== 'sleeve' && !a.lying && sameSpot(a, was));
+    if (rod) moved.set(pipe.id, placeOf(rod.id));
+  }
   const placed = after.arbors.map((a) => {
     const [spot, z] = [moved.get(a.id), lying.get(a.id)];
     return {

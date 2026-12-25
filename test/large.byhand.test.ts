@@ -81,9 +81,11 @@ describe('the steam engine by hand', () => {
     h.rect(4400, 2400);
     const wheel = h.gear({ teeth: 96, module: 20 }, -400, 0);
     const pinion = h.beside(wheel, 180, { teeth: 24, width: 170, ...STEEL });
+    const small = h.beside(wheel, 25, { teeth: 24, width: 170, ...STEEL });
     h.rect(4400, 2400);
     drive(h);
     load(h, pinion);
+    h.set(h.tool('governor', ...h.at(small)), 'Speed it holds', 280);
     same(h, 'steam-engine');
   });
   it('with the fan first', () => {
@@ -92,8 +94,10 @@ describe('the steam engine by hand', () => {
     h.rect(4400, 2400);
     const wheel = h.gear({ teeth: 96, module: 20 }, -400, 0);
     const pinion = h.beside(wheel, 180, { teeth: 24, width: 170, ...STEEL });
+    const small = h.beside(wheel, 25, { teeth: 24, width: 170, ...STEEL });
     load(h, pinion);
     drive(h);
+    h.set(h.tool('governor', ...h.at(small)), 'Speed it holds', 280);
     same(h, 'steam-engine', false);
   });
 });

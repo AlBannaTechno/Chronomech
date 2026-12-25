@@ -9,6 +9,7 @@ import { gear } from './gear';
 import { hand } from './hand';
 import { millstone, sails, steam, turbine, waterwheel } from './large';
 import { brake } from './load';
+import { cycloidal, governor, harmonic, lever, planet } from './machines';
 import { cam, geneva, rack, slider } from './motions';
 import { planetary } from './planetary';
 import { crank, motor, spring, weight } from './power';
@@ -24,6 +25,7 @@ export const DRAWINGS: { [K in Part['kind']]: Drawing<Extract<Part, { kind: K }>
   ...{ waterwheel, sails, turbine, steam, millstone },
   ...{ crown, rotor, date, moon, reserve },
   ...{ chronograph, alarm, strike, repeater, perpetual },
+  ...{ planet, harmonic, cycloidal, lever, governor },
 };
 export const drawingOf = (part: Part) => DRAWINGS[part.kind] as unknown as Drawing<Part>;
 
