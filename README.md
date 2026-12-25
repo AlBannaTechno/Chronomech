@@ -52,6 +52,10 @@ VITE_HOME=https://example.org/chronomech/ npm run build
 
 Then links that are made inside a frame lead there, the preview of a link has its picture (`public/preview.jpg`), and the app works without a network after the first visit (`sw.js`, only there and never in a frame). The page itself always comes from the network when there is one, so nobody is stuck with an old version. `404.html` is for hosts that show such a page. All of this is in `vite.home.ts`.
 
+### On Vercel, behind a password
+
+`vercel.json` says how Vercel builds the app, and `middleware.ts` is the door: it runs on the server ahead of every file, so nothing of the app is sent before the password is given. Set two variables in the settings of the Vercel project, never in the code: `APP_PASSWORD`, and `APP_SECRET`, a long random text that signs the cookie (`openssl rand -hex 32`). Without them the door stays shut. A new password asks everybody again after the next deployment. To open the app to everyone, delete `middleware.ts` and `VITE_LOCKED=1` in `vercel.json`.
+
 ## How it is built
 
 | Folder | Job | May import |

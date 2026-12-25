@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "VITE_LOCKED=1 VITE_HOME=https://$VERCEL_PROJECT_PRODUCTION_URL/ npm run build",
+  "outputDirectory": "dist"
+}

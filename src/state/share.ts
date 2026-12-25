@@ -10,6 +10,8 @@ import { useStore } from './store';
  * VITE_HOME=https://example.org/ (see `vite.home.ts`). Links from a page in a frame lead there.
  */
 export const HOME: string = import.meta.env?.VITE_HOME ?? '';
+/** Set when that address asks for a password (see `middleware.ts`). */
+export const LOCKED = !!import.meta.env?.VITE_LOCKED;
 
 /** Inside another page, where nobody sees the address of this one. */
 export const framed = () => {

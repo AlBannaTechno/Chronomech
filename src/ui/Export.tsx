@@ -20,7 +20,7 @@ import {
   tell,
   useFiles,
 } from '../state/files';
-import { copyLink, copyText, linkTo } from '../state/share';
+import { copyLink, copyText, LOCKED, linkTo } from '../state/share';
 import { useStore } from '../state/store';
 import { FileFrame } from './FileFrame';
 import { Icon } from './Icon';
@@ -268,7 +268,7 @@ function ShareList({ design }: { design: Design }) {
           name={link ? 'Copy a link' : 'Copy a code'}
           text={
             link
-              ? 'The whole design is inside the link. Whoever opens it can look at it, run it, and change a copy of their own. Nobody needs an account.'
+              ? `The whole design is inside the link. Whoever opens it can look at it, run it, and change a copy of their own. ${LOCKED ? 'They need the password of this address.' : 'Nobody needs an account.'}`
               : 'The whole design as a line of letters. Your friend pastes it on the start page, under "Open a file or a code".'
           }
           act="Copy"
