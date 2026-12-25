@@ -3,8 +3,14 @@ import door from '../middleware.ts';
 
 const AT = 'https://example.org/';
 const ask = (path = '', cookie = '') => door(new Request(AT + path, { headers: { cookie } }));
-const say = (password: string) =>
-  door(new Request(AT, { method: 'POST', body: new URLSearchParams({ password }) }));
+const say = (password: string, from = 'a') =>
+  door(
+    new Request(AT, {
+      method: 'POST',
+      body: new URLSearchParams({ password }),
+      headers: { 'x-real-ip': from },
+    }),
+  );
 const passes = (answer: Response) => answer.headers.get('x-middleware-next') === '1';
 const cookieOf = (answer: Response) => (answer.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 
@@ -53,6 +59,14 @@ describe('the door on the web', () => {
     vi.useRealTimers();
     vi.stubEnv('APP_PASSWORD', 'another');
     expect(passes(await ask('', good))).toBe(false);
+  });
+
+  it('makes a visitor who keeps guessing wait, and nobody else', async () => {
+    await Promise.all(Array.from({ length: 10 }, (_, i) => say(`guess ${i}`, 'b')));
+    expect((await say('open sesame', 'b')).status).toBe(429);
+    expect((await say('open sesame', 'c')).status).toBe(303);
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ['Date'] });
+    expect((await say('open sesame', 'b')).status).toBe(303);
   });
 
   it('stays shut while no password is set', async () => {

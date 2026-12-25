@@ -11,6 +11,10 @@ const COOKIE = 'chronomech';
 const DAYS = 30;
 /** Every wrong answer costs time, so that guessing is slow. */
 const PAUSE = 800;
+/** After this many tries in a minute, one visitor has to wait. Each running server counts for itself. */
+const TRIES = 10;
+const MINUTE = 60_000;
+const tries = new Map<string, number[]>();
 
 export default async function middleware(request: Request): Promise<Response> {
   const password = process.env.APP_PASSWORD;
@@ -19,11 +23,18 @@ export default async function middleware(request: Request): Promise<Response> {
   if (!password || !secret) return page('This address is not set up yet.', 503);
   const sign = (text: string) => createHmac('sha256', `${secret}\n${password}`).update(text).digest('hex');
   if (request.method === 'POST') {
+    const who = request.headers.get('x-real-ip') ?? '';
+    const lately = (tries.get(who) ?? []).filter((at) => at > Date.now() - MINUTE);
+    if (lately.length >= TRIES) return page('Too many tries. Wait a minute.', 429);
+    // Counted before the answer is looked at, so that asking many times at once does not help.
+    if (tries.size > 1000) tries.clear();
+    tries.set(who, [...lately, Date.now()]);
     const given = await answer(request);
     if (given === undefined || !same(sign(`given ${given}`), sign(`given ${password}`))) {
       await new Promise((done) => setTimeout(done, PAUSE));
       return page('That is not the password. Try again.', 401);
     }
+    tries.delete(who);
     const until = String(Date.now() + DAYS * 86_400_000);
     return new Response(null, {
       status: 303,
@@ -63,7 +74,7 @@ function same(a: string, b: string): boolean {
 }
 
 /** The script keeps what is after the # of a shared link, which is the design, while the password is asked. */
-const page = (wrong: string, status: number) =>
+const page = (problem: string, status: number) =>
   new Response(
     `<!doctype html>
 <html lang="en">
@@ -93,7 +104,7 @@ const page = (wrong: string, status: number) =>
       <p>Design gearboxes, watches and clocks.</p>
       <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required autofocus />
-      ${wrong && `<p class="wrong" role="alert">${wrong}</p>`}
+      ${problem && `<p class="wrong" role="alert">${problem}</p>`}
       <button>Open</button>
     </form>
     <script>
