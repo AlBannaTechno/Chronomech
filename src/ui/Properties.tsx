@@ -40,6 +40,7 @@ import {
   type GearPart,
   type HandPart,
   isGear,
+  isMachine,
   isSource,
   KITS,
   leadAngle,
@@ -299,11 +300,7 @@ function GearTool({ design }: { design: Design }) {
     });
   };
   const usual =
-    gear.type === 'worm'
-      ? [1, 2, 4]
-      : design.kind === 'machine'
-        ? [18, 24, 36, 48, 60]
-        : [7, 8, 10, 12, 60, 75, 80];
+    gear.type === 'worm' ? [1, 2, 4] : isMachine(design) ? [18, 24, 36, 48, 60] : [7, 8, 10, 12, 60, 75, 80];
   return (
     <>
       <header className="head">

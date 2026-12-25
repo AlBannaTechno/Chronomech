@@ -4,7 +4,7 @@ import { GRAVITY } from '../regulator';
 import { Train } from '../train';
 import { drag, sameLine, still } from './place';
 import { tidy } from './size';
-import type { Field, OnArbor, SpecOf } from './types';
+import { type Field, MACHINES, type OnArbor, type SpecOf } from './types';
 
 export interface BrakePart extends OnArbor {
   kind: 'brake';
@@ -51,8 +51,13 @@ const become = (id: string, type: LoadType) => (design: Design) => {
 export const brake: SpecOf<'brake'> = {
   label: 'Load',
   tool: {
-    ...{ label: 'Load', group: 'Power and output', kinds: ['machine'] },
+    label: 'Load',
+    shelf: 'Output',
+    kinds: MACHINES,
+    usual: MACHINES,
+    icon: 'load',
     text: 'What the gearbox has to turn: a steady resistance, a fan or a hoist',
+    words: 'brake resistance output work torque fan winch hoist drum',
   },
   add: (design, arborId) => {
     const made = addBrake(design, arborId);

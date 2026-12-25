@@ -2,6 +2,7 @@ import {
   type Design,
   GEAR_TYPES,
   type GearType,
+  isMachine,
   isSource,
   type Kind,
   partsOn,
@@ -9,90 +10,103 @@ import {
 } from '../engine/design';
 import { mainPlate, solidPlates } from '../engine/frame';
 import { PARTS } from '../engine/parts';
-import type { PartTool } from '../engine/parts/types';
+import { MACHINES, type PartTool, SHELVES, type Shelf, TIMED } from '../engine/parts/types';
 import { analyse } from '../state/analysis';
 import type { Tool } from '../state/store';
 import type { IconName } from './Icon';
 
-export interface ToolButton {
+export type { Shelf };
+export { SHELVES };
+
+export interface ToolEntry {
   tool: Tool;
   type?: GearType;
   label: string;
   icon: IconName;
+  shelf: Shelf;
   /** What it is for, in one line. */
   text: string;
-  kinds?: Kind[];
+  /** Other words that people use for it, for the search. */
+  words?: string;
+  /** Drawings it can be used on. Left out, all of them. */
+  kinds?: readonly Kind[];
+  /** Drawings where it stands on the toolbar from the start. The others find it in the library. */
+  usual?: readonly Kind[];
 }
 
-const TIMED: Kind[] = ['watch', 'clock'];
+const ALL: readonly Kind[] = ['watch', 'clock', 'machine', 'large'];
 
-/** The parts that go on an arbor, as their specs describe them. */
-function toolsOf(group: PartTool['group']): ToolButton[] {
-  return Object.entries(PARTS).flatMap(([kind, { tool }]) =>
-    tool?.group === group ? [{ ...tool, tool: kind as Tool, icon: kind as IconName }] : [],
-  );
-}
+const GEARS: Record<GearType, { words: string; usual?: readonly Kind[] }> = {
+  spur: { words: 'cog wheel pinion straight teeth cogwheel sprocket', usual: ALL },
+  helical: { words: 'cog slanted teeth quiet diagonal', usual: ['machine'] },
+  internal: { words: 'ring gear inside annulus internal', usual: ['machine'] },
+  bevel: { words: 'cone corner angle right angle mitre crown', usual: MACHINES },
+  worm: { words: 'screw spiral snail reduction', usual: ['machine'] },
+};
 
-/** The toolbar, in the order in which a movement is usually designed. */
-export const TOOLS: { name: string; tools: ToolButton[] }[] = [
+/** Every part there is. The toolbar, the library and the search are all made from this list. */
+export const TOOLS: ToolEntry[] = [
   {
-    name: 'Edit',
-    tools: [
-      { tool: 'select', label: 'Select', icon: 'select', text: 'Select and move (V)' },
-      { tool: 'measure', label: 'Measure', icon: 'measure', text: 'Distance between two points (M)' },
-    ],
+    ...{ tool: 'select', label: 'Select', icon: 'select', shelf: 'Edit', usual: ALL },
+    ...{ text: 'Select and move (V)', words: 'move drag pointer arrow pick' },
   },
   {
-    name: 'Frame',
-    tools: [
-      {
-        tool: 'plate',
-        label: 'Round plate',
-        icon: 'plate',
-        text: 'The base that everything stands on. The next one goes on top, as a cover (P)',
-      },
-      { tool: 'rect', label: 'Square plate', icon: 'rect', text: 'The same, with corners' },
-      { tool: 'bridge', label: 'Bridge', icon: 'bridge', text: 'Holds the upper ends of arbors (B)' },
-    ],
+    ...{ tool: 'measure', label: 'Measure', icon: 'measure', shelf: 'Edit', usual: ALL },
+    ...{ text: 'Distance between two points (M)', words: 'ruler length distance size' },
   },
   {
-    name: 'Arbors and gears',
-    tools: [
-      {
-        tool: 'arbor',
-        label: 'Arbor',
-        icon: 'arbor',
-        text: 'An axle without anything on it yet. On another arbor it stands in line with it (A)',
-      },
-      ...(Object.keys(GEAR_TYPES) as GearType[]).map(
-        (type): ToolButton => ({
-          ...{ tool: 'gear', type, label: GEAR_TYPES[type].name, icon: type },
-          text: `${GEAR_TYPES[type].text}. ${GEAR_TYPES[type].use}`,
-        }),
-      ),
-      ...toolsOf('Arbors and gears'),
-    ],
+    ...{ tool: 'plate', label: 'Round plate', icon: 'plate', shelf: 'Frame', usual: ALL },
+    ...{
+      text: 'The base that everything stands on. The next one goes on top, as a cover (P)',
+      words: 'frame base housing disc mainplate',
+    },
   },
-  { name: 'Couplings', tools: toolsOf('Couplings') },
   {
-    name: 'Power and output',
-    tools: [
-      ...toolsOf('Power and output'),
-      {
-        ...{ tool: 'hands', label: 'Hands', icon: 'hands', kinds: TIMED },
-        text: 'Hour and minute hand with the wheels between them, and the dial',
-      },
-      {
-        ...{ tool: 'seconds', label: 'Seconds', icon: 'seconds', kinds: TIMED },
-        text: 'A hand on the arbor that turns once a minute',
-      },
-    ],
+    ...{ tool: 'rect', label: 'Square plate', icon: 'rect', shelf: 'Frame' },
+    ...{ usual: ['clock', 'machine', 'large'] },
+    ...{ text: 'A base with corners', words: 'frame base housing rectangle case cover' },
   },
+  {
+    ...{ tool: 'bridge', label: 'Bridge', icon: 'bridge', shelf: 'Frame', usual: TIMED },
+    ...{ text: 'Holds the upper ends of arbors (B)', words: 'cock support bearing holder arm' },
+  },
+  {
+    ...{ tool: 'arbor', label: 'Arbor', icon: 'arbor', shelf: 'Arbors and gears', usual: ALL },
+    ...{
+      text: 'An axle without anything on it yet. On another arbor it stands in line with it (A)',
+      words: 'shaft axle spindle staff rod axis',
+    },
+  },
+  ...(Object.keys(GEAR_TYPES) as GearType[]).map(
+    (type): ToolEntry => ({
+      ...{ tool: 'gear', type, label: GEAR_TYPES[type].name, icon: type, shelf: 'Arbors and gears' },
+      ...{ text: `${GEAR_TYPES[type].text}. ${GEAR_TYPES[type].use}`, ...GEARS[type] },
+    }),
+  ),
+  {
+    ...{ tool: 'hands', label: 'Hands', icon: 'hands', shelf: 'Dial and displays' },
+    ...{ kinds: TIMED, usual: TIMED, words: 'dial hour minute face motion work cannon pinion' },
+    text: 'Hour and minute hand with the wheels between them, and the dial',
+  },
+  {
+    ...{ tool: 'seconds', label: 'Seconds', icon: 'seconds', shelf: 'Dial and displays' },
+    ...{ kinds: TIMED, usual: TIMED, words: 'second hand sweep' },
+    text: 'A hand on the arbor that turns once a minute',
+  },
+  ...(Object.entries(PARTS) as [Tool, { tool?: PartTool }][]).flatMap(([kind, { tool }]) =>
+    tool ? [{ ...tool, tool: kind, icon: (tool.icon ?? kind) as IconName }] : [],
+  ),
 ];
 
-export const toolsFor = (kind: Kind) =>
-  TOOLS.map((g) => ({ ...g, tools: g.tools.filter((t) => !t.kinds || t.kinds.includes(kind)) })).filter(
-    (g) => g.tools.length > 0,
+/** What makes one entry different from the others. */
+export const keyOf = (t: Pick<ToolEntry, 'tool' | 'type'>) => (t.type ? `${t.tool} ${t.type}` : t.tool);
+
+export const toolsFor = (kind: Kind) => TOOLS.filter((t) => !t.kinds || t.kinds.includes(kind));
+
+/** The tools for a drawing by shelf, without the empty shelves. */
+export const shelvesOf = (tools: ToolEntry[]) =>
+  SHELVES.map((name) => ({ name, tools: tools.filter((t) => t.shelf === name) })).filter(
+    (s) => s.tools.length > 0,
   );
 
 export interface Step {
@@ -138,7 +152,7 @@ export function stepsOf(design: Design): Step[] {
           ...{ done: held, tool: 'plate' },
           text: 'A second plate goes over everything and holds the upper ends. A bridge does that for a few arbors.',
         };
-  if (design.kind === 'machine')
+  if (isMachine(design))
     return [
       plate,
       { name: 'Motor', text: 'Click where it stands.', done: has('motor') || has('crank'), tool: 'motor' },

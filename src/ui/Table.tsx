@@ -1,5 +1,14 @@
 import { updatePart } from '../engine/compose';
-import { GEAR_TYPES, isGear, KITS, MATERIALS, nameOf, outerRadius, wormRadius } from '../engine/design';
+import {
+  GEAR_TYPES,
+  isGear,
+  isMachine,
+  KITS,
+  MATERIALS,
+  nameOf,
+  outerRadius,
+  wormRadius,
+} from '../engine/design';
 import { pitchRadius } from '../engine/gear';
 import { periodOf } from '../engine/regulator';
 import { toothLoad } from '../engine/train';
@@ -86,7 +95,7 @@ export function Table() {
               <th>Lower end</th>
               <th>Upper end</th>
               <th>Turns in</th>
-              <th>{design.kind !== 'machine' ? 'One turn takes' : 'Speed, rpm'}</th>
+              <th>{!isMachine(design) ? 'One turn takes' : 'Speed, rpm'}</th>
               <th>Torque</th>
             </tr>
           </thead>

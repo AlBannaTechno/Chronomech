@@ -20,7 +20,7 @@ const STEEL = 206_000;
 /** Stiffness of what gears are made of, MPa. */
 const YOUNG: Record<MaterialId, number> = {
   ...{ brass: 100_000, bronze: 110_000, nickel: 125_000 },
-  ...{ steel: STEEL, titanium: 114_000, polymer: 2_900 },
+  ...{ steel: STEEL, titanium: 114_000, polymer: 2_900, iron: 100_000, oak: 11_000 },
 };
 const radiusOf = (g: GearPart) => (g.type === 'worm' ? wormRadius(g) : pitchRadius(g));
 

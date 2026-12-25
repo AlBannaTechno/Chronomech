@@ -2,7 +2,7 @@ import { addArbor, addPlanetary } from '../compose';
 import { arborOf, type Design, partsOn } from '../design';
 import type { Joint } from '../joint';
 import { fine } from './size';
-import type { Field, OnArbor, SpecOf } from './types';
+import { type Field, MACHINES, type OnArbor, type SpecOf } from './types';
 
 export type Member = 'sun' | 'ring' | 'carrier';
 
@@ -61,8 +61,12 @@ const holding = (id: string, held: Member | 'none') => (design: Design) => {
 export const planetary: SpecOf<'planetary'> = {
   label: 'Planetary gears',
   tool: {
-    ...{ label: 'Planetary', group: 'Arbors and gears', kinds: ['machine'] },
+    label: 'Planetary',
+    shelf: 'Arbors and gears',
+    kinds: MACHINES,
+    usual: MACHINES,
     text: 'A large reduction in line with the arbor',
+    words: 'epicyclic sun planet carrier reduction',
   },
   add: addPlanetary,
   links: ['outId', 'ringId'],

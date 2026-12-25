@@ -206,6 +206,201 @@ const DRAWINGS = {
   ),
   enlarge: <path d="M4 9V4.5h4.5M20 9V4.5h-4.5M4 15v4.5h4.5M20 15v4.5h-4.5" />,
   down: <path d="m6 9.5 6 6 6-6" />,
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </>
+  ),
+  library: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" />
+      <path d="M16.75 4v6.5M13.5 7.25H20" />
+    </>
+  ),
+  finder: (
+    <>
+      <circle cx="7" cy="9" r="4" />
+      <circle cx="16.5" cy="9" r="5.5" />
+      <path d="M4 19.5h7M13 18h7M13 21h7" />
+    </>
+  ),
+  graph: <path d="M4 4v16h16M7 16l4-5 3 2.5L19.5 7" />,
+  // Parts of machines.
+  belt: (
+    <>
+      <circle cx="7" cy="14.5" r="2.2" />
+      <circle cx="16.5" cy="9.5" r="3.4" />
+      <path d="M5.4 11.2 13.7 4.4a5.8 5.8 0 1 1 4.3 10.7L7.8 18.6a4.2 4.2 0 0 1-2.4-7.4z" />
+    </>
+  ),
+  chain: (
+    <>
+      <circle cx="6.5" cy="12" r="3" />
+      <circle cx="17" cy="12" r="4.4" />
+      <path d="M6.5 7.4 17 6M6.5 16.6 17 18" strokeDasharray="2.6 1.8" strokeWidth="2.6" />
+    </>
+  ),
+  rack: (
+    <>
+      <circle cx="12" cy="8.5" r="5" />
+      <circle cx="12" cy="8.5" r="1.2" />
+      <path d="M2.5 20.5h19v-3h-2l-1-2.5h-2l-1 2.5h-2l-1-2.5h-2l-1 2.5h-2l-1-2.5h-2l-1 2.5h-1z" />
+    </>
+  ),
+  loose: (
+    <>
+      <circle cx="12" cy="12" r="8.2" strokeDasharray="2.58 2.58" strokeWidth="2.4" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="12" cy="12" r="1.8" />
+    </>
+  ),
+  shifter: (
+    <>
+      <path d="M2.5 12h19M4 6h3v12H4zM17 6h3v12h-3zM10 7.5h4v9h-4z" />
+      <path d="M12 7.5V3M9.5 3h5" />
+    </>
+  ),
+  clutch: (
+    <>
+      <path d="M2.5 12H9M15 12h6.5M9 5v14M15 5v14" />
+      <path d="M11 6.5v11M13 6.5v11" strokeWidth="2.2" />
+    </>
+  ),
+  freewheel: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="m9.5 10-3-2.5M14.9 11l3-2M12.6 15l.5 4.2" />
+    </>
+  ),
+  coupling: <path d="M2.5 12H7M17 12h4.5M7 7h4v10H7zM13 7h4v10h-4zM11 9.5h2M11 14.5h2" />,
+  differential: (
+    <>
+      <path d="M2.5 12H7M17 12h4.5M7 8v8l3-2v-4zM17 8v8l-3-2v-4zM9 6.5h6L13.5 9h-3zM9 17.5h6L13.5 15h-3z" />
+      <rect x="5" y="4" width="14" height="16" rx="2" strokeDasharray="3 2" />
+    </>
+  ),
+  crank: (
+    <>
+      <circle cx="7" cy="16.5" r="3" />
+      <path d="m9 14.3 6-6.8M15 7.5h5.5M20.5 5.8v3.4H16" />
+    </>
+  ),
+  flywheel: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="6.4" />
+      <circle cx="12" cy="12" r="1.8" />
+      <path d="M12 5.6v4.6M12 13.8v4.6M5.6 12h4.6M13.8 12h4.6" />
+    </>
+  ),
+  geneva: (
+    <>
+      <path d="M8.5 3.5A9 9 0 0 0 3.8 8.2 6 6 0 0 1 3.8 15.8a9 9 0 0 0 4.7 4.7 6 6 0 0 1 7 0 9 9 0 0 0 4.7-4.7 6 6 0 0 1 0-7.6 9 9 0 0 0-4.7-4.7 6 6 0 0 1-7 0z" />
+      <path d="M12 4.5V9M12 15v4.5M4.5 12H9M15 12h4.5" />
+    </>
+  ),
+  cam: (
+    <>
+      <path d="M12 9.5a5.8 5.8 0 0 0-5.2 8.3c2 3.9 7.7 4 10.1.4 1.6-2.4.5-4.3-.6-6-.9-1.4-2-2.7-4.3-2.7z" />
+      <circle cx="11.6" cy="15.6" r="1.3" />
+      <path d="M12 9.5v-7M9.5 5.5h5" />
+    </>
+  ),
+  slider: (
+    <>
+      <circle cx="6.5" cy="14.5" r="4" />
+      <path d="M8.5 11 16 8.5M14.5 6h6v5h-6zM12.5 4h9.5M12.5 13h9.5" />
+    </>
+  ),
+  steam: (
+    <>
+      <path d="M3 5.5h9.5v7H3zM6.5 5.5v7M6.5 9h9" />
+      <circle cx="17" cy="15" r="5" />
+      <path d="M15.5 9 17 15" />
+    </>
+  ),
+  waterwheel: (
+    <>
+      <circle cx="13" cy="13" r="7" />
+      <circle cx="13" cy="13" r="3.8" />
+      <path d="M13 6v3.2M13 16.8V20M6 13h3.2M16.8 13H20M8 8l2.3 2.3M15.7 15.7 18 18M18 8l-2.3 2.3M10.3 15.7 8 18" />
+      <path d="M2.5 3.5H10" />
+    </>
+  ),
+  sails: (
+    <>
+      <path d="m12 12 7.5-7.5M12 12l7.5 7.5M12 12l-7.5 7.5M12 12 4.5 4.5" />
+      <path d="M14 10h3.7l2.5-2.7-.7-2.8M14 14v3.7l2.7 2.5 2.8-.7M10 14H6.3l-2.5 2.7.7 2.8M10 10V6.3L7.3 3.8l-2.8.7" />
+    </>
+  ),
+  turbine: (
+    <path d="M12 21.5V13M12 12c-1.6-2.5-1.7-6 0-9.5 1.5 3.5 1.5 7 0 9.5zM12 12c3 0 6 1.7 8.3 4.7-3.8-.3-6.8-2-8.3-4.7zM12 12c-3 0-6 1.7-8.3 4.7 3.8-.3 6.8-2 8.3-4.7z" />
+  ),
+  fan: (
+    <>
+      <circle cx="12" cy="12" r="1.6" />
+      <path d="M12 10.4C9.5 8 10 3.5 14 3.5c3 0 2.5 4.5-.7 7.5M13.6 12c3.4-1.2 7 .8 5.9 4.5-1 2.7-5-.2-6.3-3.3M11 13.3c-.7 3.4-4.2 5.7-6.9 2.9-1.9-2.2 2.7-4.2 6.3-3.7" />
+    </>
+  ),
+  winch: (
+    <>
+      <path d="M4 4v8M20 4v8M4 5.5h16M4 10.5h16M8 5.5v5M11 5.5v5M14 5.5v5" />
+      <path d="M14 10.5V16M11.5 16h5v4.5h-5z" />
+    </>
+  ),
+  // Parts of watches.
+  crown: (
+    <>
+      <path d="M2.5 12H14M14 6.5h5.5v11H14z" />
+      <path d="M14 9.3h5.5M14 12h5.5M14 14.7h5.5M8.5 9.5v5" />
+    </>
+  ),
+  ratchet: (
+    <>
+      <circle cx="10" cy="13.5" r="4.6" />
+      <circle cx="10" cy="13.5" r="6.8" strokeDasharray="2.140 2.140" strokeWidth="2.4" />
+      <path d="M20.5 4 14.7 8.2" strokeWidth="2.4" />
+    </>
+  ),
+  rotor: (
+    <>
+      <path d="M3 12a9 9 0 0 0 18 0h-3.5a5.5 5.5 0 0 1-11 0z" />
+      <path d="M6.5 12h11" />
+      <circle cx="12" cy="12" r="1.8" />
+    </>
+  ),
+  date: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <rect x="13.5" y="9.2" width="6.2" height="5.6" rx=".6" />
+      <path d="M16.2 10.8v2.4" />
+      <circle cx="12" cy="12" r="6" strokeDasharray="1.5 2" />
+    </>
+  ),
+  moon: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M14.5 7a5.5 5.5 0 1 0 2.7 7.6A4.6 4.6 0 0 1 14.5 7z" />
+    </>
+  ),
+  tourbillon: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 3v4.8M4.2 16.5l4.2-2.4M19.8 16.5l-4.2-2.4" />
+    </>
+  ),
+  reserve: (
+    <>
+      <path d="M4 17a9 9 0 1 1 16 0" />
+      <path d="M12 13 16.5 8M6 11.2l1.6.7M12 6v1.7" />
+      <circle cx="12" cy="13" r="1.3" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 type Own = keyof typeof DRAWINGS;

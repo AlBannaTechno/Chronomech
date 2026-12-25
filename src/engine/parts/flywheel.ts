@@ -2,7 +2,7 @@ import { addPart } from '../compose';
 import { MATERIALS, type MaterialId } from '../design';
 import { beyond } from './place';
 import { discInertia, fine, sizeOf, tidy } from './size';
-import type { OnArbor, SpecOf } from './types';
+import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /** A heavy rim that keeps the arbor turning evenly. */
 export interface FlywheelPart extends OnArbor {
@@ -29,8 +29,11 @@ const inertia = ({ radius, width, material }: FlywheelPart) => {
 export const flywheel: SpecOf<'flywheel'> = {
   label: 'Flywheel',
   tool: {
-    ...{ label: 'Flywheel', group: 'Couplings', kinds: ['machine'] },
+    label: 'Flywheel',
+    shelf: 'Links and couplings',
+    kinds: MACHINES,
     text: 'Its weight keeps the speed even',
+    words: 'inertia mass heavy smooth wheel',
   },
   add: (design, arborId) => {
     const u = sizeOf(design);

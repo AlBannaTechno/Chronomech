@@ -1,15 +1,18 @@
 # Chronomech
 
-A design tool for gearboxes, watch movements and clocks that runs in the browser. You start from an empty drawing in real millimetres, and place plates, bridges, arbors and gears yourself. What drives what, how fast it turns, what each tooth carries and whether anything collides follows from where the parts are.
+A design tool for gearboxes, watch movements, clocks and large machines that runs in the browser. You start from an empty drawing in real millimetres, and place plates, bridges, arbors and gears yourself. What drives what, how fast it turns, what each tooth carries and whether anything collides follows from where the parts are.
 
 - **Three views of one design**: a plan seen from above, a section along the train as watchmakers draw it, and a 3D model that lies flat like a watch on the bench, or stands. A table lists every gear and arbor.
 - **Frame**: round and rectangular plates, and bridges that keep holding their arbors when those move.
 - **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
 - **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, hands with their motion work, dial.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
+- **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
 
 Every change can be undone and is saved at once, in the browser. Published as an artifact on claude.ai, where a page has no storage, it keeps them privately for each person instead (`src/state/remote.ts`). An example is copied with its first change.
+
+The toolbar shows the usual parts. The rest is one click away under More parts, and `/` or Ctrl K finds any part, command or named thing by plain words. Speed, torque and power show as graphs on request.
 
 Escape goes back one step at a time: tool, selection, single view. Home is always at the top left, and the Back button of the browser does the same (`src/ui/navigate.ts`).
 
@@ -41,7 +44,10 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
-- `KITS` in `design.ts` holds the usual sizes for a watch, a clock and a gearbox.
+- `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
+- `KITS` in `design.ts` holds the usual sizes for a watch, a clock, a gearbox and a large machine.
+
+Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which makes the toolbar, the library and the search. Commands for the search are in `src/ui/commands.ts`.
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
 

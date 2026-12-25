@@ -2,7 +2,7 @@ import { addPart } from '../compose';
 import { friction } from '../joint';
 import { inLineWith, still } from './place';
 import { fine, sizeOf, tidy } from './size';
-import type { OnArbor, SpecOf } from './types';
+import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /** Two discs that press together: joins two arbors that stand in line, or lets them go. */
 export interface ClutchPart extends OnArbor {
@@ -19,8 +19,11 @@ export interface ClutchPart extends OnArbor {
 export const clutch: SpecOf<'clutch'> = {
   label: 'Clutch',
   tool: {
-    ...{ label: 'Clutch', group: 'Couplings', kinds: ['machine'] },
+    label: 'Clutch',
+    shelf: 'Links and couplings',
+    kinds: MACHINES,
     text: 'Joins two arbors in line, and lets them go while they turn',
+    words: 'coupling friction disconnect engage release',
   },
   add: (design, arborId) => {
     const u = sizeOf(design);

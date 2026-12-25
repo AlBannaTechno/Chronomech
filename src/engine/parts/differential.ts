@@ -2,7 +2,7 @@ import { addArbor, addPart, updateArbor } from '../compose';
 import { arborOf, type Design, KITS } from '../design';
 import { beyond } from './place';
 import { tidy } from './size';
-import type { OnArbor, SpecOf } from './types';
+import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /**
  * A cage that turns with its own arbor, with bevel gears inside that share the torque between two shafts.
@@ -56,8 +56,11 @@ function add(design: Design, arborId: string) {
 export const differential: SpecOf<'differential'> = {
   label: 'Differential',
   tool: {
-    ...{ label: 'Differential', group: 'Couplings', kinds: ['machine'] },
+    label: 'Differential',
+    shelf: 'Links and couplings',
+    kinds: MACHINES,
     text: 'Shares the torque between two shafts that may turn at different speeds, as behind a car',
+    words: 'car axle split two outputs bevel cage',
   },
   add,
   links: ['leftId', 'rightId'],

@@ -14,6 +14,7 @@ import {
   type Design,
   type HandPart,
   halfHeight,
+  isMachine,
   KITS,
   type Part,
   type Plate,
@@ -193,7 +194,7 @@ export class DesignView {
       const post = piece.add(rod(radius * k, (p.from - p.to) * k, 0, 48), STEEL);
       const head = piece.add(
         rod(radius * 0.55 * k, plate.thickness * k, (plate.thickness + radius * 0.16) * k, 40),
-        this.design.kind === 'machine' ? STEEL : BLUED,
+        isMachine(this.design) ? STEEL : BLUED,
         0.34,
       );
       for (const m of [post, head]) m.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, 0);

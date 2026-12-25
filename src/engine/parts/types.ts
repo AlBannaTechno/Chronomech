@@ -13,14 +13,37 @@ export interface OnArbor {
   at: number;
 }
 
-/** Button that puts a part on the drawing. */
+/** Shelves of the parts library, in the order in which a machine is usually designed. */
+export const SHELVES = [
+  'Edit',
+  'Frame',
+  'Arbors and gears',
+  'Links and couplings',
+  'Special motions',
+  'Power',
+  'Timekeeping',
+  'Dial and displays',
+  'Output',
+] as const;
+export type Shelf = (typeof SHELVES)[number];
+
+export const TIMED: readonly Kind[] = ['watch', 'clock'];
+export const MACHINES: readonly Kind[] = ['machine', 'large'];
+
+/** Entry in the parts library that puts a part on the drawing. */
 export interface PartTool {
   label: string;
   /** What it is for, in one line. */
   text: string;
-  group: 'Arbors and gears' | 'Couplings' | 'Power and output';
+  shelf: Shelf;
+  /** Other words that people use for it, for the search. */
+  words?: string;
+  /** Name of its picture, when that is not the kind of the part. */
+  icon?: string;
   /** Kinds of design that show it. Left out, all of them. */
-  kinds?: Kind[];
+  kinds?: readonly Kind[];
+  /** Kinds of design where it stands on the toolbar from the start. The others find it in the library. */
+  usual?: readonly Kind[];
 }
 
 /** A change to the part, or to the whole design when more than the part is involved. */

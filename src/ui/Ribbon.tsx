@@ -1,29 +1,78 @@
+import { useEffect } from 'react';
+import { usePanels } from '../state/panels';
 import { useStore } from '../state/store';
 import { Icon } from './Icon';
-import { toolsFor } from './tools';
+import { keyOf, type Shelf, type ToolEntry, toolsFor } from './tools';
 
-/** Everything that can be put on the drawing. */
+/** Shelves that stand together on the toolbar, under one name. */
+const TOGETHER: { name: string; shelves: Shelf[] }[] = [
+  { name: 'Edit', shelves: ['Edit'] },
+  { name: 'Frame', shelves: ['Frame'] },
+  { name: 'Arbors and gears', shelves: ['Arbors and gears', 'Links and couplings', 'Special motions'] },
+  { name: 'Power and output', shelves: ['Power', 'Timekeeping', 'Dial and displays', 'Output'] },
+];
+
+/** The parts that are used most for this kind of drawing, and the way to all the others. */
 export function Ribbon() {
-  const { design, tool, gear, snap, follow, pick, set } = useStore();
+  const { design, tool, gear, snap, follow, set } = useStore();
+  const { recent, sheet, finder, set: open, use } = usePanels();
+  const tools = toolsFor(design.kind);
+  const usual = tools.filter((t) => t.usual?.includes(design.kind));
+  const later = (recent[design.kind] ?? [])
+    .map((key) => tools.find((t) => keyOf(t) === key))
+    .filter((t): t is ToolEntry => t !== undefined);
+
+  // However a part was picked, it stays at hand from then on.
+  const current = tool === 'gear' ? keyOf({ tool, type: gear.type }) : tool;
+  const extra = !usual.some((t) => keyOf(t) === current);
+  useEffect(() => {
+    if (extra) use(design.kind, current);
+  }, [extra, current, design.kind, use]);
+
   return (
     <nav className="ribbon" aria-label="Tools">
-      {toolsFor(design.kind).map((group) => (
-        <fieldset key={group.name}>
-          <legend>{group.name}</legend>
-          {group.tools.map((t) => (
-            <button
-              type="button"
-              key={t.label}
-              title={t.text}
-              aria-pressed={tool === t.tool && (!t.type || gear.type === t.type)}
-              onClick={() => pick(t.tool, t.type)}
-            >
-              <Icon name={design.kind === 'clock' && t.icon === 'balance' ? 'pendulum' : t.icon} />
-              {t.label}
-            </button>
+      {TOGETHER.map((group) => {
+        const own = usual.filter((t) => group.shelves.includes(t.shelf));
+        return own.length === 0 ? null : (
+          <fieldset key={group.name}>
+            <legend>{group.name}</legend>
+            {own.map((t) => (
+              <Tool key={keyOf(t)} entry={t} />
+            ))}
+          </fieldset>
+        );
+      })}
+      <fieldset>
+        <legend>{later.length > 0 ? 'Used lately' : 'More'}</legend>
+        <span className="lately">
+          {later.map((t) => (
+            <Tool key={keyOf(t)} entry={t} />
           ))}
-        </fieldset>
-      ))}
+        </span>
+        <button
+          type="button"
+          data-tour="library"
+          title="Every part there is, with a search (press / to search from anywhere)"
+          aria-expanded={sheet === 'library'}
+          aria-pressed={sheet === 'library'}
+          onClick={() => open({ sheet: sheet === 'library' ? null : 'library' })}
+        >
+          <Icon name="library" />
+          More parts
+        </button>
+      </fieldset>
+      <fieldset>
+        <legend>Help</legend>
+        <button
+          type="button"
+          title="Say how fast it should turn, and get gears that do it"
+          aria-pressed={finder}
+          onClick={() => open({ finder: !finder })}
+        >
+          <Icon name="finder" />
+          Find gears
+        </button>
+      </fieldset>
       <fieldset>
         <legend>While moving</legend>
         <button
@@ -46,5 +95,21 @@ export function Ribbon() {
         </button>
       </fieldset>
     </nav>
+  );
+}
+
+function Tool({ entry: t }: { entry: ToolEntry }) {
+  const { design, tool, gear, pick } = useStore();
+  return (
+    <button
+      type="button"
+      title={t.text}
+      data-tour={keyOf(t)}
+      aria-pressed={tool === t.tool && (!t.type || gear.type === t.type)}
+      onClick={() => pick(t.tool, t.type)}
+    >
+      <Icon name={design.kind === 'clock' && t.icon === 'balance' ? 'pendulum' : t.icon} />
+      {t.label}
+    </button>
   );
 }

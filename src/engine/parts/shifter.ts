@@ -3,7 +3,7 @@ import { type Design, type GearPart, halfHeight, isGear, isLoose, KITS } from '.
 import type { Joint } from '../joint';
 import { beyond } from './place';
 import { fine, sizeOf, tidy } from './size';
-import type { OnArbor, SpecOf } from './types';
+import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /**
  * A sleeve that turns with its arbor and slides along it. Pushed against a gear that runs loose, its dogs
@@ -99,8 +99,11 @@ function add(design: Design, arborId: string) {
 export const shifter: SpecOf<'shifter'> = {
   label: 'Shifter',
   tool: {
-    ...{ label: 'Shifter', group: 'Couplings', kinds: ['machine'] },
+    label: 'Shifter',
+    shelf: 'Links and couplings',
+    kinds: MACHINES,
     text: 'Changes gear: catches one of two gears that run loose on its arbor',
+    words: 'gear lever dog clutch synchroniser speed change manual gearbox',
   },
   add,
   halfHeight: (p) => p.width / 2,

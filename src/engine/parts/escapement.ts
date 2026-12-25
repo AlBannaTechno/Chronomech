@@ -2,7 +2,7 @@ import { addEscapement } from '../compose';
 import type { Disc } from '../frame';
 import { balanceRim, escapementPoints } from '../regulator';
 import { fine } from './size';
-import type { Field, OnArbor, SpecOf } from './types';
+import { type Field, type OnArbor, type SpecOf, TIMED } from './types';
 
 export interface EscapementPart extends OnArbor {
   kind: 'escapement';
@@ -27,8 +27,13 @@ const BEATS = [14400, 18000, 19800, 21600, 25200, 28800, 36000];
 export const escapement: SpecOf<'escapement'> = {
   label: 'Escapement',
   tool: {
-    ...{ label: 'Escapement', group: 'Power and output', kinds: ['watch', 'clock'] },
+    label: 'Escapement',
+    shelf: 'Timekeeping',
+    kinds: TIMED,
+    usual: TIMED,
+    icon: 'balance',
     text: 'Lets the train go one tooth at a time, in step with the balance or pendulum',
+    words: 'balance wheel lever pendulum anchor pallet regulator tick',
   },
   add: addEscapement,
   halfHeight: (p) => p.width / 2,

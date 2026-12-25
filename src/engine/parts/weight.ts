@@ -16,9 +16,11 @@ export const weight: SpecOf<'weight'> = {
   label: 'Weight',
   tool: {
     label: 'Weight',
-    group: 'Power and output',
+    shelf: 'Power',
     kinds: ['clock'],
+    usual: ['clock'],
     text: 'Pulls on a cord around a drum',
+    words: 'drum cord rope gravity power',
   },
   add: addWeight,
   halfHeight: (p) => p.height / 2,

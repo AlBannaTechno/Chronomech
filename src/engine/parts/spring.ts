@@ -1,7 +1,7 @@
 import { addSpring } from '../compose';
 import { fine } from './size';
 import { runsDown } from './store';
-import type { OnArbor, SpecOf } from './types';
+import { type OnArbor, type SpecOf, TIMED } from './types';
 
 export interface SpringPart extends OnArbor {
   kind: 'spring';
@@ -17,8 +17,13 @@ export interface SpringPart extends OnArbor {
 export const spring: SpecOf<'spring'> = {
   label: 'Mainspring',
   tool: {
-    ...{ label: 'Mainspring', group: 'Power and output', kinds: ['watch', 'clock'] },
+    label: 'Mainspring',
+    shelf: 'Power',
+    kinds: TIMED,
+    usual: ['watch'],
+    icon: 'wind',
     text: 'Stores the power, in a barrel that turns with its arbor',
+    words: 'barrel coil energy power reserve',
   },
   add: addSpring,
   halfHeight: (p) => p.height / 2,

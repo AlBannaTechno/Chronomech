@@ -10,6 +10,7 @@ import {
   type GearType,
   halfHeight,
   isGear,
+  isMachine,
   isSource,
   KITS,
   type MaterialId,
@@ -41,6 +42,7 @@ import {
 import { PINION, pitchRadius, STANDARD_PRESSURE_ANGLE } from './gear';
 import { plateDistance, plateReach } from './outline';
 import { linksOf, relinked, specOf } from './parts';
+import { sizeOf } from './parts/size';
 import { escapementPoints } from './regulator';
 import { cutsPlate, lyingDistance, type Solid, solidOf, solidsOf, solidsTouch } from './solids';
 import { add, along, axisOf, closest, dot, length, sub } from './space';
@@ -313,7 +315,7 @@ export function addPlate(
   const plate: Plate = {
     ...{ id, role, shape, x: tidy(at.x), y: tidy(at.y), z: 0, thickness: kit.plate.thickness },
     name: role === 'dial' ? 'Dial' : first ? 'Main plate' : nextName(design, 'Plate'),
-    material: design.kind === 'machine' ? 'steel' : 'brass',
+    material: design.kind === 'large' ? 'oak' : isMachine(design) ? 'steel' : 'brass',
   };
   const put = (base: Design): Made => ({ design: { ...base, plates: [...base.plates, plate] }, id });
   if (role === 'dial') {
@@ -465,7 +467,7 @@ export function addBridge(design: Design, staffIds: string[], feet?: Point[]): M
       points: all.map((p) => ({ x: tidy(p.x - origin.x), y: tidy(p.y - origin.y) })),
       radius: kit.bridge.radius,
     },
-    ...{ z: tidy(z), thickness: kit.bridge.thickness, material: 'nickel' },
+    ...{ z: tidy(z), thickness: kit.bridge.thickness, material: design.kind === 'large' ? 'oak' : 'nickel' },
   });
   const made = { ...make(start), z: tidy(bridgeHeight(inside, make(start), start)) };
   const next = liftFront(design, made);
@@ -690,7 +692,8 @@ export const gearSettings = (design: Design, type: GearType = 'spur'): GearSetti
 
 export const defaultMaterial = (design: Design, type: GearType, teeth: number): MaterialId => {
   if (type === 'worm' || teeth <= PINION + 6) return 'steel';
-  return design.kind === 'machine' ? 'bronze' : 'brass';
+  if (design.kind === 'large') return 'iron';
+  return isMachine(design) ? 'bronze' : 'brass';
 };
 /** A pinion is made longer than the wheel it meets. */
 export const defaultWidth = (design: Design, type: GearType, teeth: number, module: number) => {
@@ -901,7 +904,7 @@ export function gearSpot(
   if (gear.type === 'worm') {
     const free = insideHeight(design, spot, outerRadius(gear), 2 * outerRadius(gear));
     // High enough for the motor that will turn it.
-    const least = design.kind === 'machine' ? floorOf(design) + 33 + KITS.machine.gap : 0;
+    const least = isMachine(design) ? floorOf(design) + 33 * sizeOf(design) + KITS[design.kind].gap : 0;
     return { ...spot, gear, ...none, lying: { angle: 0, z: Math.max(free, least) } };
   }
   gear.at = insideHeight(design, spot, outerRadius(gear), gear.width);
@@ -1077,7 +1080,7 @@ export function gearName(design: Design, gear: Pick<GearPart, 'type' | 'teeth'>)
   if (gear.type === 'worm') return nextName(design, 'Worm');
   if (gear.type === 'internal') return nextName(design, 'Ring');
   if (gear.type === 'bevel') return nextName(design, 'Bevel');
-  if (design.kind === 'machine') return nextName(design, 'Gear');
+  if (isMachine(design)) return nextName(design, 'Gear');
   return nextName(design, gear.teeth <= PINION ? 'Pinion' : 'Wheel');
 }
 

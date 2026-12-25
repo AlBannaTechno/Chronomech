@@ -20,8 +20,11 @@ const RAD = Math.PI / 30;
 export const crank: SpecOf<'crank'> = {
   label: 'Crank handle',
   tool: {
-    ...{ label: 'Crank handle', group: 'Power and output', kinds: ['machine', 'clock'] },
+    label: 'Crank handle',
+    shelf: 'Power',
+    kinds: ['machine', 'large', 'clock'],
     text: 'Turns the arbor by hand, at a steady pace',
+    words: 'handle hand manual turn power',
   },
   add: (design, arborId) => {
     const u = Math.max(0.35, sizeOf(design));

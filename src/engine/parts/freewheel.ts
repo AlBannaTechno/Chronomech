@@ -4,7 +4,7 @@ import { Train } from '../train';
 import { halves } from './clutch';
 import { inLineWith, still } from './place';
 import { fine, sizeOf, tidy } from './size';
-import type { OnArbor, SpecOf } from './types';
+import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /** Drives in one direction only. When its output runs ahead, it lets go, like the hub of a bicycle. */
 export interface FreewheelPart extends OnArbor {
@@ -19,8 +19,11 @@ export interface FreewheelPart extends OnArbor {
 export const freewheel: SpecOf<'freewheel'> = {
   label: 'Freewheel',
   tool: {
-    ...{ label: 'Freewheel', group: 'Couplings', kinds: ['machine'] },
+    label: 'Freewheel',
+    shelf: 'Links and couplings',
+    kinds: MACHINES,
     text: 'Drives in one direction and runs free in the other',
+    words: 'one-way clutch overrunning sprag bicycle ratchet',
   },
   add: (design, arborId) => {
     const u = sizeOf(design);

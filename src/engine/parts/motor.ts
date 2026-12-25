@@ -1,5 +1,5 @@
 import { addMotor } from '../compose';
-import type { OnArbor, SpecOf } from './types';
+import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 export interface MotorPart extends OnArbor {
   kind: 'motor';
@@ -14,7 +14,14 @@ const RAD = Math.PI / 30;
 
 export const motor: SpecOf<'motor'> = {
   label: 'Motor',
-  tool: { label: 'Motor', group: 'Power and output', kinds: ['machine'], text: 'Drives the arbor' },
+  tool: {
+    label: 'Motor',
+    shelf: 'Power',
+    kinds: MACHINES,
+    usual: MACHINES,
+    text: 'Drives the arbor',
+    words: 'electric engine drive power source',
+  },
   add: addMotor,
   halfHeight: () => 31,
   reach: () => 33,
