@@ -59,6 +59,7 @@ import { lyingSpan, mainPlate } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
 import { linksOf, specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
+import { usualSteel } from '../engine/strong/bearing';
 import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
 import { type Tool, useShown, useStore } from '../state/store';
@@ -72,9 +73,12 @@ import { Acts } from './parts/Acts';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
 import { Controls, PartFields } from './parts/fields';
 import { Setting } from './parts/setting';
+import { StrengthBlock, Weakness } from './Strength';
 import { keyOf, madeBy, stepsOf, TOOLS } from './tools';
 
 const DEG = 180 / Math.PI;
+/** What shafts are made of. */
+const RODS: MaterialId[] = ['carbon', 'alloy', 'case', 'steel', 'stainless', 'titanium', 'brass', 'oak'];
 const materials = (Object.keys(MATERIALS) as MaterialId[]).map((id) => ({
   value: id,
   label: MATERIALS[id].name,
@@ -228,6 +232,7 @@ function Overview({ design }: { design: Design }) {
       {!empty && <Controls design={design} />}
       {!empty && <Setting design={design} />}
       {!empty && <Performance design={design} />}
+      {!empty && <StrengthBlock design={design} />}
       {!empty && <PowerDetails design={design} />}
       {!empty && <Size design={design} />}
     </>
@@ -684,6 +689,7 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
     <>
       <Head {...{ design, id: arbor.id, kind: arbor.lying ? 'Arbor, lying flat' : 'Arbor' }} />
       <Issues design={design} ids={[arbor.id]} />
+      <Weakness design={design} id={arbor.id} />
       {off && (
         <section className="fix">
           <Act
@@ -730,6 +736,12 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
           <Fact label="Turns in">{staff.bearings.map((b) => b.name).join(', ')}</Fact>
         )}
         <More>
+          <SelectField
+            label="Material"
+            value={arbor.material ?? usualSteel(design.kind)}
+            options={materials.filter((m) => RODS.includes(m.value) || m.value === arbor.material)}
+            onChange={(material) => change({ material })}
+          />
           {!arbor.lying && arbor.hold !== 'sleeve' && others.length > 0 && (
             <SelectField
               label="Keep in line with"
@@ -835,6 +847,7 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
     <>
       <Head design={design} id={part.id} kind={kind} />
       <Issues design={design} ids={[part.id]} />
+      <Weakness design={design} id={part.id} />
       {part.kind === 'gear' ? (
         <GearFields {...{ design, gear: part, change, height, seat }} />
       ) : (
@@ -846,6 +859,7 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
         </Block>
       )}
       <Setting design={design} part={part} />
+      {part.kind === 'planetary' && <GearDetails design={design} id={part.id} />}
       <Position design={design} arbor={arbor} />
       <Block title="Motion">
         <Motion design={design} body={bodyOf(part)} />

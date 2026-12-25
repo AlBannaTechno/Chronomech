@@ -3,7 +3,7 @@
 A design tool for gearboxes, watch movements, clocks and large machines that runs in the browser. You start from an empty drawing in real millimetres, and place plates, bridges, arbors and gears yourself. What drives what, how fast it turns, what each tooth carries and whether anything collides follows from where the parts are.
 
 - **Three views of one design**: a plan seen from above, a section along the train as watchmakers draw it, and a 3D model that lies flat like a watch on the bench, or stands. A table lists every gear and arbor. The edges between the views can be dragged.
-- **Looking inside**: the 3D model can be cut open, its frame made clear or hidden, and its parts coloured by speed or torque.
+- **Looking inside**: the 3D model can be cut open, its frame made clear or hidden, and its parts coloured by speed, torque or strength.
 - **Frame**: round and rectangular plates, and bridges that keep holding their arbors when those move. The main plate of a machine can have walls around it, as a housing.
 - **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
 - **Other ways to drive**: belts, chains, racks, cranks with a slider, cams, Geneva drives, differentials, shifters, clutches, freewheels and flywheels.
@@ -17,6 +17,7 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Governors**: two spinning balls that close the valve of a steam engine, a motor or a water wheel. Droop and hunting follow from their weights, the oil that damps them and the flywheel.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
+- **Strength**: what gives way first and after how long, for teeth, arbors and bearings, by the hours it runs each day. Buttons for a better metal, a wider gear, a larger module or a thicker arbor have been worked out again before they are offered, and name the life they lead to.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
 - **Files** (Ctrl or Cmd E): the design itself as a file that opens again, a drawing sheet with title block to print or keep as a PDF, a parts list, DXF outlines, STL bodies, an SVG plan and a picture.
 
@@ -55,6 +56,7 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `parts/works.ts` holds what a mechanism of many flat pieces is made of (`Flat`). A part that gives its `flats` is drawn in the plan and the section, built in 3D, printed and checked for clashes from that one list.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
 - `inner.ts` holds the wheels inside of parts. They are not saved: they follow from the design, one part after the other, each in the room that is left (`parts/inner.ts` finds it, `keyless.ts`, `winder.ts`, `gauge.ts` and `moon.ts` lay them out). `discsOf` leaves them out, so nothing makes room for them, and `allDiscs` counts them in, for clashes and the pointer. `setting.ts` knows which wheels slip and which go along when the hands are set.
+- `strength.ts` puts the full load on every tooth, arbor and bearing, and `strong/` rates them: `metals.ts` (what each material bears, with sources), `teeth.ts` (ISO 6336 and AGMA 2001 in short), `worm.ts` (DIN 3996 in short), `shaft.ts` (bending, twisting and fatigue after Shigley), `bearing.ts` (ISO 281 for balls, pressure and wear for holes), `life.ts` (the same in words) and `improve.ts` (changes that help). It runs once for each version of a design, and `test/strength.test.ts` holds it to worked examples from textbooks.
 - `housing.ts` makes the walls around a main plate.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
@@ -90,8 +92,11 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 
 - One escapement in a train. Several motors can share one.
 - Bevel gears meet at a right angle, and worms cross at one.
-- Tooth strength is bending only, by the Lewis formula with handbook values. It is a first check, not a certificate.
-- Arbors, plates and teeth are rigid. A spur mesh keeps 98% of the power it carries, a planetary stage 97%, and a worm what its thread angle allows.
+- Strength is a first check with handbook values for a usual batch of each metal, not a certificate. Wear in practice is easily three times more or less than what it says. It counts every hour as one at full load, and aims at ten years of use.
+- Teeth are rated for bending, crumbling faces and wear. Scuffing, which depends on the oil, is left out, and so is dirt in a clock. A worm wheel counts as cut to wrap around its worm, also when it is drawn as a plain gear.
+- Not rated: the gears inside a differential, the wheels inside of watch parts, strain wave and cycloidal drives beyond what their panels say, racks, belts and chains themselves, cams, Geneva drives, sliders, plates, screws and keys. In a gear shifter only the gear chosen now carries a load.
+- Belts and chains bend their arbors by their pull. The weight of the gears, and the forces of a slider, cam or rack do not. Arbors are taken as equally thick all along, also in a watch, where the pivots are thinner.
+- How far an arbor bends is shown, but it does not change how the teeth meet and is not judged. Otherwise arbors, plates and teeth are rigid. A spur mesh keeps 98% of the power it carries, a planetary stage 97%, and a worm what its thread angle allows.
 - Playback speed slows the picture of a gearbox, not its physics.
 - The wheels inside of parts look for a free place, but nothing makes way for them, and they need no bridge: their pins end in the nearest plate, if there is one. Without room they are left out. The part works as before, its panel says so and offers to make room.
 - The rotor winds as much as it would on an average wrist. On the screen it swings more than that, so its reversing wheels are livelier than the slow wheels after them. The clicks inside of the reversing wheels are not drawn.
@@ -107,4 +112,3 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - Strain wave and cycloidal drives lose what catalogues give as typical. The stress in the thin cup is a simple bending formula, and the teeth of both drives are taken to be stiff.
 - Arbors do not travel, so a robot arm has one joint. An elbow at the end of an arm is not possible yet.
 - The stone under a mill is drawn by itself and is not a part.
-- The pull of a belt or chain does not bend its arbors yet.

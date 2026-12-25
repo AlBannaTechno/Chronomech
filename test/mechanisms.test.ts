@@ -404,7 +404,8 @@ describe('strength', () => {
     expect(s?.torque).toBeCloseTo(1 / 3 / 0.98, 3);
     expect(s?.forces.along).toBeCloseTo((1000 / 3 / 0.98 / 20) as number, 2);
     expect(s?.forces.apart).toBeCloseTo((s?.forces.along as number) * Math.tan(20 * (Math.PI / 180)), 6);
-    expect(strains.get(idle.id)?.torque).toBeCloseTo(0, 6);
+    // Nothing is taken from the idle one, so nothing in it can give way.
+    expect(strains.get(idle.id)).toBeUndefined();
     const [low, high] = arbors.get(pinion.arborId)?.bearings ?? [];
     const force = Math.hypot(s?.forces.along as number, s?.forces.apart as number);
     // It sits a fifth of the way up.

@@ -119,6 +119,8 @@ export function changeBetween(before: Design, after: Design): Change {
     if (less.length > 0) return once(`${off} ${several(less)}`);
   }
   if (before.pose !== after.pose) return once(after.pose === 'flat' ? 'Laid it flat' : 'Stood it up');
+  if (before.hoursPerDay !== after.hoursPerDay)
+    return { text: `Runs ${after.hoursPerDay ?? 'the usual'} hours a day`, key: 'hours' };
   if (before.name !== after.name) return once(`Named it ${after.name}`);
   return once('Changed the design');
 }

@@ -13,6 +13,10 @@ export const FILL: Record<MaterialId, string> = {
   polymer: '#e6e1da',
   iron: '#c4c0ba',
   oak: '#dcc3a0',
+  carbon: '#cfcbc4',
+  alloy: '#d1cec7',
+  case: '#d8d5cf',
+  stainless: '#dcdad5',
 };
 /** Cast iron, the lining of a clutch, and blued steel. */
 export const CAST = '#c9c0b5';

@@ -17,7 +17,7 @@ import {
 } from 'three/webgpu';
 import type { Design } from '../engine/design';
 import { analyse } from '../state/analysis';
-import { flowOf, type Paint } from '../state/flow';
+import { type Paint, paintOf } from '../state/flow';
 import { press } from '../state/press';
 import { type Angle, centreOnSelection, useStore } from '../state/store';
 import { onAwake } from './awake';
@@ -243,7 +243,7 @@ export class Viewport {
   private applyPaint() {
     const { design, paint } = useStore.getState();
     this.painted = paint;
-    this.view?.paint(paint === 'metal' ? null : flowOf(design, paint).colour);
+    this.view?.paint(paintOf(design, paint));
   }
 
   /** Cuts the model open where the slider is. */

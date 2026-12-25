@@ -20,6 +20,8 @@ import { plateOutline } from '../outline';
 import { specOf } from '../parts';
 import { gearOf } from '../parts/inner';
 import { escapementSpec } from '../regulator';
+import { usualSteel } from '../strong/bearing';
+import { metalsOf } from '../strong/sets';
 import { areaOf, volumeOf } from './body';
 import { holesOf, planetPin } from './plan';
 
@@ -67,12 +69,13 @@ export function partsList(design: Design): Row[] {
       const staff = staffs.find((s) => s.id === a.id);
       const span = a.lying ? lyingSpan(design, a) : { from: staff?.from ?? 0, to: staff?.to ?? 0 };
       const long = span.to - span.from;
+      const rod = MATERIALS[a.material ?? usualSteel(design.kind)];
       const [d, host] = [a.diameter, a.on ? design.arbors.find((o) => o.id === a.on) : undefined];
       const hole = host ? (host.diameter / 2) ** 2 : 0;
       return {
-        ...{ id: a.id, name: a.name, what: host ? 'Pipe' : 'Arbor', material: 'Steel' },
+        ...{ id: a.id, name: a.name, what: host ? 'Pipe' : 'Arbor', material: rod.name },
         size: `Ø ${plain(d)}${host ? ` / ${plain(host.diameter)}` : ''} × ${plain(long)}`,
-        mass: grams(Math.PI * Math.max(0, (d / 2) ** 2 - hole) * long, steel.density),
+        mass: grams(Math.PI * Math.max(0, (d / 2) ** 2 - hole) * long, rod.density),
       };
     }),
     ...design.parts.flatMap((p) => partItems(design, p)),
@@ -151,6 +154,7 @@ function partItems(design: Design, part: Part): Item[] {
     case 'gear':
       return [gearItem(part, bore, onWorm(design, part))];
     case 'planetary': {
+      const metals = metalsOf(part);
       const wheel = (name: string, teeth: number, material: MaterialId, ring = false) =>
         gearItem(
           {
@@ -161,9 +165,9 @@ function partItems(design: Design, part: Part): Item[] {
           name === 'planet' ? planetPin(part) : bore,
         );
       return [
-        wheel('sun', part.sun, 'steel'),
-        ...Array.from({ length: part.planets }, () => wheel('planet', part.planet, 'brass')),
-        wheel('ring', ringOfPlanetary(part), 'nickel', true),
+        wheel('sun', part.sun, metals.sun),
+        ...Array.from({ length: part.planets }, () => wheel('planet', part.planet, metals.planet)),
+        wheel('ring', ringOfPlanetary(part), metals.ring, true),
       ];
     }
     case 'escapement': {

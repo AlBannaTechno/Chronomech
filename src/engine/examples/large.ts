@@ -1,4 +1,12 @@
-import { addMotionWork, addPlanetary, addPlate, rename, updatePart, updatePlate } from '../compose';
+import {
+  addMotionWork,
+  addPlanetary,
+  addPlate,
+  rename,
+  updateArbor,
+  updatePart,
+  updatePlate,
+} from '../compose';
 import type { Design } from '../design';
 import { Drawing } from './drawing';
 
@@ -80,15 +88,21 @@ export function windTurbine(): Design {
   const housing = { type: 'rect', width: 2600, height: 1500 } as const;
   castIron(d, d.take(addPlate(d.design, housing, { x: 500, y: 0 }), 'Rear housing'));
   const sun = d.arbor(0, 0, 'Sun shaft');
-  const helical = { type: 'helical' as const, ...STEEL };
-  const first = d.on(sun, 'Middle wheel', 82, 12, { ...helical, width: 230 });
+  // The sizes are those of a gearbox for 750 kW. Only teeth with a hard skin last in it.
+  const helical = { type: 'helical' as const, material: 'case' as const };
+  const alloy = (id: string, diameter: number) => {
+    d.design = updateArbor(d.design, id, { diameter, material: 'alloy' });
+  };
+  const first = d.on(sun, 'Middle wheel', 82, 13, { ...helical, width: 230 });
   const middle = d.beside(first.id, 0, 'Middle pinion', 23, { ...helical, width: 230 });
   d.design = rename(d.design, middle.arbor, 'Middle shaft');
-  const second = d.on(middle.arbor, 'Fast wheel', 88, 8, { ...helical, width: 170 });
+  const second = d.on(middle.arbor, 'Fast wheel', 88, 9, { ...helical, width: 170 });
   const fast = d.beside(second.id, 0, 'Fast pinion', 22, { ...helical, width: 170 });
   d.design = rename(d.design, fast.arbor, 'Generator shaft');
   const stage = d.take(addPlanetary(d.design, sun), 'Planetary stage');
-  d.design = updatePart(d.design, stage, { sun: 21, planet: 39, module: 10, width: 230, at: 760 });
+  d.design = updatePart(d.design, stage, {
+    ...{ sun: 21, planet: 39, module: 11, width: 320, at: 820, material: 'case' },
+  });
   const part = d.design.parts.find((p) => p.id === stage);
   const slow = part?.kind === 'planetary' ? part.outId : sun;
   d.design = rename(d.design, slow, 'Rotor shaft');
@@ -100,6 +114,10 @@ export function windTurbine(): Design {
   // It stands behind the housing, out of the way of the blades.
   d.design = updatePart(d.design, generator, { at: -400 });
   d.part('turbine', slow, 'Rotor');
+  alloy(sun, 180);
+  alloy(middle.arbor, 190);
+  alloy(fast.arbor, 145);
+  alloy(slow, 360);
   return d.design;
 }
 

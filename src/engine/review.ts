@@ -32,8 +32,9 @@ import {
 } from './regulator';
 import { cutsPlate, solidsOf } from './solids';
 import { along, axisOf } from './space';
-import { torqueOn, workOf } from './strength';
-import { type Train, toothLoad } from './train';
+import { DAYS, hoursPerDay, strengthFor, workOf } from './strength';
+import { happens, ownerOf } from './strong/life';
+import type { Train } from './train';
 
 /** Something an engineer would mark on the drawing. */
 export interface Issue {
@@ -110,23 +111,12 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     if (arbor && g.type !== 'internal' && g.type !== 'worm' && arbor.diameter / 2 > rootRadius(g) * 0.95)
       say(
         'error',
-        `${arbor.name} is too thick for ${g.name}. It can be ${(rootRadius(g) * 1.7).toPrecision(2)} mm at most.`,
+        `${arbor.name} is too thick for ${g.name}. It can be ${Number((rootRadius(g) * 1.7).toPrecision(2))} mm at most.`,
         arbor.id,
         g.id,
       );
   }
-  if (train.conflicts.length === 0) {
-    const works = workOf(design, train);
-    for (const g of gears) {
-      const { safety, stress } = toothLoad(g, g.type === 'worm' ? 0 : torqueOn(g, train, works));
-      if (safety < 1.5)
-        say(
-          safety < 1 ? 'error' : 'warning',
-          `The teeth of ${g.name} ${safety < 1 ? 'would break' : 'are near their limit'}: ${Math.round(stress)} MPa. Make them wider or larger, or use a stronger material.`,
-          g.id,
-        );
-    }
-  }
+  if (train.conflicts.length === 0) weakness(design, train, say);
 
   for (const source of sources) {
     if (source.kind !== 'spring' && source.kind !== 'weight') continue;
@@ -201,6 +191,29 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     return `${gain > 0 ? 'gains' : 'loses'} ${time} a day`;
   }
 }
+
+/** What would break or wear out before it has been of any use. */
+function weakness(design: Design, train: Train, say: Say) {
+  const perDay = hoursPerDay(design);
+  const soon = strengthFor(design, train).weak.filter((w) => w.hours <= SOON * DAYS * perDay);
+  const lists = [soon.filter((w) => w.hours === 0), soon.filter((w) => w.hours > 0)];
+  lists.forEach((list, i) => {
+    const [first] = list;
+    if (!first) return;
+    // The list of what gives way first has the others, each with what would help.
+    const more = list.length - 1;
+    const others =
+      more > 0 ? ` ${more} more ${more === 1 ? 'thing does' : 'things do'} not last either.` : '';
+    const helps = first.mode === 'heats' ? ' Take more starts or a larger module.' : '';
+    say(
+      i === 0 ? 'error' : 'warning',
+      `${first.name}: ${happens(first, perDay)}.${helps}${others}`,
+      ...new Set(list.map(ownerOf)),
+    );
+  });
+}
+/** Years. */
+const SOON = 1;
 
 type Say = (level: Issue['level'], text: string, ...parts: string[]) => void;
 

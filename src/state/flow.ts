@@ -1,10 +1,11 @@
 import type { Design } from '../engine/design';
 import { bodyOf } from '../engine/design';
 import { periodOf } from '../engine/regulator';
+import { ownerOf } from '../engine/strong/life';
 import { analyse } from './analysis';
 
 /** What the colours of the 3D model stand for. */
-export type Paint = 'metal' | 'speed' | 'torque';
+export type Paint = 'metal' | 'speed' | 'torque' | 'strength';
 
 /** From little to much. Each step is darker than the one before, so that it also reads without colour. */
 const STEPS = ['#f1e4bd', '#e3bd74', '#cc8b4a', '#a35a35', '#6b3529'];
@@ -50,3 +51,30 @@ export function flowOf(design: Design, paint: 'speed' | 'torque'): Flow {
   };
   return { colour, range, steps: STEPS };
 }
+
+/** How much more load a part could take, in steps that anybody can tell apart. */
+export const SPARE = [
+  { from: 0, colour: '#9c4a34', label: 'too weak' },
+  { from: 1, colour: '#d9a441', label: '1 to 1.5 times' },
+  { from: 1.5, colour: '#c3bb7c', label: '1.5 to 3 times' },
+  { from: 3, colour: '#8fa58c', label: '3 times or more' },
+];
+
+/** The colour of the weakest thing about a part or an arbor. Null for what carries nothing. */
+export function spareOf(design: Design): (id: string) => string | null {
+  const { train, strength } = analyse(design);
+  const least = new Map<string, number>();
+  if (train.conflicts.length === 0)
+    for (const w of strength().weak) {
+      const id = ownerOf(w);
+      least.set(id, Math.min(w.spare, least.get(id) ?? Number.POSITIVE_INFINITY));
+    }
+  return (id) => {
+    const spare = least.get(id);
+    return spare === undefined ? null : (SPARE.findLast((s) => spare >= s.from)?.colour ?? null);
+  };
+}
+
+/** The colours for the 3D model, or null for the metals themselves. */
+export const paintOf = (design: Design, paint: Paint) =>
+  paint === 'metal' ? null : paint === 'strength' ? spareOf(design) : flowOf(design, paint).colour;

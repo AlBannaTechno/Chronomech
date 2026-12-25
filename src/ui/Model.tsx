@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { isGear, type Kind, nameOf, type Point } from '../engine/design';
+import { WANTED_YEARS } from '../engine/strength';
 import { Viewport } from '../scene/Viewport';
 import { camera } from '../state/files';
-import { flowOf, type Paint } from '../state/flow';
+import { flowOf, type Paint, SPARE } from '../state/flow';
 import { type Angle, type Cover, centreOnSelection, useStore } from '../state/store';
 import { duration, significant, torque } from './format';
 import { Icon } from './Icon';
@@ -189,12 +190,13 @@ function Look() {
             onChange={(e) => set({ explode: Number(e.target.value) })}
           />
         </label>
-        <label title="Colour every part by how fast it turns, or by how much torque it carries">
+        <label title="Colour every part by how fast it turns, how much torque it carries, or how strong it is">
           <span>Colours</span>
           <select value={paint} onChange={(e) => set({ paint: e.target.value as Paint })}>
             <option value="metal">Metal</option>
             <option value="speed">Speed</option>
             <option value="torque">Torque</option>
+            <option value="strength">Strength</option>
           </select>
         </label>
         <button type="button" onClick={() => edit({ ...design, pose: flat ? 'upright' : 'flat' })}>
@@ -209,6 +211,20 @@ function Look() {
 function Legend() {
   const { design, paint } = useStore();
   if (paint === 'metal') return null;
+  if (paint === 'strength')
+    return (
+      <figure className="legend">
+        <figcaption>How many times its load a part could take, for {WANTED_YEARS} years</figcaption>
+        <div className="scale">
+          {SPARE.map((s) => (
+            <Fragment key={s.label}>
+              <i style={{ background: s.colour }} />
+              <span>{s.label}</span>
+            </Fragment>
+          ))}
+        </div>
+      </figure>
+    );
   const { range, steps } = flowOf(design, paint);
   const say = (v: number) => {
     if (paint === 'torque') return torque(v).join(' ');

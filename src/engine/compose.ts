@@ -1358,6 +1358,12 @@ export function addSpring(design: Design, arborId: string): Made {
   const base = {
     ...free,
     parts: free.parts.map((p) => (isGear(p) && p.arborId === arborId ? { ...p, spokes: 0 } : p)),
+    // The arbor of a barrel takes the whole pull of the spring, which would bend one of the usual thickness.
+    arbors: free.arbors.map((a) =>
+      a.id === arborId && design.kind === 'watch' && a.diameter === KITS.watch.arbor
+        ? { ...a, diameter: 0.8 }
+        : a,
+    ),
   };
   const arbor = arborOf(base, arborId);
   const wheel = partsOn(base, arborId)

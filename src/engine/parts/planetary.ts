@@ -1,5 +1,5 @@
 import { addArbor, addPlanetary } from '../compose';
-import { arborOf, type Design, partsOn } from '../design';
+import { arborOf, type Design, MATERIALS, type MaterialId, partsOn } from '../design';
 import type { Joint } from '../joint';
 import { fine } from './size';
 import { type Field, MACHINES, type OnArbor, type SpecOf } from './types';
@@ -22,6 +22,8 @@ export interface PlanetaryPart extends OnArbor {
   planets: number;
   module: number;
   width: number;
+  /** Of all its gears. Left out: a steel sun, brass planets and a ring of nickel silver. */
+  material?: MaterialId;
 }
 
 const EFFICIENCY = 0.97;
@@ -78,7 +80,7 @@ export const planetary: SpecOf<'planetary'> = {
     module: [1e-3, 1e3],
     width: [1e-4, 1e5],
   },
-  choices: () => ({ 'held?': ['sun', 'ring', 'carrier', 'none'] }),
+  choices: () => ({ 'held?': ['sun', 'ring', 'carrier', 'none'], 'material?': Object.keys(MATERIALS) }),
   halfHeight: (p) => p.width / 2,
   reach: (p) => (p.module * ringOfPlanetary(p)) / 2 + 3.4 * p.module,
   joints: (p) => {
@@ -159,6 +161,15 @@ export const planetary: SpecOf<'planetary'> = {
         to: (module) => ({ module }),
       },
       { type: 'number', ...fine(design), label: 'Width', value: p.width, to: (width) => ({ width }) },
+      {
+        type: 'choice',
+        ...{ label: 'Material', value: p.material ?? '' },
+        options: [
+          { value: '', label: 'Steel, brass and nickel silver' },
+          ...Object.entries(MATERIALS).map(([value, m]) => ({ value, label: m.name })),
+        ],
+        to: (v) => ({ material: v === '' ? undefined : (v as MaterialId) }),
+      },
       {
         type: 'check',
         ...{ label: 'Stepped planets, with two gears each', value: p.step !== undefined },
