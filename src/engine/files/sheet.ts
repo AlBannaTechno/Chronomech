@@ -419,7 +419,7 @@ function viewsOf(
 
 function stacksOf(design: Design, rows: Row[], flipped: boolean): Stack[] {
   const numbers = (ids: string[]) =>
-    rows.filter((r) => r.ids.some((id) => ids.includes(id))).map((r) => r.no);
+    rows.filter((r) => !r.inner && r.ids.some((id) => ids.includes(id))).map((r) => r.no);
   const stacks: Stack[] = [];
   const base = mainPlate(design);
   for (const p of design.plates) {
@@ -770,8 +770,8 @@ function tablesOf(
     rows
       .filter((r) => r.module !== undefined)
       .map((r) => {
-        const gear = design.parts.filter(isGear).find((g) => r.ids.includes(g.id));
-        const shape = gear?.profile === 'watch' ? 'Watch' : 'Involute 20°';
+        const gear = r.inner ? undefined : design.parts.filter(isGear).find((g) => r.ids.includes(g.id));
+        const shape = gear?.profile === 'watch' || r.inner ? 'Watch' : 'Involute 20°';
         const slant = r.helix ? `, ${Math.abs(r.helix)}° ${r.helix > 0 ? 'right' : 'left'}` : '';
         return [
           ...[String(r.no), r.name, r.what, String(r.teeth), plain(r.module ?? 0)],

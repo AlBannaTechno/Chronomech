@@ -78,6 +78,12 @@ export const TERMS: Term[] = [
     'pawl catch winding',
   ),
   term(
+    'Crown',
+    'The knob on the side of a watch. Pushed in, it winds the mainspring. Pulled out by a small step, it lets go of the spring and turns the hands instead.',
+    ['The crown is'],
+    'knob stem keyless winder pull push set',
+  ),
+  term(
     'Cutoff',
     'The part of its way that the piston gets fresh steam. After that, the steam in the cylinder goes on pushing as it spreads. Shorter saves steam, longer gives more push.',
     ['Steam comes in for'],
@@ -276,6 +282,12 @@ export const TERMS: Term[] = [
     'strength factor break strong',
   ),
   term(
+    'Setting train',
+    'The small wheels between the crown and the hands. The pipe that carries the minute hand is only pressed onto its arbor, so the crown can turn it while the rest of the watch keeps running.',
+    ['Setting train', 'The hands show'],
+    'set time hands cannon pinion slip keyless',
+  ),
+  term(
     'Side gears',
     'The two gears inside a differential that sit on its two shafts.',
     ['Teeth of the side gears', 'Teeth between them', 'Length of the cage', 'Torque to each shaft'],
@@ -363,6 +375,12 @@ export const TERMS: Term[] = [
     'A row of gears that drive one another, from the source of power to the last arbor.',
     ['Pairs of gears', 'Trains'],
     'gear train chain row',
+  ),
+  term(
+    'Winding train',
+    'The wheels that carry each turn of the crown or the rotor to the mainspring. They make it slower, and so strong enough to roll up the spring.',
+    ['Winding train'],
+    'wind mainspring rotor reversing wheel automatic',
   ),
   term(
     'X and Y',

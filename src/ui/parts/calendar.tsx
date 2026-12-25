@@ -4,7 +4,7 @@ import { circle } from '../../engine/outline';
 import { specOf } from '../../engine/parts';
 import { DRIVE, fingerShape, fingerTeeth, innerWheel, polar } from '../../engine/parts/calendar';
 import { DAYS, dateRing, dateWorks } from '../../engine/parts/date';
-import { moonShape, moonWorks, starsOf } from '../../engine/parts/moon';
+import { moonLevels, moonShape, moonWorks, starShape, starsOf } from '../../engine/parts/moon';
 import { needleShape, SWEEP } from '../../engine/parts/reserve';
 import { AT_START } from '../../engine/parts/types';
 import type { Drawing } from './drawing';
@@ -104,9 +104,16 @@ export const moon: Drawing<MoonPart> = {
     return (
       <Faced faces={part.faces}>
         <Works part={part} {...works} at={works.day} />
+        {works.star && (
+          <g transform={`translate(${works.star.x} ${works.star.y})`}>
+            <Moving part={part} name="star">
+              <path d={path(starShape(works.star.radius))} fill={FILL.steel} />
+            </Moving>
+          </g>
+        )}
         <g transform={`translate(${works.disc.x} ${works.disc.y})`}>
           <Moving part={part} name="disc">
-            <path d={path(fingerTeeth(part.teeth, part.radius, part.radius * 0.05))} fill={NIGHT} />
+            <path d={edge(part, works.star?.module)} fill={NIGHT} />
             {[-1, 1].map((side) => (
               <circle key={side} cx={side * from} r={r} fill={MOON} />
             ))}
@@ -118,8 +125,18 @@ export const moon: Drawing<MoonPart> = {
       </Faced>
     );
   },
-  bars: (p) => [{ low: -p.width / 2, high: p.width / 2, r: moonWorks(p).module * 16, fill: FILL.steel }],
+  bars: (p) => {
+    const { finger, width } = moonLevels(p);
+    return [
+      { low: finger - width / 2, high: finger + width / 2, r: moonWorks(p).module * 16, fill: FILL.steel },
+    ];
+  },
 };
+/** The disc: with teeth for a finger, or with fine ones for a wheel. */
+const edge = (p: MoonPart, fine?: number) =>
+  fine
+    ? facePath(innerWheel(p.teeth, fine, 1), fine * 2)
+    : path(fingerTeeth(p.teeth, p.radius, p.radius * 0.05));
 
 export const reserve: Drawing<ReservePart> = {
   plan: ({ part }) => {

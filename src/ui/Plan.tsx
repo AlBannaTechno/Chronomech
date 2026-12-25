@@ -36,8 +36,9 @@ import {
   type Point,
   reach,
 } from '../engine/design';
-import { boundsOf, discsOf, lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
+import { boundsOf, lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
 import { wallsOf } from '../engine/housing';
+import { allDiscs, innerTrains } from '../engine/inner';
 import { plateDistance, roundedHull } from '../engine/outline';
 import { gearTarget, type Target, targetsAt } from '../engine/target';
 import { analyse } from '../state/analysis';
@@ -49,6 +50,7 @@ import { Dimension, millimetres } from './Dimension';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
+import { CogInk } from './parts/inner';
 import { adderOf, apply, arborFor, put } from './place';
 
 type Gesture =
@@ -69,14 +71,27 @@ type Gesture =
 
 const byHeight = (design: Design, flipped: boolean) => {
   const items = [
-    ...design.plates.map((p) => ({ id: p.id, z: flipped ? -p.z : top(p), plate: p, part: null })),
+    ...design.plates.map((p) => ({
+      id: p.id,
+      z: flipped ? -p.z : top(p),
+      plate: p,
+      part: null,
+      inner: null,
+    })),
     ...design.parts.map((p) => {
       const lying = design.arbors.find((a) => a.id === p.arborId)?.lying;
       const [low, high] = lying
         ? [lying.z - reach(p), lying.z + reach(p)]
         : [p.at - halfHeight(p), p.at + halfHeight(p)];
-      return { id: p.id, z: flipped ? -low : high, plate: null, part: p };
+      return { id: p.id, z: flipped ? -low : high, plate: null, part: p, inner: null };
     }),
+    // Wheels inside of a part have levels of their own.
+    ...[...innerTrains(design)].flatMap(([id, train]) =>
+      train.cogs.map((cog) => {
+        const z = flipped ? cog.width / 2 - cog.at : cog.at + cog.width / 2;
+        return { id, z, plate: null, part: null, inner: { train, cog } };
+      }),
+    ),
   ];
   return items.sort((a, b) => a.z - b.z);
 };
@@ -169,7 +184,7 @@ export function Plan({ children }: { children?: ReactNode }) {
     const near = 7 / eye.k;
     const staffs = analysis.staffs.filter((s) => Math.hypot(s.x - p.x, s.y - p.y) < near && !hidden(s.owner));
     const lying = design.arbors.filter((a) => a.lying && arborAt({ ...design, arbors: [a] }, p, near));
-    const discs = discsOf(design)
+    const discs = allDiscs(design)
       .filter((d) => Math.hypot(d.x - p.x, d.y - p.y) < d.radius && !hidden(d.partId))
       .filter((d) => d.inner === undefined || Math.hypot(d.x - p.x, d.y - p.y) > d.inner)
       .sort((a, b) => (flipped ? a.low - b.low : b.high - a.high));
@@ -435,8 +450,14 @@ export function Plan({ children }: { children?: ReactNode }) {
       >
         <Grid pane={pane} step={kit.grid} mirror={flipped} />
         <g transform={pane.transform} className="ink" ref={ink}>
-          {items.map(({ id, plate, part }) => {
+          {items.map(({ id, plate, part, inner }) => {
             if (hidden(id)) return null;
+            if (inner)
+              return (
+                <g key={`${id} ${inner.cog.name}`} className={`part ${state(id)}`}>
+                  <CogInk partId={id} {...inner} />
+                </g>
+              );
             if (plate) {
               // The dial would only show through from behind.
               const opacity =
@@ -454,7 +475,7 @@ export function Plan({ children }: { children?: ReactNode }) {
             }
             return (
               <g key={id} className={`part ${part?.kind} ${state(id)}`}>
-                <PartInk design={design} part={part} />
+                <PartInk design={design} part={part} bare />
               </g>
             );
           })}

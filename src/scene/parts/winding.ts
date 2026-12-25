@@ -1,10 +1,11 @@
-import { Group } from 'three/webgpu';
+import { BoxGeometry, Group } from 'three/webgpu';
 import type { CrownPart, RotorPart } from '../../engine/design';
 import type { Vec2 } from '../../engine/gear';
 import { capsule, circle } from '../../engine/outline';
 import { polar } from '../../engine/parts/calendar';
-import { crownWorks } from '../../engine/parts/crown';
+import { crownWorks, SLIDER } from '../../engine/parts/crown';
 import { rotorShape } from '../../engine/parts/rotor';
+import { analyse } from '../../state/analysis';
 import { simulation } from '../../state/simulation';
 import { rod } from '../hardware';
 import { extrude } from '../solids';
@@ -14,7 +15,7 @@ import { BLUED, CAST, GARNET, GOLD, STEEL, TAU } from './tones';
 
 const DEG = Math.PI / 180;
 
-export const crown: Builder<CrownPart> = (p, { k, piece, arbor, model, lift, tick }) => {
+export const crown: Builder<CrownPart> = (p, { design, k, piece, arbor, model, lift, tick }) => {
   const works = crownWorks(p);
   const [half, m] = [(p.width / 2) * k, works.module * k];
   const own = piece.group;
@@ -68,6 +69,8 @@ export const crown: Builder<CrownPart> = (p, { k, piece, arbor, model, lift, tic
   // The click falls into the teeth of the ratchet and keeps it from running back.
   const click = new Group();
   click.rotation.z = (p.direction + 130) * DEG;
+  // For a mainspring that runs the other way it is the mirror image, which turning it over makes.
+  if (analyse(design).train.way(p.arborId) > 0) click.rotation.x = Math.PI;
   own.add(click);
   const r = p.radius * k;
   piece.add(
@@ -91,16 +94,34 @@ export const crown: Builder<CrownPart> = (p, { k, piece, arbor, model, lift, tic
   const stem = new Group();
   lying.add(stem);
   const [meet, long, knob] = [works.meet * k, p.length * k, works.crown * k];
-  piece.add(rod(works.stem * k, meet - works.pinion * 0.7 * k, long, 40), STEEL, 0.32, 1, stem);
-  const small = cog(piece, stem, p.pinion, m, works.pinion * 1.1 * k, works.stem * k);
-  small.position.z = meet;
-  piece.add(
-    rod(works.stem * 1.8 * k, meet + works.pinion * 1.1 * k, meet + works.pinion * 1.9 * k, 40),
-    STEEL,
-    0.32,
-    1,
+  const thin = works.pinion * k;
+  piece.add(rod(works.stem * k, meet - thin * 1.6, long, 40), STEEL, 0.32, 1, stem);
+  // The winding pinion runs loose on the stem. Teeth on its face let the sliding pinion take it along.
+  const loose = new Group();
+  lying.add(loose);
+  const small = cog(piece, loose, p.pinion, m, thin * 1.1, works.stem * 1.05 * k);
+  small.position.z = meet - thin * 0.05;
+  const { slider } = works;
+  const [from, to, wide] = [slider.from * k, slider.to * k, slider.radius * k];
+  const slides = cog(
+    piece,
     stem,
+    SLIDER,
+    works.fine * k * 0.83,
+    to - from - thin * 0.12,
+    works.stem * 0.98 * k,
   );
+  slides.position.z = (from + to) / 2 + thin * 0.06;
+  for (let i = 0; i < 6; i++)
+    for (const [parent, z, off] of [
+      [loose, meet + thin * 0.5, 0],
+      [stem, from + thin * 0.02, 0.5],
+    ] as const) {
+      const tooth = piece.add(new BoxGeometry(wide * 0.36, wide * 0.3, thin * 0.2), STEEL, 0.32, 1, parent);
+      const a = ((i + off) / 6) * TAU;
+      tooth.position.set(wide * 0.66 * Math.cos(a), wide * 0.66 * Math.sin(a), z);
+      tooth.rotation.z = a;
+    }
   const flutes = 30;
   const outline = Array.from({ length: flutes * 8 }, (_, i): Vec2 => {
     const a = (i / (flutes * 8)) * TAU;
@@ -114,6 +135,8 @@ export const crown: Builder<CrownPart> = (p, { k, piece, arbor, model, lift, tic
     ratchet.rotation.z = now.ratchet ?? 0;
     wheel.rotation.z = now.wheel ?? 0;
     stem.rotation.z = now.stem ?? 0;
+    stem.position.z = works.pull * k * (now.out ?? 0);
+    loose.rotation.z = now.winding ?? 0;
   });
 };
 

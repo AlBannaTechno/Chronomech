@@ -298,32 +298,38 @@ function settleOutside(design: Design): Design {
       if (moved !== p) next = { ...next, parts: next.parts.map((q) => (q.id === p.id ? moved : q)) };
       continue;
     }
-    const disc = discOf(p, arbor);
-    const blocked =
-      solidPlates(next).some(
-        (q) =>
-          plateDistance(q, arbor) < disc.radius &&
-          disc.low < top(q) &&
-          // Between the plates is no place for it, but behind the lowest one is.
-          ((q.z > floorOf(next) - 1e-6 && p.at > floorOf(next)) || disc.high > q.z),
-      ) ||
-      discsOf(next).some(
-        (d) =>
-          d.partId !== p.id &&
-          (p.kind === 'rotor' || next.parts.find((q) => q.id === d.partId)?.kind !== 'rotor') &&
-          overlap(d, disc) > 0 &&
-          (d.staffId === p.arborId || cover(d, disc)),
-      );
-    if (!blocked) continue;
-    const at = outside(
-      without(next, (q) => q.id === p.id || q.kind === 'rotor'),
-      arbor,
-      reach(p),
-      halfHeight(p),
-    );
-    next = { ...next, parts: next.parts.map((q) => (q.id === p.id ? { ...q, at } : q)) };
+    const at = heightOutside(p, next);
+    if (at !== p.at) next = { ...next, parts: next.parts.map((q) => (q.id === p.id ? { ...q, at } : q)) };
   }
   return next;
+}
+
+/** Height for a part that stands outside the plates: the one it has, unless something is in its way there. */
+export function heightOutside(p: Part, next: Design): number {
+  const arbor = arborOf(next, p.arborId);
+  const disc = discOf(p, arbor);
+  const blocked =
+    solidPlates(next).some(
+      (q) =>
+        plateDistance(q, arbor) < disc.radius &&
+        disc.low < top(q) &&
+        // Between the plates is no place for it, but behind the lowest one is.
+        ((q.z > floorOf(next) - 1e-6 && p.at > floorOf(next)) || disc.high > q.z),
+    ) ||
+    discsOf(next).some(
+      (d) =>
+        d.partId !== p.id &&
+        (p.kind === 'rotor' || next.parts.find((q) => q.id === d.partId)?.kind !== 'rotor') &&
+        overlap(d, disc) > 0 &&
+        (d.staffId === p.arborId || cover(d, disc)),
+    );
+  if (!blocked) return p.at;
+  return outside(
+    without(next, (q) => q.id === p.id || q.kind === 'rotor'),
+    arbor,
+    reach(p),
+    halfHeight(p),
+  );
 }
 
 // ---------------------------------------------------------------- frame

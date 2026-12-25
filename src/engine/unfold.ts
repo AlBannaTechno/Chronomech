@@ -1,8 +1,10 @@
 import { lyingSpan } from './compose';
 import { type Arbor, type Design, halfHeight, KITS, type Part, type Plate, reach, spanOn } from './design';
 import { mainPlate, type Staff } from './frame';
+import { innerTrains } from './inner';
 import { plateDistance, plateReach } from './outline';
 import { linksOf, specOf } from './parts';
+import { type Cog, cogRadius } from './parts/inner';
 import type { Train } from './train';
 
 /** One upright arbor in the section, with its place from left to right. */
@@ -10,6 +12,10 @@ export interface Column {
   staff: Staff;
   x: number;
   parts: Part[];
+  /** Wheels inside of parts that turn on this axis. */
+  inner: { partId: string; cog: Cog }[];
+  /** It is only a pin for such wheels, not an arbor of the design. */
+  pin?: boolean;
 }
 
 /** An arbor that lies flat, seen from the side: `turn` is its direction in the section, degrees. */
@@ -36,13 +42,16 @@ export interface Unfolded {
  * in mesh stand side by side and touch, so every height can be read at once. With `straight`, the arbors
  * keep the place they have from left to right.
  */
-export function unfold(design: Design, train: Train, staffs: Staff[], straight: boolean): Unfolded {
+export function unfold(design: Design, train: Train, arbors: Staff[], straight: boolean): Unfolded {
   const kit = KITS[design.kind];
+  const { pins, cogsOn } = innerStaffs(design, arbors);
+  const staffs = [...arbors, ...pins];
   // A part between two arbors is cut at both.
   const onArbor = (id: string) =>
     design.parts.filter((p) => p.arborId === id || (specOf(p).beside && linksOf(p).includes(id)));
   const partsFor = (s: Staff) => {
     const [owner, role] = s.id.split('/');
+    if (pins.includes(s)) return [];
     if (!role) return onArbor(s.id);
     return design.parts.filter((p) => p.id === owner);
   };
@@ -53,6 +62,7 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
       ...partsFor(s)
         .filter((p) => p.kind !== 'hand')
         .map((p) => widthOf(p, s)),
+      ...cogsOn(s).map((c) => cogRadius(c.cog)),
     );
   const byId = new Map(staffs.map((s) => [s.id, s]));
   if (straight) for (const s of staffs) spots.set(s.id, s.x);
@@ -90,13 +100,22 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
         put(staff, x);
         before = staff;
       }
+    let last: Staff | null = null;
     for (const s of staffs) {
       if (spots.has(s.id)) continue;
-      put(s, spots.size === 0 ? 0 : edge + kit.extent * 0.03 + wide(s));
+      // Wheels inside of one part stand as far apart as they are, so that their teeth touch.
+      const from: number | undefined =
+        last && last.owner === s.owner && pins.includes(s) ? spots.get(last.id) : undefined;
+      const beside = last && from !== undefined ? from + Math.hypot(s.x - last.x, s.y - last.y) : 0;
+      put(s, spots.size === 0 ? 0 : beside || edge + kit.extent * 0.03 + wide(s));
+      last = pins.includes(s) ? s : null;
     }
   }
   const columns = staffs
-    .map((staff) => ({ staff, x: spots.get(staff.id) ?? 0, parts: partsFor(staff) }))
+    .map((staff): Column => {
+      const own = { staff, x: spots.get(staff.id) ?? 0, parts: partsFor(staff), inner: cogsOn(staff) };
+      return pins.includes(staff) ? { ...own, pin: true } : own;
+    })
     .sort((a, b) => a.x - b.x);
   const pad = kit.extent * 0.05;
   const base = mainPlate(design);
@@ -160,6 +179,26 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
     }
   }
   return { columns, beams, bands, left, right };
+}
+
+/** The pins inside of parts as further arbors, and which of the wheels there turn on each. */
+function innerStaffs(design: Design, arbors: Staff[]) {
+  const trains = [...innerTrains(design)];
+  const pins = trains.flatMap(([id, train]) =>
+    train.pins.map(
+      ({ name, label, x, y, radius, low, high }): Staff => ({
+        ...{ id: `${id}/${name}`, name: label, owner: id, x, y, diameter: radius * 2, low, high },
+        ...{ from: low, to: high, hold: 'post', empty: false, bearings: [] },
+      }),
+    ),
+  );
+  const cogs = trains.flatMap(([partId, train]) =>
+    train.cogs.map((cog) => {
+      const here = (s: Staff) => Math.hypot(s.x - cog.x, s.y - cog.y) < 1e-6;
+      return { partId, cog, on: pins.find((s) => s.owner === partId && here(s)) ?? arbors.find(here) };
+    }),
+  );
+  return { pins, cogsOn: (s: Staff) => cogs.filter((c) => c.on === s) };
 }
 
 /** How far a part reaches to each side of an axis in the section. */

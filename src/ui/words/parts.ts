@@ -165,12 +165,12 @@ export const MEANINGS: Record<string, Meaning> = {
   },
   crown: {
     what: 'The small knob on the side of a watch, and the wheels that it turns.',
-    does: 'Turning it rolls up the mainspring. A click, which is a small catch, keeps the spring from unrolling again.',
+    does: 'Pushed in, it rolls up the mainspring when you turn it. A click, which is a small catch, keeps the spring from unrolling again. Pulled out, it moves the hands to the right time.',
     seen: 'The side of nearly every wristwatch',
   },
   rotor: {
     what: 'A half disc of heavy metal that swings freely.',
-    does: 'Every movement of the arm swings it, and each swing winds the mainspring a little. A watch with one never needs winding while it is worn.',
+    does: 'Every movement of the arm swings it. Small wheels below it turn each swing, to either side, into a little winding of the mainspring. A watch with one never needs winding while it is worn.',
     seen: 'Behind the glass back of an automatic watch',
   },
   escapement: {

@@ -1,9 +1,15 @@
 import { type Design, find, type HandPart, type Part, type RotorPart } from '../engine/design';
+import { innerOf } from '../engine/inner';
 import { specOf } from '../engine/parts';
-import { ROTOR_RATIO } from '../engine/parts/rotor';
+import { crownRatio } from '../engine/parts/crown';
+import { anglesOf } from '../engine/parts/inner';
+import { minutesPerTurn } from '../engine/parts/keyless';
 import { AT_START, type Now, SET_AT } from '../engine/parts/types';
+import { rotorRatio } from '../engine/parts/winder';
 import { escapementFor, HAND_PERIOD, Regulator, storesOf, storeTurns } from '../engine/regulator';
+import { goneBy, motionWork, settingRates } from '../engine/setting';
 import { type Mechanism, Train } from '../engine/train';
+import { awake } from '../scene/awake';
 import { tick } from '../scene/sound';
 import { analyse } from './analysis';
 import { useStore } from './store';
@@ -12,6 +18,9 @@ const TAU = Math.PI * 2;
 const STEP = 1 / 240;
 /** Without a source, the train is turned by hand: one turn in this many seconds. */
 const BY_HAND = 12;
+/** Turns that fingers give a crown in a second. */
+const FINGERS = 4;
+const DAY = 86400;
 
 /** A mechanism that an escapement lets down. */
 interface Clock {
@@ -37,6 +46,15 @@ export class Simulation {
   private readonly winding = new Map<string, { due: number; done: number; nudge: number }>();
   /** Time that the watch has been moved about on the wrist, seconds. */
   private worn = 0;
+  /** Seconds that the hands have been set ahead since the start, and those still to come. */
+  private setBy = 0;
+  private setDue = 0;
+  /** The crown: how far it has been turned and how far it still has to, in turns, and how far out it is. */
+  private stem = 0;
+  private stemDue = 0;
+  private out = 0;
+  /** How each body follows the hands when they are set, rad for each second. */
+  private rates = new Map<string, number>();
   /** How much faster than usual a train without a source is turned. */
   private byHand = 1;
 
@@ -63,26 +81,88 @@ export class Simulation {
     if (spring) this.ratchet(spring.id).due += 1;
   }
 
-  private keepWound(dt: number, pace: number) {
+  /** Turns the crown by some turns, ahead or back. Pushed in, it winds one way and slips the other way. */
+  turnCrown(turns: number) {
+    this.stemDue += turns;
+  }
+
+  /** Which way the angle of the stem grows when the crown is turned ahead. */
+  crownWay(): 1 | -1 {
+    const crown = this.design && find(this.design, 'crown');
+    return crown && this.train?.way(crown.arborId) === -1 ? 1 : -1;
+  }
+
+  /** The time that the hands show, in seconds after the midnight before the start. */
+  time(): number | null {
+    const lead = this.design && motionWork(this.design)?.lead;
+    return lead ? SET_AT + goneBy(lead, this.train?.turned(lead.arborId) ?? 0) + this.setBy : null;
+  }
+
+  /** Moves the hands to a time of the day, given in seconds, without changing the day. */
+  setTime(seconds: number) {
+    const now = this.time();
+    if (now !== null) this.setDue = Math.floor(now / DAY) * DAY + seconds - now;
+  }
+
+  private give(id: string, turns: number) {
+    return this.clocks.reduce((sum, c) => sum + c.regulator.windBy(id, turns), 0);
+  }
+
+  /** What fingers do to the watch, also while it stands still. True while something moves by them. */
+  private operate(dt: number): boolean {
     const { design } = this;
-    if (!design) return;
-    const give = (id: string, turns: number) =>
-      this.clocks.reduce((sum, c) => sum + c.regulator.windBy(id, turns), 0);
+    if (!design) return false;
+    const crown = find(design, 'crown');
+    const to = crown?.pulled ? 1 : 0;
+    let busy = this.stemDue !== 0 || this.setDue !== 0 || this.out !== to;
+    this.out = Math.abs(to - this.out) < 0.01 ? to : this.out + (to - this.out) * (1 - Math.exp(-dt * 14));
+
+    const limit = FINGERS * dt;
+    const turned = Math.min(limit, Math.max(-limit, this.stemDue));
+    this.stemDue = Math.abs(this.stemDue - turned) < 1e-9 ? 0 : this.stemDue - turned;
+    if (turned !== 0 && crown?.pulled) {
+      this.stem += turned;
+      this.setBy += turned * minutesPerTurn(design, crown.id) * 60;
+    } else if (turned < 0) {
+      // The face teeth of the two pinions slip over each other.
+      this.stem += turned;
+    } else if (turned > 0 && crown) {
+      const spring = design.parts.find((p) => p.kind === 'spring' && p.arborId === crown.arborId);
+      if (spring) this.ratchet(spring.id).due += turned / crownRatio(crown);
+      else this.stem += turned;
+    }
+
+    if (this.setDue !== 0) {
+      const step = Math.abs(this.setDue) < 1 ? this.setDue : this.setDue * (1 - Math.exp(-dt * 7));
+      this.setDue = Math.abs(this.setDue) < 1 ? 0 : this.setDue - step;
+      this.setBy += step;
+      if (crown?.pulled) this.stem += step / 60 / minutesPerTurn(design, crown.id);
+    }
+
     for (const [id, r] of this.winding) {
+      if (r.nudge > 0 || r.due > 0) busy = true;
       r.nudge = Math.max(0, r.nudge - dt * 3);
       if (r.due <= 0) continue;
       const turns = Math.min(r.due, dt * 0.9);
-      const taken = give(id, turns);
+      const taken = this.give(id, turns);
       r.done += taken;
       r.due -= turns;
+      if (crown) this.stem += taken * crownRatio(crown);
       // Fully wound, the crown only gives a little and springs back.
       if (taken < turns * 0.5) Object.assign(r, { due: 0, nudge: 1 });
     }
+    return busy;
+  }
+
+  private keepWound(dt: number, pace: number) {
+    const { design } = this;
+    if (!design) return;
     const rotor = design.parts.find((p): p is RotorPart => p.kind === 'rotor' && p.worn);
     const spring = find(design, 'spring');
     if (!rotor || !spring) return;
     this.worn += dt * Math.min(1, pace);
-    this.ratchet(spring.id).done += give(spring.id, (rotor.perDay / ROTOR_RATIO) * ((dt * pace) / 86400));
+    const turns = (rotor.perDay / rotorRatio(design)) * ((dt * pace) / DAY);
+    this.ratchet(spring.id).done += this.give(spring.id, turns);
   }
 
   private now(part: Part): Now {
@@ -93,11 +173,17 @@ export class Simulation {
     const winding = store && this.winding.get(store.id);
     const turns = store && this.woundOf(store.id);
     const t = this.worn;
-    const clockwise = 'faces' in part ? this.turned(part.arborId) * (part.faces === 'up' ? -1 : 1) : 0;
+    const turned = this.train?.turned(part.arborId) ?? 0;
+    const clockwise = 'faces' in part ? turned * (part.faces === 'up' ? -1 : 1) : 0;
+    const nudge = winding ? 0.02 * Math.sin(Math.PI * winding.nudge) : 0;
+    const crown = find(design, 'crown');
+    const way = store ? (this.train?.way(store.arborId) ?? 1) : 1;
     return {
-      days: SET_AT / 86400 + ('per' in part ? clockwise / (TAU * part.per) : 0),
+      days: (SET_AT + this.setBy) / DAY + ('per' in part ? clockwise / (TAU * part.per) : 0),
       left: store && turns !== undefined && 'arborId' in store ? turns / storeTurns(store as never) : 1,
-      wound: winding ? TAU * (winding.done + 0.02 * Math.sin(Math.PI * winding.nudge)) : 0,
+      wound: winding ? way * TAU * (winding.done + nudge) : 0,
+      stem: -way * TAU * (this.stem + (crown ? nudge * crownRatio(crown) : 0)),
+      out: this.out,
       // As an arm moves: slow turns with quick ones on top, never twice the same.
       swing: AT_START.swing + 1.7 * Math.sin(0.83 * t) + 1.1 * Math.sin(1.71 * t) + 2.2 * Math.sin(0.29 * t),
     };
@@ -105,7 +191,10 @@ export class Simulation {
 
   /** Angles of what moves inside a part, by name. */
   motion(part: Part): Record<string, number> {
-    return specOf(part).motions?.(part, this.now(part)) ?? {};
+    const now = this.now(part);
+    const own = specOf(part).motions?.(part, now) ?? {};
+    const inner = this.design && innerOf(this.design, part.id);
+    return inner ? { ...own, ...anglesOf(inner, now, (body) => this.position(body)) } : own;
   }
   motionOf(id: string): Record<string, number> {
     const part = this.design?.parts.find((p) => p.id === id);
@@ -115,7 +204,8 @@ export class Simulation {
   private load(design: Design, fresh: boolean) {
     if (fresh) {
       this.winding.clear();
-      this.worn = 0;
+      Object.assign(this, { worn: 0, setBy: 0, setDue: 0, stem: 0, stemDue: 0 });
+      this.out = find(design, 'crown')?.pulled ? 1 : 0;
     }
     const before = this.train;
     const left = (id: string) => (fresh ? undefined : this.woundOf(id));
@@ -124,6 +214,7 @@ export class Simulation {
     const train = new Train(design);
     this.train = train;
     if (before && !fresh) train.adopt(before);
+    this.rates = settingRates(design, train);
     const clocks = train.mechanisms.flatMap((mechanism): Clock[] => {
       const e = escapementFor(design, train, mechanism.root.id);
       const stores = storesOf(train, mechanism.root.id);
@@ -149,6 +240,7 @@ export class Simulation {
     if (design !== this.design) this.load(design, true);
     this.byHand = pace;
     this.advance(dt, pace);
+    this.operate(dt);
   }
 
   private frame(now: number) {
@@ -165,10 +257,12 @@ export class Simulation {
     }
     const moving = s.running && !s.start && s.draft === null;
     if (moving) this.advance(dt, s.pace);
-    if (moving || changed) for (const w of this.watchers) w();
+    const handled = !s.start && s.draft === null && this.operate(dt);
+    if (handled) awake();
+    if (moving || changed || handled) for (const w of this.watchers) w();
     this.sinceReading += dt;
-    if ((moving || changed || this.sinceReading > 1) && (this.sinceReading > 0.12 || changed)) {
-      if (moving || changed) this.publish();
+    if ((moving || changed || handled || this.sinceReading > 1) && (this.sinceReading > 0.12 || changed)) {
+      if (moving || changed || handled) this.publish();
       this.sinceReading = 0;
     }
   }
@@ -213,24 +307,41 @@ export class Simulation {
     return Math.abs(this.train?.speedOf(m.root.id) ?? 0) > 1e-3;
   }
 
-  /** Angle of an arbor or a loose gear, radians, about its own direction. */
+  /**
+   * Angle of an arbor or a loose gear, radians, about its own direction. A wheel that only friction holds on
+   * its arbor can be asked for as well.
+   */
   angle(body: string): number {
-    return (this.train?.angleOf(body) ?? 0) % TAU;
+    return this.position(body) % TAU;
   }
 
   /** The same with all full turns, for something that does not go around as often. */
   position(body: string): number {
-    return this.train?.angleOf(body) ?? 0;
+    return (this.train?.angleOf(this.carrier(body)) ?? 0) + this.ahead(body);
   }
 
   /** How far an arbor or a loose gear has come since the start, radians. */
   turned(body: string): number {
-    return this.train?.turned(body) ?? 0;
+    return (this.train?.turned(this.carrier(body)) ?? 0) + this.ahead(body);
+  }
+
+  /** What setting the hands has added to the angle of a body. */
+  private ahead(body: string): number {
+    return this.setBy * (this.rates.get(body) ?? this.rates.get(this.carrier(body)) ?? 0);
+  }
+
+  /** The arbor of a wheel that slips on it when the hands are set. Everything else turns by itself. */
+  private carrier(body: string): string {
+    if (this.train?.nodes.has(body)) return body;
+    return this.design?.parts.find((p) => p.id === body)?.arborId ?? body;
   }
 
   /** Angle of a hand from twelve, clockwise as it is read, radians. */
   hand(shows: HandPart['shows'], arborId: string, faces: 'up' | 'down'): number {
-    const clockwise = this.turned(arborId) * (faces === 'up' ? -1 : 1);
+    const turned = this.train?.turned(arborId) ?? 0;
+    // The seconds hand sits on the train itself, so it goes on as it was.
+    const set = shows === 'second' ? 0 : (this.setBy / HAND_PERIOD[shows]) * TAU;
+    const clockwise = turned * (faces === 'up' ? -1 : 1) + set;
     return (((SET_AT % HAND_PERIOD[shows]) / HAND_PERIOD[shows]) * TAU + clockwise) % TAU;
   }
 

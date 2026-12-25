@@ -1,0 +1,45 @@
+.fingers {
+  display: flex;
+  gap: 4px;
+  padding: 2px 0 6px;
+  height: 40px;
+}
+.fingers button {
+  flex: none;
+  width: 56px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+  touch-action: none;
+}
+.fingers button:hover {
+  background: var(--hover);
+}
+/* The rim of a crown, seen from the side. */
+.fingers .ribs {
+  flex: 1;
+  min-width: 0;
+  border-color: var(--strong-line);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--bronze) 45%, transparent) 6px 8px
+    )
+    var(--turned, 0) 0 / 8px 100% #ead9b8;
+  cursor: ew-resize;
+}
+.timed input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+}
+.timed input:hover {
+  border-color: var(--strong-line);
+}
+/* The numbers can be typed. A list to pick them from would only take their room. */
+.timed input::-webkit-calendar-picker-indicator {
+  display: none;
+}

@@ -6,6 +6,7 @@ import type { Effort, Joint } from '../joint';
 import type { Issue } from '../review';
 import type { Solid } from '../solids';
 import type { Train } from '../train';
+import type { InnerTrain, Room } from './inner';
 
 export interface OnArbor {
   id: string;
@@ -83,6 +84,8 @@ export type Field<P> = FieldBase &
       }
     | { type: 'check'; value: boolean; to: (value: boolean) => Change<P> }
     | { type: 'fact'; text: string; bad?: boolean }
+    /** A button that does something once. */
+    | { type: 'act'; to: () => Change<P> }
   );
 
 /** A plain body of a part: an outline with holes, between two heights. Counted from its arbor, in mm. */
@@ -116,14 +119,17 @@ export interface Now {
   days: number;
   /** Share of the wind that is left in the mainspring or weight. */
   left: number;
-  /** How far the crown or the rotor has turned the mainspring since the start, rad. */
+  /** How far the crown or the rotor has turned the mainspring since the start, rad. It winds the way it runs. */
   wound: number;
   /** Where the rotor hangs, rad. */
   swing: number;
+  /** How far the crown has been turned since the start, rad, and how far it is pulled out, from 0 to 1. */
+  stem: number;
+  out: number;
 }
 /** Hands stand at nine past ten when a design is opened, as every maker shows a watch. */
 export const SET_AT = 36540;
-export const AT_START: Now = { days: SET_AT / 86400, left: 1, wound: 0, swing: -0.6 };
+export const AT_START: Now = { days: SET_AT / 86400, left: 1, wound: 0, swing: -0.6, stem: 0, out: 0 };
 
 /** Everything the engine knows about one kind of part. Sizes in mm, angles in degrees unless noted. */
 export interface PartSpec<P> {
@@ -186,6 +192,11 @@ export interface PartSpec<P> {
    * from there.
    */
   motions?: (part: P, now: Now) => Record<string, number>;
+  /**
+   * Wheels inside of it that find their own place, see `inner.ts`. Those with a lower turn choose first.
+   * Null when there is no room for them. They are counted then, but not drawn.
+   */
+  inner?: { turn: number; train: (part: P, design: Design, room: Room) => InnerTrain | null };
   /** Openings in the dial through which it is seen, as read, in mm from the axis of its arbor. */
   windows?: (part: P) => Vec2[][];
   /** What a click does to it while the design runs, such as moving a gear lever. */

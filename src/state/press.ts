@@ -1,4 +1,5 @@
 import { specOf } from '../engine/parts';
+import { minutesPerTurn } from '../engine/parts/keyless';
 import { simulation } from './simulation';
 import { useStore } from './store';
 
@@ -7,7 +8,9 @@ export function press(id: string | null): boolean {
   const { design, running, tool, edit } = useStore.getState();
   const part = running && tool === 'select' ? design.parts.find((p) => p.id === id) : undefined;
   if (part?.kind === 'crown') {
-    simulation.windUp(part.arborId);
+    // Pulled out, it sets the hands ahead by ten minutes.
+    if (part.pulled) simulation.turnCrown(10 / minutesPerTurn(design, part.id));
+    else simulation.windUp(part.arborId);
     return true;
   }
   const pressed = part && specOf(part).press?.(part, design);

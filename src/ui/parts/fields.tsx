@@ -42,6 +42,12 @@ function Lines({ design, part, lines }: { design: Design; part: Part; lines: Lin
           {f.text}
         </Fact>
       );
+    if (f.type === 'act')
+      return (
+        <button key={f.label} type="button" className="link" onClick={() => apply(f.to())}>
+          {f.label}
+        </button>
+      );
     if (f.switch) return <Switch key={f.label} {...{ design, part }} field={f} name={f.label} />;
     return (
       <SelectField

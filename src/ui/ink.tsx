@@ -7,6 +7,7 @@ import { crankPose } from '../engine/parts/steam';
 import { type Simulation, simulation } from '../state/simulation';
 import { drawingOf, PlanOf, SideOf } from './parts';
 import { sideTeeth } from './parts/gear';
+import { InnerInk } from './parts/inner';
 import { FILL, hairspring, path } from './parts/paint';
 
 export { GearInk } from './parts/gear';
@@ -73,15 +74,26 @@ export function LyingInk({ design, arbor, part }: { design: Design; arbor: Arbor
   );
 }
 
-/** Any part, at its arbor. */
-export const PartInk = memo(function PartInk({ design, part }: { design: Design; part: Part }) {
+/** Any part, at its arbor. The wheels inside of it lie below, unless they are drawn by themselves. */
+export const PartInk = memo(function PartInk({
+  design,
+  part,
+  bare = false,
+}: {
+  design: Design;
+  part: Part;
+  bare?: boolean;
+}) {
   const arbor = design.arbors.find((a) => a.id === part.arborId);
   if (!arbor) return null;
   if (arbor.lying) return <LyingInk design={design} arbor={arbor} part={part} />;
   return (
-    <g transform={`translate(${arbor.x} ${arbor.y})`}>
-      <PlanOf design={design} part={part} />
-    </g>
+    <>
+      {!bare && <InnerInk design={design} part={part} />}
+      <g transform={`translate(${arbor.x} ${arbor.y})`}>
+        <PlanOf design={design} part={part} />
+      </g>
+    </>
   );
 });
 
@@ -106,9 +118,16 @@ function slide(e: SVGElement, from: Simulation) {
 }
 /** Turns everything on a drawing to where a simulation has it: the open design, unless another one is given. */
 export function pose(root: Element, from: Simulation = simulation) {
+  const moves = new Map<string, Record<string, number>>();
+  const motion = (id: string) => {
+    const found = moves.get(id) ?? from.motionOf(id);
+    moves.set(id, found);
+    return found;
+  };
   const bodies = {
     angle: (id: string) => from.position(id),
     turned: (id: string) => from.turned(id),
+    motion,
   };
   const turn = (e: Element, radians: number) =>
     e.setAttribute('transform', `rotate(${((radians * DEG) % 360).toFixed(3)})`);
@@ -140,7 +159,7 @@ export function pose(root: Element, from: Simulation = simulation) {
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-motion]')) {
     const [id = '', name = ''] = (e.dataset.motion ?? '').split(' ');
-    const angle = from.motionOf(id)[name];
+    const angle = motion(id)[name];
     if (angle !== undefined) turn(e, angle);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hairspring]')) {

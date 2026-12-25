@@ -14,19 +14,10 @@ import {
   sameSpot,
   sourceOf,
 } from './design';
-import {
-  cover,
-  discsOf,
-  lyingSpan,
-  mainPlate,
-  overlap,
-  type Staff,
-  solidPlates,
-  staffsOf,
-  top,
-} from './frame';
+import { cover, lyingSpan, mainPlate, overlap, type Staff, solidPlates, staffsOf, top } from './frame';
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
 import { wallClashes } from './housing';
+import { allDiscs } from './inner';
 import { plateDistance, plateReach } from './outline';
 import { inLineWithIt, specOf } from './parts';
 import { sameLine } from './parts/place';
@@ -268,10 +259,10 @@ function clashes(design: Design, train: Train, say: Say) {
   const slack = KITS[design.kind].gap * 0.02;
   const name = (id: string) => nameOf(design, id);
   const meshing = new Set(train.contacts.map((c) => c.id));
-  const discs = discsOf(design);
+  const discs = allDiscs(design);
   discs.forEach((a, i) => {
     for (const b of discs.slice(i + 1)) {
-      if (a.partId === b.partId) continue;
+      if (a.partId === b.partId || a.mates?.includes(b.partId) || b.mates?.includes(a.partId)) continue;
       if (overlap(a, b) <= slack) continue;
       if (a.staffId === b.staffId) {
         if (a.radius > 0 && b.radius > 0 && !nested(design, a.partId, b.partId))

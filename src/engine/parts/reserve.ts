@@ -1,8 +1,11 @@
 import { addPart, frontOf } from '../compose';
-import { arborOf, KITS, type Part, partsOn } from '../design';
+import { arborOf, type Design, KITS, partsOn } from '../design';
 import { top } from '../frame';
+import { innerOf } from '../inner';
 import { plateReach } from '../outline';
 import { slab } from './bodies';
+import { behindDial } from './calendar';
+import { gaugeTrain, gaugeWords, watched } from './gauge';
 import { fine, plain, tidy } from './size';
 import { type OnArbor, type SpecOf, TIMED } from './types';
 
@@ -15,7 +18,6 @@ export interface ReservePart extends OnArbor {
 
 /** The hand swings this far to each side of twelve, degrees. */
 export const SWEEP = 75;
-const isStore = (p: Part) => p.kind === 'spring' || p.kind === 'weight';
 
 export const reserve: SpecOf<'reserve'> = {
   label: 'Power reserve',
@@ -41,10 +43,11 @@ export const reserve: SpecOf<'reserve'> = {
       ),
       parts: design.parts.filter((p) => p.kind !== 'reserve'),
     };
-    return addPart(base, 'Power reserve', arborId, {
+    const made = addPart(base, 'Power reserve', arborId, {
       ...{ kind: 'reserve', faces: side, length: tidy(Math.min(size * 0.22, (size - off) * 0.82)) },
       at: tidy(face + sign * KITS[design.kind].gap * 1.4),
     });
+    return { ...made, design: roomBehind(made.design, made.id) };
   },
   single: true,
   numbers: { length: [1e-3, 1e5] },
@@ -55,23 +58,46 @@ export const reserve: SpecOf<'reserve'> = {
   discs: () => [],
   bodies: (p) => [slab(needleShape(p.length), [], p.at, p.length * 0.05)],
   motions: (_, { left }) => ({ hand: ((SWEEP - 2 * SWEEP * left) * Math.PI) / 180 }),
+  inner: { turn: 2, train: gaugeTrain },
   review: (p, { design, say }) => {
-    if (!design.parts.some(isStore)) say('warning', `${p.name} has no mainspring to look at yet.`, p.id);
+    if (!watched(design, p)) say('warning', `${p.name} has no mainspring to look at yet.`, p.id);
+    else if (gaugeWords(design, p).bad && roomBehind(design, p.id) !== design)
+      say('warning', `The wheels to ${p.name} do not fit behind the dial. Move the dial out.`, p.id);
   },
-  fields: (p, design) => [
-    { type: 'number', ...fine(design), label: 'Length', value: p.length, to: (length) => ({ length }) },
-    {
-      type: 'fact',
-      ...{ label: 'Shows the wind of', bad: !design.parts.some(isStore) },
-      text: design.parts.find(isStore)?.name ?? 'nothing yet',
-    },
-    {
-      type: 'fact',
-      ...{ label: 'Wheels to it', deep: true },
-      text: 'A differential on the barrel, not drawn',
-    },
-  ],
+  fields: (p, design) => {
+    const train = gaugeWords(design, p);
+    return [
+      { type: 'number', ...fine(design), label: 'Length', value: p.length, to: (length) => ({ length }) },
+      {
+        type: 'fact',
+        ...{ label: 'Shows the wind of', bad: !watched(design, p) },
+        text: watched(design, p)?.name ?? 'nothing yet',
+      },
+      { type: 'fact', label: 'Wheels to the hand', ...train, deep: !train.bad },
+      ...(train.bad
+        ? [
+            {
+              type: 'act' as const,
+              label: 'Move the dial out for them',
+              to: () => (d: Design) => roomBehind(d, p.id),
+            },
+          ]
+        : []),
+    ];
+  },
 };
+
+/** Moves the dial out until the wheels fit behind it. The same design, when that does not help. */
+function roomBehind(design: Design, id: string): Design {
+  const part = design.parts.find((p) => p.id === id);
+  if (part?.kind !== 'reserve' || !watched(design, part)) return design;
+  let next = design;
+  for (let i = 0; i < 6; i++) {
+    if (innerOf(next, id)) return next;
+    next = behindDial(next, design.kind === 'watch' ? 0.1 : 1).next;
+  }
+  return innerOf(next, id) ? next : design;
+}
 
 /** A slim hand that points up. */
 export const needleShape = (l: number): [number, number][] => [

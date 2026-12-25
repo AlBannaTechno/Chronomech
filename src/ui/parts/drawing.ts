@@ -28,6 +28,8 @@ export interface CutProps<P> {
 export interface Bodies {
   angle: (id: string) => number;
   turned: (id: string) => number;
+  /** Angles of what moves inside a part, by name. */
+  motion: (id: string) => Record<string, number>;
 }
 
 /** How one kind of part looks on the drawings. */

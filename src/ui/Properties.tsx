@@ -70,6 +70,7 @@ import { Explained } from './Hint';
 import { Icon, type IconName } from './Icon';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
 import { Controls, PartFields } from './parts/fields';
+import { Setting } from './parts/setting';
 import { keyOf, madeBy, stepsOf, TOOLS } from './tools';
 
 const DEG = 180 / Math.PI;
@@ -224,6 +225,7 @@ function Overview({ design }: { design: Design }) {
         </Block>
       )}
       {!empty && <Controls design={design} />}
+      {!empty && <Setting design={design} />}
       {!empty && <Performance design={design} />}
       {!empty && <PowerDetails design={design} />}
       {!empty && <Size design={design} />}
@@ -841,6 +843,7 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
           {seat}
         </Block>
       )}
+      <Setting design={design} part={part} />
       <Position design={design} arbor={arbor} />
       <Block title="Motion">
         <Motion design={design} body={bodyOf(part)} />

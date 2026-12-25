@@ -2,6 +2,7 @@ import { type Design, halfHeight, type Part, reach, wormRadius } from '../design
 import { rangeOf, type Staff, top } from '../frame';
 import { PINION, pitchRadius, type Vec2 } from '../gear';
 import { wallCuts } from '../housing';
+import { gearOf } from '../parts/inner';
 import type { Train } from '../train';
 import { type Column, heightsOf, type Unfolded, unfold, widthOf } from '../unfold';
 import { line, type Mark } from './drawing';
@@ -65,6 +66,8 @@ export function sectionMarks(
     const r = staff.diameter / 2;
     box('ARBORS', rect(x - r, x + r, staff.from, staff.to), '#f1efeb');
     for (const part of column.parts) partSide(part, column);
+    for (const { cog } of column.inner) partSide({ ...gearOf(cog), at: cog.at }, column);
+    if (column.pin) continue;
     const stand = stands.find((s) => Math.abs(s.x - x) < 1e-6);
     if (stand) stand.names.push(staff.name);
     else stands.push({ x, names: [staff.name], staff });

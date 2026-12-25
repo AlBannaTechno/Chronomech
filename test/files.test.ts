@@ -13,6 +13,7 @@ import { PAPER, sheetsOf } from '../src/engine/files/sheet';
 import { zipped } from '../src/engine/files/zip';
 import { staffsOf } from '../src/engine/frame';
 import { tipRadius } from '../src/engine/gear';
+import { innerTrains } from '../src/engine/inner';
 import { Train } from '../src/engine/train';
 import { designSolid, gearSolid, plateSolid, type Solid, toStl, volumeOfSolid } from '../src/scene/print';
 
@@ -247,7 +248,10 @@ describe('drawing sheet', () => {
           flipped: false,
         });
         expect(made.scales).toContain(made.scale);
-        expect(made.pages).toHaveLength(paper === 'A3' ? 1 : 2);
+        // The wheels inside of a rotor or a crown make the lists of a watch longer than one sheet.
+        const least = paper === 'A3' ? 1 : 2;
+        const extra = made.pages.length - least;
+        expect(extra === 0 || (extra === 1 && innerTrains(design).size > 1)).toBe(true);
         for (const page of made.pages)
           for (const m of page.marks) {
             const points = m.type === 'path' ? m.loops.flat() : [[m.x, m.y]];

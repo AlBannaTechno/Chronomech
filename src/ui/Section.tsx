@@ -12,6 +12,7 @@ import { millimetres } from './Dimension';
 import { FILL } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
 import { CutOf, drawingOf, middleOn } from './parts';
+import { InnerCut } from './parts/inner';
 import { placeOn, wantsArbor } from './place';
 
 interface Drag {
@@ -236,7 +237,7 @@ function names(columns: Column[], k: number) {
   const seen: Column[] = [];
   const ends = [0, 1, 2].map(() => Number.NEGATIVE_INFINITY);
   return columns.flatMap((column) => {
-    if (seen.some((s) => Math.abs(s.x - column.x) < 1e-6)) return [];
+    if (column.pin || seen.some((s) => Math.abs(s.x - column.x) < 1e-6)) return [];
     seen.push(column);
     const text = column.staff.name.replace(/(?<=\D) (arbor|shaft|spindle)$/i, '');
     const half = text.length * 3.2 + 4;
@@ -279,6 +280,11 @@ function ColumnInk(props: {
       {column.parts.map((p) => (
         <g key={p.id} data-id={p.id} className={`part ${state(p.id)}`}>
           <CutOf {...{ part: p, design, staff, x: column.x, pane, other: other(p) }} />
+        </g>
+      ))}
+      {column.inner.map(({ partId, cog }) => (
+        <g key={`${partId} ${cog.name}`} data-id={partId} className={`part ${state(partId)}`}>
+          <InnerCut cog={cog} x={column.x} pane={pane} />
         </g>
       ))}
       <path

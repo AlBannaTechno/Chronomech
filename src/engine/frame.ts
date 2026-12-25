@@ -211,6 +211,8 @@ export interface Disc extends Point {
   inner?: number;
   /** Teeth, which may reach into those of a mate. */
   gear: boolean;
+  /** Other parts that these teeth are meant for, when it is a wheel inside of a part. */
+  mates?: string[];
 }
 
 export function discOf(part: Part, at: Point): Disc {

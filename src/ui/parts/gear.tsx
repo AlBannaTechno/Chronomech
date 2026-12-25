@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { bodyOf, coneAngle, type GearPart, outerRadius, wormRadius } from '../../engine/design';
+import { coneAngle, type GearPart, outerRadius, wormRadius } from '../../engine/design';
 import { boreOf } from '../../engine/face';
 import { PINION, pitchRadius } from '../../engine/gear';
 import type { CutProps, Drawing } from './drawing';
@@ -9,7 +9,7 @@ import { FILL, facePath } from './paint';
 export const GearInk = memo(function GearInk({ gear, bore }: { gear: GearPart; bore: number }) {
   return (
     <>
-      <g data-spin={bodyOf(gear)}>
+      <g data-spin={gear.id}>
         <path d={facePath(gear, bore)} fill={FILL[gear.material]} fillRule="evenodd" />
         {gear.type === 'bevel' && (
           <circle r={pitchRadius(gear) - Math.sin(coneAngle(gear)) * gear.width - gear.module} fill="none" />

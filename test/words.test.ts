@@ -30,10 +30,10 @@ const PLAIN =
   `Accuracy|Age of the moon|Belt length|Belt width|Belt runs on step|Cloth|Comes in|Crossed, to turn
 the other way|Cylinder|Day|Diameter|Disc radius|Distance from the centre|Drives|Drives when it turns|Drum radius|
 Fastest moment|Grain|Inside of the cylinder|Kind|Length|Length of the rod|Lifts up to|Lifts when it turns|Mass|
-Material|Moves the rod|Now|Planets|Radius|Ring radius|Sails|Setting the hands|Short months|Shows the wind of|
+Material|Moves the rod|Now|Planets|Radius|Ring radius|Sails|Short months|Shows the wind of|
 Smallest radius|Stands still for|Steam pressure|Steepest push|Steps in one turn|Steps, to change speed|
 The watch is|Thickness|Turned at|Turns in a cage (tourbillon)|Turns in a day|Turns the other way|Water|
-Way of the piston|While it runs|Width|Wind|Window at|Winds the spring|Works|Across the sails|Across the blades|Goes round in|Drawn as wide as|Its arbor turns`
+Way of the piston|While it runs|Width|Wind|Wheels to the hand|Window at|Winds the spring|Works|Across the sails|Across the blades|Goes round in|Drawn as wide as|Its arbor turns`
     .replace(/\n/g, ' ')
     .split('|')
     .map((s) => s.trim());

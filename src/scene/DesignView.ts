@@ -26,6 +26,7 @@ import {
 import { blocksOf, boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
+import { innerOf } from '../engine/inner';
 import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { offCentre } from '../engine/parts/hand';
 import { axisOf } from '../engine/space';
@@ -38,6 +39,7 @@ import { bearing, rod, screwHead, socketHead } from './hardware';
 import { ghost, metal } from './materials';
 import { Piece } from './Piece';
 import { builderOf } from './parts';
+import { buildInner } from './parts/inner';
 import { BLUED, CAST, GOLD, IRON, OAK, OAK_DARK, STEEL, STONES } from './parts/tones';
 import { nextRound } from './shared';
 import { extrude } from './solids';
@@ -560,6 +562,13 @@ export class DesignView {
       lift: (object, base, level) => this.lift(object, base, level),
       tick: (update) => this.ticks.push(update),
     });
+    const inner = innerOf(design, part.id);
+    if (inner)
+      buildInner(part, inner, {
+        ...{ k, piece, model, height: (z) => this.height(z) },
+        lift: (object, base, level) => this.lift(object, base, level),
+        tick: (update) => this.ticks.push(update),
+      });
   }
 
   // ------------------------------------------------------------ every frame

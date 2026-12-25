@@ -1,10 +1,11 @@
 import { Group } from 'three/webgpu';
-import type { DatePart, MoonPart, ReservePart } from '../../engine/design';
+import type { DatePart, MaterialId, MoonPart, ReservePart } from '../../engine/design';
+import { faceOf } from '../../engine/face';
 import type { Vec2 } from '../../engine/gear';
 import { circle } from '../../engine/outline';
 import { DRIVE, fingerShape, fingerTeeth, innerWheel, polar } from '../../engine/parts/calendar';
 import { DAYS, dateRing, dateWorks } from '../../engine/parts/date';
-import { moonShape, moonWorks, starsOf } from '../../engine/parts/moon';
+import { moonLevels, moonShape, moonWorks, starShape, starsOf } from '../../engine/parts/moon';
 import { needleShape, SWEEP } from '../../engine/parts/reserve';
 import { simulation } from '../../state/simulation';
 import { dayRing } from '../dial';
@@ -29,12 +30,14 @@ export function cog(
   width: number,
   bore: number,
   spokes = 0,
+  material?: MaterialId,
 ) {
   const group = new Group();
   parent.add(group);
   const whole = piece.group;
   Object.assign(piece, { group });
-  buildGear(piece, innerWheel(teeth, module, width, spokes), bore);
+  const gear = innerWheel(teeth, module, width, spokes);
+  buildGear(piece, material ? { ...gear, material } : gear, bore);
   Object.assign(piece, { group: whole });
   return group;
 }
@@ -55,13 +58,18 @@ function works(
   module: number,
   finger: number,
   at: { x: number; y: number },
+  thick = p.width,
+  level = 0,
 ) {
   const { piece, k, bore } = bench;
-  const width = p.width * k;
-  const wheel = cog(piece, piece.group, DRIVE.wheel, module * k, width, bore * 1.05);
+  const width = thick * k;
+  const own = new Group();
+  own.position.z = level * k;
+  piece.group.add(own);
+  const wheel = cog(piece, own, DRIVE.wheel, module * k, width, bore * 1.05);
   const stand = new Group();
   stand.position.set(at.x * k, at.y * k, 0);
-  piece.group.add(stand);
+  own.add(stand);
   const day = cog(piece, stand, DRIVE.day, module * k, width, module * 2 * k, 4);
   piece.add(rod(module * 2 * k, -width * 1.2, width * 0.8, 32), STEEL, 0.32, 1, stand);
   const shape = fingerShape(finger * k, module * k);
@@ -94,19 +102,25 @@ export const date: Builder<DatePart> = (p, bench) => {
 export const moon: Builder<MoonPart> = (p, bench) => {
   const { piece, k, tick } = bench;
   const own = faced(p, bench);
-  const { module, finger, day: at, disc: middle } = moonWorks(p);
-  const { wheel, day } = works(p, bench, module, finger, at);
+  const { module, finger, day: at, disc: middle, star } = moonWorks(p);
+  // Heights as they are read, so that the disc is always in front.
+  const levels = moonLevels(p);
+  const front = Math.abs(levels.disc);
+  const { wheel, day } = works(p, bench, module, finger, at, levels.width, -front);
   const disc = new Group();
-  disc.position.set(middle.x * k, middle.y * k, 0);
+  disc.position.set(middle.x * k, middle.y * k, front * k);
   own.add(disc);
-  const [half, r] = [(p.width / 2) * k, p.radius * k];
-  piece.add(
-    extrude(fingerTeeth(p.teeth, r, r * 0.05), [], -half, half, half * 0.15),
-    NIGHT,
-    0.55,
-    0.15,
-    disc,
-  );
+  const [half, r] = [(levels.width / 2) * k, p.radius * k];
+  const edge = star
+    ? faceOf(innerWheel(p.teeth, star.module * k, 1), star.module * k).teeth
+    : fingerTeeth(p.teeth, r, r * 0.05);
+  piece.add(extrude(edge, [], -half, half, half * 0.15), NIGHT, 0.55, 0.15, disc);
+  const points = new Group();
+  if (star) {
+    points.position.set(star.x * k, star.y * k, -front * k);
+    own.add(points);
+    piece.add(extrude(starShape(star.radius * k), [], -half, half, half * 0.15), STEEL, 0.32, 1, points);
+  }
   const { from, moon: size } = moonShape(r);
   for (const side of [-1, 1]) {
     const face = piece.add(
@@ -122,12 +136,13 @@ export const moon: Builder<MoonPart> = (p, bench) => {
     const star = piece.add(rod(s.r * k, 0, half * 0.12, 12), MOON, 0.45, 0.25, disc);
     star.position.set(s.x * k, s.y * k, half);
   }
-  piece.add(rod(module * 2 * k, -half * 2, half * 1.2, 32), STEEL, 0.32, 1, disc);
+  piece.add(rod(module * 2 * k, -half * 2 - front * k, half * 1.2, 32), STEEL, 0.32, 1, disc);
   tick(() => {
     const m = simulation.motion(p);
     wheel.rotation.z = m.wheel ?? 0;
     day.rotation.z = m.day ?? 0;
     disc.rotation.z = m.disc ?? 0;
+    points.rotation.z = m.star ?? 0;
   });
 };
 

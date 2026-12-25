@@ -15,8 +15,10 @@ import { escapeWheelOutline } from '../escapement';
 import { boreOf } from '../face';
 import { type Staff, staffsOf } from '../frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE } from '../gear';
+import { innerTrains } from '../inner';
 import { plateOutline } from '../outline';
 import { specOf } from '../parts';
+import { gearOf } from '../parts/inner';
 import { escapementSpec } from '../regulator';
 import { areaOf, volumeOf } from './body';
 import { holesOf, planetPin } from './plan';
@@ -41,6 +43,8 @@ export interface Row {
   helix?: number;
   /** Of one piece, in grams. Null for what is bought in. */
   mass: number | null;
+  /** A wheel inside of a part, which is not a gear of the design. */
+  inner?: true;
   /** Plates, arbors and parts that this line stands for. */
   ids: string[];
 }
@@ -72,6 +76,11 @@ export function partsList(design: Design): Row[] {
       };
     }),
     ...design.parts.flatMap((p) => partItems(design, p)),
+    ...[...innerTrains(design)].flatMap(([id, train]) =>
+      train.cogs.map(
+        (c): Item => ({ ...gearItem({ ...gearOf(c), id, name: c.label }, c.bore), inner: true }),
+      ),
+    ),
   ];
   const rows = new Map<string, Row & { names: Set<string> }>();
   for (const { id, key, ...item } of items) {

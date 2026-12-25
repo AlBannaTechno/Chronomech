@@ -16,7 +16,10 @@ import { boreOf, faceOf } from '../face';
 import { mainPlate, type Staff, staffsOf, top } from '../frame';
 import { gearOutline, pitchRadius, ringOutline, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../gear';
 import { wallsOf } from '../housing';
+import { innerTrains } from '../inner';
 import { capsule, circle, plateDistance, plateOutline, spokeWindows, windowsOf } from '../outline';
+import { anglesOf, gearOf } from '../parts/inner';
+import { AT_START } from '../parts/types';
 import { balanceRim, cageOf, escapementPoints, escapementSpec, senseOf } from '../regulator';
 import type { Train } from '../train';
 import { type Layer, line, type Mark, set } from './drawing';
@@ -160,6 +163,13 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
       over.push(...handMarks(part, arbor, pen));
     } else
       add(part.at - halfHeight(part), part.at + halfHeight(part), partMarks(design, train, part, arbor, pen));
+  }
+  for (const [id, inner] of innerTrains(design)) {
+    const arborId = design.parts.find((p) => p.id === id)?.arborId ?? '';
+    if (design.hidden.includes(id) || design.hidden.includes(arborId)) continue;
+    const turns = anglesOf(inner, AT_START, (body) => train.nodes.get(body)?.phase ?? 0);
+    for (const c of inner.cogs)
+      add(c.at - c.width / 2, c.at + c.width / 2, gearMarks(gearOf(c), c.bore, c, turns[c.name] ?? 0, pen));
   }
   for (const arbor of design.arbors) {
     if (!arbor.lying || design.hidden.includes(arbor.id)) continue;

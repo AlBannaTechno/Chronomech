@@ -9,7 +9,10 @@ import { bodiesOf, isBought } from '../engine/files/shape';
 import { type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
 import { wallsOf } from '../engine/housing';
+import { innerTrains } from '../engine/inner';
 import { circle, plateOutline, windowsOf } from '../engine/outline';
+import { anglesOf, gearOf } from '../engine/parts/inner';
+import { AT_START } from '../engine/parts/types';
 import { cageOf, escapementSpec, senseOf } from '../engine/regulator';
 import { along, axisOf } from '../engine/space';
 import { hand, type Train } from '../engine/train';
@@ -300,6 +303,20 @@ export function designSolid(design: Design, train: Train): Solid {
       for (const { outline, holes, low, high } of bodiesOf(design, part))
         place(part.arborId, 0, 0, new Solid().prism(outline, holes, low, high));
     }
+  }
+  for (const inner of innerTrains(design).values()) {
+    const turns = anglesOf(inner, AT_START, (body) => train.nodes.get(body)?.phase ?? 0);
+    for (const c of inner.cogs) {
+      const [cos, sin] = [Math.cos(turns[c.name] ?? 0), Math.sin(turns[c.name] ?? 0)];
+      const turn = ([x, y, z]: Vec3): Vec3 => [c.x + x * cos - y * sin, c.y + x * sin + y * cos, c.at + z];
+      all.add(gearSolid(gearOf(c), c.bore), turn);
+    }
+    for (const p of inner.pins)
+      all.add(new Solid().prism(circle(p.radius, 48), [], p.low, p.high), ([x, y, z]) => [
+        x + p.x,
+        y + p.y,
+        z,
+      ]);
   }
   return all;
 
