@@ -150,7 +150,7 @@ function ToolPanel({ tool }: { tool: Tool }) {
       <header className="head">
         <small>In your hand</small>
         <h1>{entry.label}</h1>
-        <p>The line below the plan says where to click.</p>
+        <p>The line below the drawing says where to click.</p>
       </header>
       <section className="roomy">
         <Explained of={keyOf(entry)} />

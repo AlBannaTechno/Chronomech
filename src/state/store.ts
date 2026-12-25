@@ -211,7 +211,9 @@ export const useStore = create<State>()((set) => {
         ...{ tool, first: null, notice: null },
         // What is selected stays the first choice for a tool that needs an arbor.
         ...(tool === 'select' ? {} : { selection: FREE.includes(tool) ? [] : s.selection.slice(0, 1) }),
-        ...(tool === 'select' ? {} : { view: s.view === 'all' ? 'all' : 'plan' }),
+        ...(tool === 'select' || s.view === 'all' || (s.view === 'model' && !DRAWN.includes(tool))
+          ? {}
+          : { view: 'plan' as const }),
         ...(type && type !== s.gear.type ? { gear: gearSettings(s.design, type) } : {}),
       })),
     undo: () => useStore.getState().goTo(useStore.getState().past.length - 1),
@@ -253,6 +255,8 @@ if (typeof document !== 'undefined') {
 
 /** Tools that do not look for an arbor. */
 const FREE: Tool[] = ['plate', 'rect', 'bridge', 'arbor', 'measure'];
+/** Tools that only the plan has. */
+const DRAWN: Tool[] = ['bridge', 'measure'];
 const lower = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
 /** Moves the 3D view until what is selected is in its middle. */

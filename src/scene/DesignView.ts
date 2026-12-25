@@ -2,17 +2,20 @@ import {
   Box3,
   BoxGeometry,
   Group,
+  InstancedMesh,
   Matrix4,
   Mesh,
   type Object3D,
   type Plane,
   Quaternion,
+  type Ray,
   type Raycaster,
   Vector3,
 } from 'three/webgpu';
 import { lyingSpan, pillarsOf, seatUnder } from '../engine/compose';
 import {
   type Arbor,
+  arborOf,
   type Design,
   type HandPart,
   halfHeight,
@@ -23,21 +26,22 @@ import {
   type Point,
   partsOn,
 } from '../engine/design';
-import { blocksOf, boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
+import { blocksOf, boundsOf, floorOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
 import { innerOf } from '../engine/inner';
 import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
-import { specOf } from '../engine/parts';
+import { linksOf, specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
-import { axisOf } from '../engine/space';
+import { beside } from '../engine/parts/shifter';
+import { axisOf, type Vec3 } from '../engine/space';
 import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
 import type { Cover } from '../state/store';
 import { hourMarks, hourRing } from './dial';
 import { toneOf } from './gears';
 import { bearing, rod, screwHead, socketHead } from './hardware';
-import { ghost, metal } from './materials';
+import { coming, ghost, metal, through } from './materials';
 import { Piece } from './Piece';
 import { builderOf } from './parts';
 import { buildInner } from './parts/inner';
@@ -50,6 +54,8 @@ const TAU = Math.PI * 2;
 /** The largest side of any design, in world units. Everything is drawn at the size of a small table. */
 const WORLD = 4.2;
 
+/** Numbers that are the same but for rounding. */
+const tidy = (v: number) => Number(v.toFixed(6));
 const moved = (points: Vec2[], { x, y }: Point): Vec2[] => points.map(([px, py]) => [px + x, py + y]);
 
 /** Frames and everything else that does not turn, when colours stand for speed or torque. */
@@ -63,6 +69,42 @@ interface Lifted {
   base: number;
 }
 
+/** What was built for one plate, arbor or part, so that it can be moved or made again without the others. */
+interface Unit {
+  objects: Object3D[];
+  lifted: Lifted[];
+  ticks: (() => void)[];
+}
+
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** Parts that leave room for what sits beside them on their arbor. */
+const BESIDE = new Set<Part['kind']>(['turbine', 'sails', 'waterwheel']);
+/** What a part takes from its surroundings, such as the way to the dial or the room for its wheels. */
+function lookOf(design: Design, part: Part): string {
+  const { x, y, lying } = arborOf(design, part.arborId);
+  const near = ({ x: a, y: b, ...rest }: Point) => ({ ...rest, x: a - x, y: b - y });
+  const inner = innerOf(design, part.id);
+  const dial = design.plates.find((p) => p.role === 'dial');
+  const facts = {
+    // An engine stands on the frame, and a governor reaches for its valve.
+    all: (part.kind === 'steam' || part.kind === 'governor') && [design.plates, design.arbors, design.parts],
+    inner: inner && [part.at, inner.cogs.map(near), inner.pins.map(near), inner.rollers],
+    flats: specOf(part)
+      .flats?.(part, design)
+      .map((flat) => [flat, flat.loops()]),
+    beside: BESIDE.has(part.kind) && partsOn(design, part.arborId).map((p) => ({ ...p, at: p.at - part.at })),
+    // A sleeve takes hold of the gears on its line, also of one that ends there on another arbor.
+    held:
+      part.kind === 'shifter' && Object.entries(beside(design, part)).map(([side, g]) => [side, g.id, g.at]),
+    dial: (part.kind === 'hand' || part.kind === 'reserve') && dial && dial.z - part.at,
+    floor: (part.kind === 'brake' || part.kind === 'weight') && lying && lying.z - floorOf(design),
+    balance: part.kind === 'escapement' && part.balanceAt !== undefined && part.balanceAt - part.at,
+  };
+  return JSON.stringify(facts, (_, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+}
+const sameIds = (a: { id: string }[], b: { id: string }[]) =>
+  a.length === b.length && a.every((p, i) => p.id === b[i]?.id);
+
 /** The 3D model of a design. It is built at a convenient size and scaled to the table. */
 export class DesignView {
   readonly root = new Group();
@@ -70,29 +112,35 @@ export class DesignView {
   readonly size: { radius: number; height: number; upright: boolean; tall?: boolean };
   private readonly model = new Group();
   private readonly pieces = new Map<string, Piece>();
-  private readonly lifted: Lifted[] = [];
+  private lifted: Lifted[] = [];
   private readonly spins: { body: string; group: Group }[] = [];
-  private readonly ticks: (() => void)[] = [];
+  private ticks: (() => void)[] = [];
+  private readonly units = new Map<string, Unit>();
+  private unit: Unit | null = null;
+  /** Holds what is about to be placed, beside the model and with the same origin. */
+  private readonly guests = new Group();
   private readonly stand = new Group();
   /** Plates, and the walls of a housing. What covers the wheels can be made clear or taken away. */
-  private readonly plates: { plate: Plate; piece: Piece; covers: boolean }[] = [];
-  private readonly walls: Walls | null;
+  private plates: { plate: Plate; piece: Piece; covers: boolean }[] = [];
+  private walls: Walls | null;
   /** Real millimetres to the size it is built at. */
   private readonly k: number;
   private readonly scale: number;
   private readonly middle: number;
   private spread = -1;
   private painted = false;
-  private readonly staffs: Staff[];
+  private staffs: Staff[];
   /** Pieces that belong to something that has another piece of its own. */
-  private readonly loose: { id: string; piece: Piece }[] = [];
+  private loose: { id: string; piece: Piece }[] = [];
 
   constructor(
-    private readonly design: Design,
+    public design: Design,
     analysis: Analysis,
     flipped: boolean,
+    /** Set for something that is about to be placed: the model it goes into, and the ids that are new. */
+    private readonly into?: { view: DesignView; fresh: ReadonlySet<string> },
   ) {
-    nextRound();
+    if (!into) nextRound();
     this.k = KITS[design.kind].detail;
     this.walls = wallsOf(design);
     this.staffs = analysis.staffs;
@@ -101,20 +149,34 @@ export class DesignView {
     const extent = Math.max(box.right - box.left, box.top - box.bottom, KITS[design.kind].extent * 0.45);
     this.scale = WORLD / (extent * this.k);
     this.middle = (range.low + range.high) / 2;
+    if (into) {
+      this.scale = into.view.scale;
+      this.middle = into.view.middle;
+    }
 
-    for (const plate of design.plates) this.buildPlate(plate);
-    if (this.walls) this.buildWalls(this.walls);
-    this.buildPillars();
-    for (const arbor of design.arbors) this.buildArbor(arbor);
-    for (const part of design.parts) this.buildPart(part);
+    for (const plate of design.plates) this.make(plate.id, () => this.buildPlate(plate));
+    this.remakeWalls();
+    for (const arbor of design.arbors) {
+      this.buildHolder(arbor);
+      this.make(arbor.id, () => this.buildArbor(arbor));
+    }
+    for (const part of design.parts) this.make(part.id, () => this.buildPart(part));
+
+    if (into) {
+      this.size = into.view.size;
+      into.view.guests.add(this.model);
+      this.dressGuest();
+      return;
+    }
 
     const upright = design.pose === 'upright';
     this.model.position
       .set(-(box.left + box.right) / 2, -(box.top + box.bottom) / 2, 0)
       .multiplyScalar(this.k);
+    this.guests.position.copy(this.model.position);
     const turned = new Group();
     if (flipped) turned.rotation.y = Math.PI;
-    turned.add(this.model);
+    turned.add(this.model, this.guests);
     this.root.add(turned, this.stand);
     const s = this.scale;
     this.root.scale.setScalar(s);
@@ -138,7 +200,7 @@ export class DesignView {
       const under = base ? (flipped ? -top(base) : base.z) * this.k - deep : 0;
       const gap = under > 0.5 ? 6 / s / 100 : 0;
       this.root.position.y = FLOOR_Y + (gap - deep) * s;
-      if (base && gap > 0) this.buildHolder(base, deep - gap, deep + under, flipped, box);
+      if (base && gap > 0) this.buildFoot(base, deep - gap, deep + under, flipped, box);
       const wide = (Math.hypot(box.right - box.left, box.top - box.bottom) / 2) * this.k;
       this.size = { radius: Math.min(wide, WORLD / s / 1.55) * s * 1.12, height: thick * s, upright };
       // A mill is looked at from the ground, and a gearbox from above.
@@ -151,6 +213,34 @@ export class DesignView {
     piece.group.userData.partId = id;
     this.pieces.set(id, piece);
     return piece;
+  }
+
+  /** Builds something and remembers what it consists of. */
+  private make(id: string, build: () => void) {
+    const known = new Set(this.model.children);
+    const [lifted, ticks] = [this.lifted.length, this.ticks.length];
+    const unit: Unit = { objects: [], lifted: [], ticks: [] };
+    this.unit = unit;
+    build();
+    this.unit = null;
+    unit.objects.push(...this.model.children.filter((o) => !known.has(o) && !unit.objects.includes(o)));
+    unit.lifted = this.lifted.slice(lifted);
+    unit.ticks = this.ticks.slice(ticks);
+    this.units.set(id, unit);
+  }
+
+  /** Takes away what was built for something and builds it as it is now, with the colours it has. */
+  private remake(id: string, build: () => void) {
+    const [unit, piece] = [this.units.get(id), this.pieces.get(id)];
+    for (const o of unit?.objects ?? []) o.removeFromParent();
+    this.lifted = this.lifted.filter((l) => !unit?.lifted.includes(l));
+    this.ticks = this.ticks.filter((t) => !unit?.ticks.includes(t));
+    piece?.group.removeFromParent();
+    piece?.dispose();
+    this.pieces.delete(id);
+    this.make(id, build);
+    const { look } = this.pieces.get(id) ?? {};
+    if (piece && look) Object.assign(look, piece.look);
   }
 
   /** Lets an object rise with its level. `base` is where its own zero is, in real millimetres. */
@@ -231,10 +321,35 @@ export class DesignView {
         finish,
       );
     }
+    this.buildPillars(plate);
     piece.group.position.set(plate.x * k, plate.y * k, 0);
     this.lift(piece.group, plate.z);
     this.model.add(piece.group);
     this.plates.push({ plate, piece, covers: plate.id !== mainPlate(this.design)?.id });
+  }
+
+  /** What the body of a plate follows from, apart from where it is. */
+  private shapeOf(plate: Plate, design: Design, staffs: Staff[]) {
+    const { x, y, z, ...own } = plate;
+    const held = staffs
+      .filter((s) => s.bearings.some((b) => b.id === plate.id))
+      .map((s) => [tidy(s.x - x), tidy(s.y - y), s.diameter]);
+    const pillars = pillarsOf(design)
+      .filter((p) => p.plateId === plate.id)
+      .map((p) => [tidy(p.x - x), tidy(p.y - y), tidy(p.from - p.to)]);
+    // A dial has its windows and small circles of hours where the arbors are that they belong to.
+    const faces = design.parts.flatMap((p) => {
+      const small = p.kind === 'reserve' || (p.kind === 'hand' && offCentre(design, p));
+      const arbor = small && design.arbors.find((a) => a.id === p.arborId);
+      return arbor ? [[tidy(arbor.x - x), tidy(arbor.y - y)]] : [];
+    });
+    const front = plate.role === 'dial' && [faces, windowsOf(design, plate)];
+    return JSON.stringify([own, held, pillars, front]);
+  }
+
+  private remakeWalls() {
+    const { walls } = this;
+    this.remake('walls', () => walls && this.buildWalls(walls));
   }
 
   /** The walls of a housing, with a rim and screws around its edge. They look and act like their plate. */
@@ -265,14 +380,13 @@ export class DesignView {
     }
   }
 
-  private buildPillars() {
+  private buildPillars(plate: Plate) {
     const { k } = this;
     const radius = KITS[this.design.kind].bridge.radius * 0.5;
     const machine = isMachine(this.design);
     for (const [i, p] of pillarsOf(this.design).entries()) {
-      if (p.plateId === this.walls?.lid?.id) continue;
+      if (p.plateId !== plate.id || p.plateId === this.walls?.lid?.id) continue;
       const piece = this.piece(p.plateId);
-      const plate = this.design.plates.find((q) => q.id === p.plateId) as Plate;
       if (this.design.kind === 'large' && plate.material === 'oak') {
         const post = piece.add(
           new BoxGeometry(radius * 2 * k, radius * 2 * k, (p.from - p.to) * -k),
@@ -293,7 +407,7 @@ export class DesignView {
   }
 
   /** What carries a movement on the bench: a ring under its plate, or four feet. */
-  private buildHolder(
+  private buildFoot(
     base: Plate,
     from: number,
     to: number,
@@ -430,39 +544,49 @@ export class DesignView {
 
   // ------------------------------------------------------------ arbors and parts
 
+  /** What turns with an arbor, and what stands still beside it, hangs on this. */
+  private buildHolder(arbor: Arbor) {
+    const [holder, group] = [new Group(), new Group()];
+    holder.add(group);
+    this.model.add(holder);
+    this.spins.push({ body: arbor.id, group });
+    this.seat(arbor);
+  }
+
+  /** Puts everything on an arbor where that arbor is. */
+  private seat(arbor: Arbor) {
+    const holder = this.turning(arbor.id).parent as Group;
+    holder.position.set(arbor.x * this.k, arbor.y * this.k, 0);
+    holder.quaternion.identity();
+    this.lifted = this.lifted.filter((l) => l.object !== holder);
+    if (!arbor.lying) return;
+    const { u, v, d } = axisOf(arbor);
+    const basis = new Matrix4().makeBasis(new Vector3(...u), new Vector3(...v), new Vector3(...d));
+    holder.quaternion.copy(new Quaternion().setFromRotationMatrix(basis));
+    this.lift(holder, arbor.lying.z);
+  }
+
   private buildArbor(arbor: Arbor) {
     const { k } = this;
-    const spin = new Group();
-    const { u, v, d } = axisOf(arbor);
-    const holder = new Group();
     const piece = this.piece(arbor.id);
     const steel = arbor.hold === 'sleeve' ? GOLD : STEEL;
     const r = (arbor.diameter / 2) * k;
     if (arbor.lying) {
-      const basis = new Matrix4().makeBasis(new Vector3(...u), new Vector3(...v), new Vector3(...d));
-      holder.quaternion.copy(new Quaternion().setFromRotationMatrix(basis));
-      holder.position.set(arbor.x * k, arbor.y * k, 0);
-      this.lift(holder, arbor.lying.z);
       const { from, to } = lyingSpan(this.design, arbor);
       piece.add(rod(r, from * k, to * k, 40), steel);
-      holder.add(piece.group);
+      this.turning(arbor.id).parent?.add(piece.group);
       this.buildBlocks(arbor);
-    } else {
-      holder.position.set(arbor.x * k, arbor.y * k, 0);
-      const staff = this.staffs.find((s) => s.id === arbor.id);
-      const [from, to] = [staff?.from ?? 0, staff?.to ?? 1];
-      const bar = piece.add(rod(r, -0.5, 0.5, 40), steel);
-      this.ticks.push(() => {
-        const [a, b] = [this.height(from), this.height(to)];
-        bar.scale.z = b - a;
-        bar.position.z = (a + b) / 2;
-      });
-      this.model.add(piece.group);
-      piece.group.position.set(arbor.x * k, arbor.y * k, 0);
+      return;
     }
-    holder.add(spin);
-    this.model.add(holder);
-    this.spins.push({ body: arbor.id, group: spin });
+    const bar = piece.add(rod(r, -0.5, 0.5, 40), steel);
+    this.ticks.push(() => {
+      const staff = this.staffs.find((s) => s.id === arbor.id);
+      const [a, b] = [this.height(staff?.from ?? 0), this.height(staff?.to ?? 1)];
+      bar.scale.z = b - a;
+      bar.position.z = (a + b) / 2;
+    });
+    this.model.add(piece.group);
+    piece.group.position.set(arbor.x * k, arbor.y * k, 0);
   }
 
   /** Bearing blocks that carry a lying arbor on the plates below, or on a pier when there is none. */
@@ -558,6 +682,7 @@ export class DesignView {
     const own = (object: Object3D) => {
       if (object !== piece.group) object.userData.partId ??= part.id;
       piece.adopt(object);
+      this.unit?.objects.push(object);
       return object;
     };
     builderOf(part)(part, {
@@ -583,11 +708,181 @@ export class DesignView {
       });
   }
 
+  // ------------------------------------------------------------ while something is dragged
+
+  /**
+   * Shows another version of the design with what is built already: moved things move, and only what has
+   * another shape is made again. The model keeps its size and place on the table meanwhile. False when the
+   * two versions do not have the same things in them.
+   */
+  follow(design: Design, staffs: Staff[]): boolean {
+    const was = this.design;
+    if (design === was) return true;
+    for (const key of ['plates', 'arbors', 'parts'] as const)
+      if (!sameIds(design[key], was[key])) return false;
+    const old = { staffs: this.staffs, walls: this.walls };
+    this.design = design;
+    this.staffs = staffs;
+    this.walls = wallsOf(design);
+    this.spread = -1;
+
+    const lid = this.walls?.lid ?? old.walls?.lid;
+    const walled = !same(this.walls, old.walls);
+    let redone = walled;
+    for (const [i, plate] of design.plates.entries()) {
+      const before = was.plates[i] as Plate;
+      const other = this.shapeOf(plate, design, staffs) !== this.shapeOf(before, was, old.staffs);
+      // The screws of the walls sit in the lid, so both are made together.
+      if (!other && !(walled && plate.id === lid?.id)) this.slidePlate(plate, before);
+      else {
+        const piece = this.pieces.get(plate.id);
+        this.plates = this.plates.filter((p) => p.piece !== piece);
+        this.remake(plate.id, () => this.buildPlate(plate));
+        redone ||= plate.id === lid?.id;
+      }
+    }
+    if (redone) {
+      this.plates = this.plates.filter((p) => !this.loose.some((l) => l.piece === p.piece));
+      for (const { piece } of this.loose) piece.dispose();
+      this.loose = [];
+      this.remakeWalls();
+    }
+
+    const shift = new Map<string, Vec3>();
+    // The blocks under a lying arbor stand on the main plate.
+    const level = floorOf(design) === floorOf(was);
+    for (const [i, arbor] of design.arbors.entries()) {
+      const before = was.arbors[i] as Arbor;
+      const [z, wasAt] = [arbor.lying?.z ?? 0, before.lying?.z ?? 0];
+      shift.set(arbor.id, [arbor.x - before.x, arbor.y - before.y, z - wasAt]);
+      if (arbor !== before) this.seat(arbor);
+      const { x: _x, y: _y, ...own } = arbor;
+      const { x: _u, y: _v, ...then } = before;
+      const bar = (d: Design, a: Arbor) => a.lying && lyingSpan(d, a);
+      const alike = same(own, then) && same(bar(design, arbor), bar(was, before)) && (level || !arbor.lying);
+      if (!alike || (arbor.lying && design.kind === 'large' && arbor !== before))
+        this.remake(arbor.id, () => this.buildArbor(arbor));
+      else if (!arbor.lying)
+        this.pieces.get(arbor.id)?.group.position.set(arbor.x * this.k, arbor.y * this.k, 0);
+    }
+    for (const [i, part] of design.parts.entries()) this.followPart(part, was.parts[i] as Part, was, shift);
+    if (this.into) this.dressGuest();
+    return true;
+  }
+
+  private slidePlate(plate: Plate, before: Plate) {
+    if (plate === before) return;
+    this.pieces
+      .get(plate.id)
+      ?.group.position.setX(plate.x * this.k)
+      .setY(plate.y * this.k);
+    for (const l of this.units.get(plate.id)?.lifted ?? []) {
+      l.base += plate.z - before.z;
+      l.level += plate.z - before.z;
+    }
+  }
+
+  private followPart(part: Part, before: Part, was: Design, shift: Map<string, Vec3>) {
+    const [dx, dy, dz] = shift.get(part.arborId) as Vec3;
+    const rise = part.at - before.at;
+    const lying = this.design.arbors.find((a) => a.id === part.arborId)?.lying !== undefined;
+    // A part between two arbors keeps its shape only when both go the same way.
+    const apart = linksOf(part).some((id) => !same(shift.get(id), [dx, dy, dz]));
+    const { at: _at, balanceAt: _b, ...own } = part as Part & { balanceAt?: number };
+    const { at: _was, balanceAt: _c, ...then } = before as Part & { balanceAt?: number };
+    // A hand off the middle of the dial is a small one.
+    const other = part.kind === 'hand' && offCentre(this.design, part) !== offCentre(was, part);
+    if (apart || other || !same(own, then) || lookOf(this.design, part) !== lookOf(was, before))
+      return this.remake(part.id, () => this.buildPart(part));
+    const unit = this.units.get(part.id);
+    if (!unit) return;
+    for (const l of unit.lifted) {
+      l.base += rise;
+      l.level += rise;
+    }
+    for (const o of unit.objects) {
+      // What turns with its arbor has gone along with it already.
+      if (o.parent === this.model) o.position.add(new Vector3(dx * this.k, dy * this.k, 0));
+      else if (lying) o.position.z += rise * this.k;
+    }
+  }
+
+  /** Something that is about to be placed is shown in one colour, and only what is new. */
+  private dressGuest() {
+    const meshes: Mesh[] = [];
+    this.model.traverse((o) => {
+      if (o instanceof Mesh && o.material !== coming && o.material !== through) meshes.push(o);
+    });
+    for (const mesh of meshes) {
+      mesh.material = coming;
+      if (mesh instanceof InstancedMesh) continue;
+      const behind = new Mesh(mesh.geometry, through);
+      behind.userData.look = mesh.userData.look;
+      mesh.add(behind);
+    }
+    for (const { id, piece } of this.all()) piece.wear(coming, this.into?.fresh.has(id) === true);
+  }
+
+  // ------------------------------------------------------------ between the screen and the design
+
+  /** A ray in the world, as it goes through the model in its own size. */
+  private within(ray: Ray): Ray {
+    this.root.updateMatrixWorld(true);
+    return ray.clone().applyMatrix4(this.model.matrixWorld.clone().invert());
+  }
+
+  /** Where a point of the design is in the world, as it is shown now. */
+  toWorld([x, y, z]: Vec3): Vector3 {
+    this.root.updateMatrixWorld(true);
+    return new Vector3(x * this.k, y * this.k, this.height(z)).applyMatrix4(this.model.matrixWorld);
+  }
+
+  /** The point of the design at a place in the world. */
+  toDesign(at: Vector3): Vec3 {
+    this.root.updateMatrixWorld(true);
+    const p = at.clone().applyMatrix4(this.model.matrixWorld.clone().invert());
+    return [p.x / this.k, p.y / this.k, this.heightAt(p.z)];
+  }
+
+  /** Where a ray goes through a level of the design. Null when it runs along it, or away from it. */
+  onLevel(ray: Ray, z: number): Point | null {
+    const { origin, direction } = this.within(ray);
+    const t = (this.height(z) - origin.z) / direction.z;
+    if (!Number.isFinite(t) || t <= 0) return null;
+    return { x: (origin.x + direction.x * t) / this.k, y: (origin.y + direction.y * t) / this.k };
+  }
+
+  /** The height at which a ray comes nearest to an upright line through a point. */
+  onUpright(ray: Ray, at: Point): number | null {
+    const { origin, direction: d } = this.within(ray);
+    const flat = d.x * d.x + d.y * d.y;
+    if (flat < 1e-6) return null;
+    const t = ((at.x * this.k - origin.x) * d.x + (at.y * this.k - origin.y) * d.y) / flat;
+    return this.heightAt(origin.z + d.z * t);
+  }
+
+  /** How the design lies in the world. */
+  frame(): Matrix4 {
+    this.root.updateMatrixWorld(true);
+    return this.model.matrixWorld.clone();
+  }
+
+  /** Size of a millimetre in the world. */
+  get millimetre() {
+    return this.k * this.scale;
+  }
+
   // ------------------------------------------------------------ every frame
 
   /** Where a real height is drawn, with the levels moved apart. */
   private height(z: number): number {
-    return (z + (z - this.middle) * this.spread * 3) * this.k;
+    return (z + (z - this.middle) * Math.max(0, this.spread) * 3) * this.k;
+  }
+
+  /** The real height of something that is drawn at some level. */
+  private heightAt(drawn: number): number {
+    const spread = Math.max(0, this.spread) * 3;
+    return (drawn / this.k + this.middle * spread) / (1 + spread);
   }
 
   /** Colours that stand for speed or torque, or null for the metals themselves. */
@@ -637,9 +932,9 @@ export class DesignView {
     return busy;
   }
 
-  /** What a ray meets first. Outlines are looked through, unless there is nothing behind them. */
-  pick(raycaster: Raycaster, cut: Plane | null): string | null {
-    let outline: string | null = null;
+  /** What a ray meets first, and where. Outlines are looked through, unless there is nothing behind them. */
+  pick(raycaster: Raycaster, cut: Plane | null): { id: string; at: Vector3 } | null {
+    let outline: { id: string; at: Vector3 } | null = null;
     for (const hit of raycaster.intersectObject(this.model, true)) {
       if (cut && cut.distanceToPoint(hit.point) < 0) continue;
       let object: Object3D | null = hit.object;
@@ -651,8 +946,8 @@ export class DesignView {
         object = object.parent;
       }
       if (!seen || !id) continue;
-      if (!(hit.object instanceof Mesh) || hit.object.material !== ghost) return id;
-      outline ??= id;
+      if (!(hit.object instanceof Mesh) || hit.object.material !== ghost) return { id, at: hit.point };
+      outline ??= { id, at: hit.point };
     }
     return outline;
   }
@@ -668,6 +963,16 @@ export class DesignView {
       for (let i = 0; i < position.count; i += step)
         points.push(new Vector3().fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld));
     });
+    if (points.length > 0) return points;
+    // An empty design shows the place where its first plate would go.
+    const r = KITS[this.design.kind].plate.radius * 1.1;
+    for (const [x, y] of [
+      [-r, -r],
+      [r, -r],
+      [r, r],
+      [-r, r],
+    ] as const)
+      points.push(this.toWorld([x, y, 0]));
     return points;
   }
 
@@ -680,11 +985,14 @@ export class DesignView {
     this.root.updateMatrixWorld(true);
     const box = new Box3();
     for (const { id, piece } of this.all()) if (all.has(id)) box.expandByObject(piece.group);
+    // A motor or a load stands beside its piece, not in it.
+    for (const id of all) for (const o of this.units.get(id)?.objects ?? []) box.expandByObject(o);
     return box.isEmpty() ? null : box.getCenter(new Vector3());
   }
 
   dispose() {
     this.root.removeFromParent();
+    this.model.removeFromParent();
     for (const { piece } of this.all()) piece.dispose();
     this.stand.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();

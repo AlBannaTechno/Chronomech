@@ -6,6 +6,7 @@ import { type Finish, ghost, type Look, metal, newLook } from './materials';
 export class Piece {
   readonly group = new Group();
   readonly look: Look;
+  private shadow = true;
   private readonly solids: { mesh: Mesh; material: Mesh['material'] }[] = [];
 
   constructor(slant: 1 | -1 = 1) {
@@ -50,11 +51,20 @@ export class Piece {
     return mesh;
   }
 
+  /** Another material for all of it, without a shadow, or nothing to see at all. */
+  wear(material: Mesh['material'], shown: boolean) {
+    this.shadow = false;
+    for (const solid of this.solids) {
+      solid.material = material;
+      Object.assign(solid.mesh, { material, visible: shown, castShadow: false, receiveShadow: false });
+    }
+  }
+
   /** Outlines only, so that what lies behind stays visible. */
   setClear(clear: boolean) {
     for (const { mesh, material } of this.solids) {
       mesh.material = clear ? ghost : material;
-      mesh.castShadow = !clear;
+      mesh.castShadow = !clear && this.shadow;
     }
   }
 

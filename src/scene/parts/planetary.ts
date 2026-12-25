@@ -11,7 +11,7 @@ import { extrude } from '../solids';
 import type { Builder } from './bench';
 import { STEEL, TAU } from './tones';
 
-export const planetary: Builder<PlanetaryPart> = (p, { k, piece, bore, turning, arbor, lift, tick }) => {
+export const planetary: Builder<PlanetaryPart> = (p, { k, piece, bore, fix, tick }) => {
   const m = p.module * k;
   const width = p.width * k;
   const whole = piece.group;
@@ -89,7 +89,5 @@ export const planetary: Builder<PlanetaryPart> = (p, { k, piece, bore, turning, 
       planet.rotation.z = planetPhase + a - ((turn - out - a) * p.sun) / p.planet;
     }
   });
-  turning(arbor.id).parent?.add(whole);
-  if (arbor.lying) whole.position.z = p.at * k;
-  else lift(whole, p.at);
+  fix(whole);
 };

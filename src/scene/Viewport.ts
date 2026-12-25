@@ -3,6 +3,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { builtinAOContext, mrt, normalView, pass, screenUV } from 'three/tsl';
 import {
   ClippingGroup,
+  type Matrix4,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
@@ -15,7 +16,8 @@ import {
   Vector3,
   WebGPURenderer,
 } from 'three/webgpu';
-import type { Design } from '../engine/design';
+import type { Design, Point } from '../engine/design';
+import type { Vec3 } from '../engine/space';
 import { analyse } from '../state/analysis';
 import { type Paint, paintOf } from '../state/flow';
 import { press } from '../state/press';
@@ -103,6 +105,17 @@ export class Viewport {
   private painted: Paint = 'metal';
   private pointer: { x: number; y: number } | null = null;
   private asked: ((picture: Blob | null) => void) | null = null;
+  /** What a click would place, shown in the model. */
+  private guest: { view: DesignView; fresh: ReadonlySet<string>; clash: boolean } | null = null;
+  /** The next version of the design was made by hand in this picture, so the camera stays where it is. */
+  private kept = false;
+
+  /** Called after each picture, for what is drawn on top of it. */
+  drawn: (() => void) | null = null;
+  /** Gets a click first. True when that is all there is to it. */
+  click: ((e: PointerEvent) => boolean) | null = null;
+  /** Takes the place of the usual cursor, and of marking what is under the pointer. */
+  private cursor: string | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -171,6 +184,105 @@ export class Viewport {
     });
   }
 
+  // ------------------------------------------------------------ for building in the picture
+
+  /** While something is held, a drag does not turn the view. */
+  hold(on: boolean) {
+    this.controls.enabled = !on;
+  }
+
+  /** Another cursor than the usual one, or null for that. */
+  point(cursor: string | null) {
+    if (cursor === this.cursor) return;
+    this.cursor = cursor;
+    this.renderer.domElement.style.cursor = cursor ?? '';
+  }
+
+  /** Where the picture is, for events on it. */
+  get canvas() {
+    return this.renderer.domElement;
+  }
+
+  /** The next change of the design does not move the camera. */
+  keep() {
+    this.kept = true;
+  }
+
+  private ray({ clientX: x, clientY: y }: { clientX: number; clientY: number }) {
+    const box = this.renderer.domElement.getBoundingClientRect();
+    const at = new Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
+    this.raycaster.setFromCamera(at, this.camera);
+    return this.raycaster;
+  }
+
+  /** What is under the pointer and the point of the design where it is met. */
+  hit(e: { clientX: number; clientY: number }): { id: string; at: Vec3 } | null {
+    const found = this.view?.pick(this.ray(e), this.block.enabled ? this.plane : null);
+    return found && this.view ? { id: found.id, at: this.view.toDesign(found.at) } : null;
+  }
+
+  /** The point under the pointer at some height. */
+  onLevel(e: { clientX: number; clientY: number }, z: number): Point | null {
+    return this.view?.onLevel(this.ray(e).ray, z) ?? null;
+  }
+
+  /** The height of the pointer beside an upright line. */
+  onUpright(e: { clientX: number; clientY: number }, at: Point): number | null {
+    return this.view?.onUpright(this.ray(e).ray, at) ?? null;
+  }
+
+  /** Where a point of the design is in the picture, in pixels. Null when it is behind the camera. */
+  project(p: Vec3): Point | null {
+    if (!this.view) return null;
+    this.camera.updateMatrixWorld();
+    const at = this.view.toWorld(p).project(this.camera);
+    if (at.z > 1) return null;
+    const { clientWidth: w, clientHeight: h } = this.host;
+    return { x: ((at.x + 1) / 2) * w, y: ((1 - at.y) / 2) * h };
+  }
+
+  /** How large a millimetre is there, in pixels, and how much one looks along the heights, from 0 to 1. */
+  scaleAt(p: Vec3): { k: number; along: number } {
+    if (!this.view) return { k: 1, along: 0 };
+    const at = this.view.toWorld(p);
+    const sight = at.clone().sub(this.camera.position);
+    const depth = sight.dot(this.camera.getWorldDirection(new Vector3()));
+    const tan = Math.tan((FIELD * Math.PI) / 360);
+    const up = this.view
+      .toWorld([p[0], p[1], p[2] + 1])
+      .sub(at)
+      .normalize();
+    return {
+      k: (this.view.millimetre * this.host.clientHeight) / (2 * tan * Math.max(1e-6, depth)),
+      along: Math.abs(up.dot(sight.normalize())),
+    };
+  }
+
+  /** Shows something that is not in the design yet: a small design with it, and the ids that are new. */
+  propose(design: Design | null, fresh: string[] = [], clash = false) {
+    const { guest, view } = this;
+    if (!design || !view) {
+      if (!guest) return;
+      guest.view.dispose();
+      this.guest = null;
+      return this.wake();
+    }
+    this.wake();
+    const same = guest && fresh.length === guest.fresh.size && fresh.every((id) => guest.fresh.has(id));
+    if (same && guest.view.follow(design, analyse(design).staffs)) {
+      guest.clash = clash;
+      return;
+    }
+    guest?.view.dispose();
+    const ids = new Set(fresh);
+    this.guest = {
+      ...{ fresh: ids, clash },
+      view: new DesignView(design, analyse(design), this.flipped, { view, fresh: ids }),
+    };
+  }
+
+  // ------------------------------------------------------------
+
   private expose(resolve: (picture: Blob | null) => void) {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) return resolve(null);
@@ -216,6 +328,7 @@ export class Viewport {
     const { design, flipped } = useStore.getState();
     this.design = design;
     this.flipped = flipped;
+    this.propose(null);
     this.view?.dispose();
     this.view = new DesignView(design, analyse(design), flipped);
     this.block.add(this.view.root);
@@ -231,7 +344,13 @@ export class Viewport {
   private update(): boolean {
     const s = useStore.getState();
     const { explode } = this;
-    const { cover, selection, hovered, design } = s;
+    const { cover, selection, hovered } = s;
+    const design = s.draft ?? s.design;
+    if (this.guest) {
+      const { view, fresh, clash } = this.guest;
+      const none = { selection: [], hovered: null, hidden: [] };
+      view.update({ explode, cover: 'solid', ...none, faults: clash ? fresh : new Set() });
+    }
     return (
       this.view?.update({
         ...{ explode, cover, selection, hovered, hidden: design.hidden },
@@ -355,6 +474,15 @@ export class Viewport {
     target.add(shift);
   }
 
+  /** Moves the camera with the model, from where that lay before to where it is now. */
+  private goAlong(from: Matrix4) {
+    if (!this.view) return;
+    const move = this.view.frame().multiply(from.invert());
+    this.flight = null;
+    this.camera.position.applyMatrix4(move);
+    this.controls.target.applyMatrix4(move);
+  }
+
   private frame(now: number) {
     const raw = this.lastTime === 0 ? 1 / 60 : now - this.lastTime;
     this.lastTime = now;
@@ -365,16 +493,26 @@ export class Viewport {
     if (!wanted || !this.view) return;
     if (s.design !== this.design || s.flipped !== this.flipped) {
       const before = this.view.size;
+      const [from, turned] = [this.view.frame(), s.flipped !== this.flipped];
       this.show();
       const { size } = this.view;
+      const stood = size.upright !== before.upright;
+      // The model is laid in the middle of the table again. Where someone has chosen what to look at, the camera
+      // goes along, so that nothing moves in the picture.
+      if ((this.kept || this.touched) && !stood && !turned && s.fitted === this.fitted) this.goAlong(from);
       // A design that has grown is seen from further away.
-      const grown = Math.abs(size.radius / before.radius - 1) > 0.05 || size.upright !== before.upright;
+      const grown = !this.kept && (Math.abs(size.radius / before.radius - 1) > 0.05 || stood);
+      this.touched ||= this.kept;
+      this.kept = false;
       if (s.fitted !== this.fitted || s.angle !== this.request || grown) {
         this.request = s.angle;
         this.fitted = s.fitted;
         this.flyTo(s.angle.to);
       }
     }
+    // A drag that is not over yet, here or in a drawing.
+    const shown = s.draft ?? s.design;
+    if (shown !== this.view.design && this.view.follow(shown, analyse(shown).staffs)) this.wake();
     if (s.angle !== this.request) {
       this.request = s.angle;
       this.flyTo(s.angle.to);
@@ -389,7 +527,7 @@ export class Viewport {
       if (Math.abs(s.explode - this.explode) < 0.002) this.explode = s.explode;
       this.wake();
     }
-    this.point();
+    this.mark();
     this.controls.update(dt);
     this.turnAround();
     if (this.flight || (s.running && s.draft === null) || this.warmth < WARM_UP) this.wake();
@@ -419,6 +557,7 @@ export class Viewport {
       this.expose(this.asked);
       this.asked = null;
     } else this.pipeline?.render();
+    this.drawn?.();
     this.warmth++;
     this.adaptQuality(raw);
   }
@@ -433,21 +572,19 @@ export class Viewport {
   }
 
   /** Marks what is under the pointer, as the drawings do. */
-  private point() {
+  private mark() {
     const { pointer } = this;
     if (!pointer || !this.view) return;
     this.pointer = null;
-    const { hovered, set } = useStore.getState();
+    const { hovered, set, tool } = useStore.getState();
+    if (this.cursor !== null || tool !== 'select') return;
     const id = this.under(pointer);
     this.renderer.domElement.style.cursor = id ? 'pointer' : '';
     if (id !== hovered) set({ hovered: id });
   }
 
   private under({ x, y }: { x: number; y: number }): string | null {
-    const box = this.renderer.domElement.getBoundingClientRect();
-    const at = new Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
-    this.raycaster.setFromCamera(at, this.camera);
-    return this.view?.pick(this.raycaster, this.block.enabled ? this.plane : null) ?? null;
+    return this.hit({ clientX: x, clientY: y })?.id ?? null;
   }
 
   /** Lowers the resolution on slow machines instead of dropping frames. */
@@ -505,6 +642,7 @@ export class Viewport {
       'pointerup',
       (e) => {
         if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4 || e.button !== 0) return;
+        if (this.click?.(e)) return;
         const { select, set } = useStore.getState();
         set({ tool: 'select' });
         const id = this.under({ x: e.clientX, y: e.clientY });
@@ -512,6 +650,8 @@ export class Viewport {
       },
       { signal },
     );
-    canvas.addEventListener('dblclick', () => centreOnSelection(), { signal });
+    canvas.addEventListener('dblclick', () => useStore.getState().tool === 'select' && centreOnSelection(), {
+      signal,
+    });
   }
 }

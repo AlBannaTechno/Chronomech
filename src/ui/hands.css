@@ -1,0 +1,35 @@
+/* What is drawn over the 3D view to move and place things there. The canvas below gets all events. */
+.hands {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.grip circle,
+.grip rect {
+  fill: var(--sheet);
+  stroke: var(--petrol);
+  stroke-width: 1.5;
+}
+.grip path {
+  fill: none;
+  stroke: var(--petrol);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.grip .stem {
+  stroke-width: 1.5;
+}
+.grip[data-on="true"] :is(circle, rect) {
+  fill: var(--petrol);
+}
+.grip[data-on="true"] path:not(.stem) {
+  stroke: var(--sheet);
+}
+.model-foot > .hint {
+  max-width: 100%;
+  -webkit-line-clamp: 4;
+  pointer-events: none;
+}
