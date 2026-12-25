@@ -97,7 +97,7 @@ export interface Strength {
 /** Forces on gear `g` of a mesh when it takes a torque, N. */
 function forcesOn(c: Contact, g: GearPart, torque: number) {
   const along = (Math.abs(torque) * 1000) / radiusOf(g);
-  const alpha = (g.pressureAngle || 20) * DEG;
+  const alpha = g.pressureAngle;
   if (c.a.type === 'worm') {
     // The thread pushes its gear along the worm. Both forces change places between the two.
     const slope = Math.tan(leadAngle(c.a));
@@ -116,7 +116,7 @@ function forcesOn(c: Contact, g: GearPart, torque: number) {
 /** Pressure between two teeth at the pitch point, MPa. */
 function hertz(c: Contact, along: number): number {
   const { a, b } = c;
-  const alpha = (a.pressureAngle || 20) * DEG;
+  const alpha = a.pressureAngle;
   const [ra, rb] = [pitchRadius(a), pitchRadius(b)].map((r) => r * Math.sin(alpha)) as [number, number];
   const hollow = b.type === 'internal' ? -1 : a.type === 'internal' ? -1 : 1;
   const curve = c.a.type === 'worm' ? 1 / rb : Math.abs(1 / ra + hollow / rb);

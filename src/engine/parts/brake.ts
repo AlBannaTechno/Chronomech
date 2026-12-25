@@ -70,19 +70,18 @@ export const brake: SpecOf<'brake'> = {
     if (p.type !== 'hoist') return [{ terms, part: p, knee: 0, at: drag(context, body, p.torque) }];
     const winds = p.winds ?? 1;
     const pull = hoistTorque(p);
-    const rub = drag(context, body, pull * 0.2);
-    const near = still(context, body);
+    const rest = drag(context, body, pull);
+    const stop = (pull * 1e3) / still(context, body);
     return [
       {
         ...{ terms, part: p, knee: 0 },
         at: (speed, angle) => {
           const rise = angle === null ? null : angle * winds * (p.drum ?? HOIST.drum);
-          // On the ground the cord hangs loose. At the top the load stops against the drum.
-          if (rise !== null && rise <= 0) return rub(speed, angle);
-          if (rise !== null && rise >= (p.lift ?? HOIST.lift) && speed * winds > 0) {
-            const stop = (pull * 1e3) / near;
+          // On the ground it stays until something lifts it. At the top it stops against the drum.
+          if (rise !== null && rise <= 0)
+            return speed * winds < 0 ? [-stop * speed, -stop] : rest(speed, angle);
+          if (rise !== null && rise >= (p.lift ?? HOIST.lift) && speed * winds > 0)
             return [-pull * winds - stop * speed, -stop];
-          }
           return [-pull * winds, 0];
         },
       },

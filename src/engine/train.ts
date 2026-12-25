@@ -406,6 +406,14 @@ export class Train {
       1,
     );
     for (const j of wide) if (known.add(shares(j), 0) === 'contradiction') clash.push(j);
+    // Where a second motor has a member to itself, it decides how fast that one turns.
+    const [lead, ...more] = own.filter((s) => s.kind === 'motor' || s.kind === 'crank');
+    const pace = (s: typeof lead) => (s ? s.rpm * (s.reverse ? -1 : 1) : 1);
+    for (const s of more) {
+      const n = this.node(s.arborId);
+      const row = clusters.map((_, i) => (i === n.cluster ? n.share : 0));
+      known.add(row, pace(s) / pace(lead));
+    }
     for (const j of slips) known.add(shares(j), 0);
     const speeds = known.solve(clusters.length);
     const nodes = [...members].map((id) => this.node(id));
