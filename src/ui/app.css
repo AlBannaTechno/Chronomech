@@ -919,6 +919,10 @@ input.naming:not(:hover, :focus) {
 .ink .coil {
   stroke: #a08a6f;
 }
+.ink .fine {
+  stroke: #a08a6f;
+  stroke-width: 0.6;
+}
 .plate :is(path, circle, rect, line) {
   stroke: #7d6b58;
 }

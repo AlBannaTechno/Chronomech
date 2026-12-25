@@ -68,7 +68,7 @@ export function sectionMarks(
     const r = arbor.diameter / 2;
     box('ARBORS', rect(x + from, x + to, z - r, z + r), '#f1efeb');
     for (const p of parts) {
-      const half = p.kind === 'brake' ? 3 : halfHeight(p);
+      const half = p.kind === 'brake' && !p.type ? 3 * (p.size ?? 1) : halfHeight(p);
       const wide = reach(p);
       box(
         p.kind === 'gear' ? 'GEARS' : 'PARTS',
@@ -131,7 +131,7 @@ export function sectionMarks(
       return;
     }
     const wide = part.kind === 'gear' && part.type === 'worm' ? wormRadius(part) : widthOf(part, staff);
-    const half = part.kind === 'brake' ? 2 : (high - low) / 2;
+    const half = part.kind === 'brake' && !part.type ? 2 * (part.size ?? 1) : (high - low) / 2;
     box(
       part.kind === 'gear' ? 'GEARS' : 'PARTS',
       rect(x - wide, x + wide, part.at - half, part.at + half),

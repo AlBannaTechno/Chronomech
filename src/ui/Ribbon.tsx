@@ -108,7 +108,7 @@ function Tool({ entry: t }: { entry: ToolEntry }) {
       aria-pressed={tool === t.tool && (!t.type || gear.type === t.type)}
       onClick={() => pick(t.tool, t.type)}
     >
-      <Icon name={design.kind === 'clock' && t.icon === 'balance' ? 'pendulum' : t.icon} />
+      <Icon name={design.kind !== 'watch' && t.icon === 'balance' ? 'pendulum' : t.icon} />
       {t.label}
     </button>
   );

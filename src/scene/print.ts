@@ -222,7 +222,10 @@ export const plateSolid = (plate: Plate, staffs: Staff[]): Solid =>
   );
 
 /** What the model for the printer leaves out, because it is bought or bent and not cut. */
-export const LEFT_OUT: ReadonlySet<Part['kind']> = new Set(['motor', 'brake', 'spring', 'weight', 'hand']);
+export const LEFT_OUT: ReadonlySet<Part['kind']> = new Set([
+  ...(['motor', 'brake', 'spring', 'weight', 'hand'] as const),
+  ...(['waterwheel', 'sails', 'turbine', 'steam', 'millstone'] as const),
+]);
 
 /** All plates, arbors and gears in their places. Heights are those of the design. */
 export function designSolid(design: Design, train: Train): Solid {

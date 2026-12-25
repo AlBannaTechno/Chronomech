@@ -10,18 +10,20 @@ const coil = (radius: number) =>
     return `${i === 0 ? 'M' : 'L'}${(r * Math.cos(a)).toFixed(3)} ${(r * Math.sin(a)).toFixed(3)}`;
   }).join('');
 
+export const MotorInk = ({ size: s }: { size: number }) => (
+  <>
+    <circle r={33 * s} fill={CAST} />
+    <circle r={27 * s} fill="none" />
+  </>
+);
+
 export const motor: Drawing<MotorPart> = {
-  plan: () => (
+  plan: ({ part }) => <MotorInk size={part.size ?? 1} />,
+  bars: ({ size: s = 1 }) => [{ low: -31 * s, high: 31 * s, r: 33 * s, fill: CAST }],
+  side: ({ part: { at, size: s = 1 } }) => (
     <>
-      <circle r={33} fill={CAST} />
-      <circle r={27} fill="none" />
-    </>
-  ),
-  bars: () => [{ low: -31, high: 31, r: 33, fill: CAST }],
-  side: ({ part }) => (
-    <>
-      <rect x={part.at - 31} y={-33} width={62} height={66} rx={4} fill={CAST} />
-      <path d={`M${part.at - 20} -33V33M${part.at + 20} -33V33`} />
+      <rect x={at - 31 * s} y={-33 * s} width={62 * s} height={66 * s} rx={4 * s} fill={CAST} />
+      <path d={`M${at - 20 * s} ${-33 * s}V${33 * s}M${at + 20 * s} ${-33 * s}V${33 * s}`} />
     </>
   ),
 };
@@ -39,11 +41,11 @@ export const spring: Drawing<SpringPart> = {
 export const weight: Drawing<WeightPart> = {
   plan: ({ part }) => (
     <g data-spin={part.arborId}>
-      <circle r={part.drum + 3} fill={FILL.brass} />
+      <circle r={part.drum + 3 * (part.size ?? 1)} fill={FILL.brass} />
       <circle r={part.drum} fill="none" strokeDasharray="4 3" />
     </g>
   ),
-  bars: (p) => [{ low: -p.height / 2, high: p.height / 2, r: p.drum + 3, fill: FILL.brass }],
+  bars: (p) => [{ low: -p.height / 2, high: p.height / 2, r: p.drum + 3 * (p.size ?? 1), fill: FILL.brass }],
 };
 
 export const crank: Drawing<CrankPart> = {

@@ -32,7 +32,7 @@ export interface Drawing<P> {
   /** The part cut along its arbor. The section and an arbor that lies flat are drawn from it. */
   bars: (part: P, design: Design) => Bar[];
   /** On the plan, when its arbor lies flat along x. Left out, the bars. */
-  side?: (props: { part: P }) => ReactNode;
+  side?: (props: { part: P; design: Design }) => ReactNode;
   /** In the section. Left out, the bars. */
   cut?: (props: CutProps<P>) => ReactNode;
   /** For its button, 24 units wide. */

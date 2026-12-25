@@ -1,6 +1,7 @@
 import type { Design } from '../design';
 import { wallClock } from './clocks';
 import { angleDrive, gearbox, planetary } from './gearboxes';
+import { steamEngine, towerClock, waterMill, windmill, windTurbine } from './large';
 import { handWatch } from './watches';
 
 export interface Example {
@@ -30,4 +31,9 @@ export const EXAMPLES: Example[] = [
   example('gearbox', 'Two helical stages, 11 to 1', gearbox),
   example('angle', 'Two ways to turn a corner', angleDrive),
   example('planetary', 'Two stages on one line', planetary),
+  example('water-mill', 'A river grinds the corn', waterMill),
+  example('windmill', 'Sails, wooden gears and two pairs of stones', windmill),
+  example('steam-engine', 'A piston, a flywheel and a fan for a mine', steamEngine),
+  example('wind-turbine', 'From 22 turns a minute to 1,800', windTurbine),
+  example('tower-clock', 'A falling weight keeps the time of a town', towerClock),
 ];

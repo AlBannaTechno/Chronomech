@@ -152,7 +152,7 @@ export function loft(outline: Vec2[], hole: Vec2[], levels: Level[]) {
     const cap = ring.map(([x, y]) => new Vector2(x, y));
     const all = [...cap, ...inner];
     const z = (ring[0] as number[])[2] as number;
-    for (const face of ShapeUtils.triangulateShape(cap, [inner])) {
+    for (const face of ShapeUtils.triangulateShape(cap, inner.length > 0 ? [inner] : [])) {
       for (const i of up === 1 ? face : [...face].reverse()) {
         const p = all[i as number] as Vector2;
         position.push(p.x, p.y, z);

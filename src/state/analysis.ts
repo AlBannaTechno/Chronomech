@@ -1,4 +1,4 @@
-import { type Design, isSource } from '../engine/design';
+import { type Design, isEngine } from '../engine/design';
 import { type Staff, staffsOf } from '../engine/frame';
 import { fullTorques, type Issue, reviewOf } from '../engine/review';
 import { type Strength, strengthOf } from '../engine/strength';
@@ -28,12 +28,12 @@ export function analyse(design: Design): Analysis {
   if (found) return found;
   const train = new Train(design);
   const issues = reviewOf(design, train);
-  const motor = design.parts.find((p) => p.kind === 'motor' || p.kind === 'crank');
+  const motor = design.parts.find(isEngine);
   const staffs = staffsOf(design);
   let strength: Strength | null = null;
   const made: Analysis = {
     ...{ train, issues, staffs, torques: fullTorques(design, train) },
-    speed: motor && isSource(motor) ? train.steady(motor) : 0,
+    speed: motor ? train.steady(motor) : 0,
     speedOf: (body) => train.steadyOf(body),
     strength: () => {
       strength ??= strengthOf(design, train, (id) =>

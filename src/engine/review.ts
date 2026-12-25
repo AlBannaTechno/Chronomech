@@ -4,6 +4,7 @@ import {
   bodyOf,
   type Design,
   type GearPart,
+  isEngine,
   isGear,
   isSource,
   KITS,
@@ -163,7 +164,7 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     }
   }
   for (const s of sources) {
-    if (s.kind !== 'motor' && s.kind !== 'crank') continue;
+    if (!isEngine(s)) continue;
     if (train.conflicts.length === 0 && train.steady(s) === 0)
       say(
         'error',
@@ -174,7 +175,7 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     if (forced)
       say(
         'warning',
-        `An escapement needs a mainspring or a weight. ${s.kind === 'motor' ? 'A motor' : 'A crank'} would only force it.`,
+        `An escapement needs a mainspring or a weight. ${s.name} would only force it.`,
         forced.id,
       );
   }
@@ -306,7 +307,7 @@ function clashes(design: Design, train: Train, say: Say) {
   const bodies = solidsOf(design);
   bodies.forEach((a, i) => {
     for (const b of bodies.slice(i + 1)) {
-      if (!a.lying && !b.lying) continue;
+      if ((!a.lying && !b.lying) || a.id === b.id) continue;
       if (a.arborId === b.arborId) {
         if (a.shaft || b.shaft || Math.min(a.high, b.high) - Math.max(a.low, b.low) <= slack) continue;
         say('error', `${name(a.id)} and ${name(b.id)} are in the same place on their arbor.`, a.id, b.id);

@@ -14,12 +14,13 @@ import {
   type Design,
   emptyDesign,
   type GearType,
+  KITS,
   type Kind,
   type Part,
   type Point,
 } from '../design';
 import { staffsOf } from '../frame';
-import { PARTS } from '../parts';
+import { fillIn, PARTS } from '../parts';
 
 /**
  * Draws the examples with the same steps a person takes, from an empty drawing, so that they also prove
@@ -54,6 +55,11 @@ export class Drawing {
     return id;
   }
 
+  /** Types something into the panel of a part. */
+  set(id: string, label: string, value: number | string | boolean) {
+    this.design = fillIn(this.design, id, label, value);
+  }
+
   /** A gear on an arbor. */
   on(arborId: string, name: string, teeth: number, module: number, patch: Partial<GearSettings> = {}) {
     const { x, y } = arborOf(this.design, arborId);
@@ -77,7 +83,7 @@ export class Drawing {
     const settings = { ...gearSettings(this.design, type), teeth, module, ...patch };
     const kit = this.design.kind;
     if (teeth <= 14 && type === 'spur' && !patch.width) {
-      settings.width = kit === 'watch' ? 0.8 : kit === 'clock' ? 9 : 16;
+      settings.width = KITS[kit].pinion;
       settings.material = 'steel';
     }
     const spot = gearSpot(this.design, settings, at, { reach: module * 1.2, grid: 0 });

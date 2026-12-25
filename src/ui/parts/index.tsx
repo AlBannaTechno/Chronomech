@@ -5,6 +5,7 @@ import type { CutProps, Drawing } from './drawing';
 import { escapement } from './escapement';
 import { gear } from './gear';
 import { hand } from './hand';
+import { millstone, sails, steam, turbine, waterwheel } from './large';
 import { brake } from './load';
 import { planetary } from './planetary';
 import { crank, motor, spring, weight } from './power';
@@ -13,6 +14,7 @@ import { crank, motor, spring, weight } from './power';
 export const DRAWINGS: { [K in Part['kind']]: Drawing<Extract<Part, { kind: K }>> } = {
   ...{ gear, planetary, differential, shifter, clutch, freewheel, flywheel },
   ...{ motor, crank, spring, weight, brake, escapement, hand },
+  ...{ waterwheel, sails, turbine, steam, millstone },
 };
 export const drawingOf = (part: Part) => DRAWINGS[part.kind] as unknown as Drawing<Part>;
 
@@ -25,7 +27,7 @@ export function PlanOf({ part, design }: { part: Part; design: Design }) {
 /** A part on an arbor that lies along x in the plane of the drawing. */
 export function SideOf({ part, design }: { part: Part; design: Design }): ReactNode {
   const { side: Side, bars } = drawingOf(part);
-  if (Side) return <Side part={part} />;
+  if (Side) return <Side part={part} design={design} />;
   return bars(part, design).flatMap((b, i) => {
     const [x, width] = [part.at + b.low, b.high - b.low];
     if (b.from === undefined)

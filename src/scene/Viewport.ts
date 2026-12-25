@@ -34,6 +34,8 @@ const VIEWS: Record<'flat' | 'upright', Record<Angle, Vector3>> = {
     side: new Vector3(1, 0.04, 0),
   },
 };
+/** Where something tall is looked at from. */
+const FROM_GROUND = new Vector3(-0.85, 0.3, 0.75);
 const FIELD = 28;
 const WARM_UP = 3;
 const MIN_PIXEL_RATIO = 0.75;
@@ -177,20 +179,25 @@ export class Viewport {
 
   /** The middle of the model. */
   private aim(): Vector3 {
-    const { height, upright } = (this.view as DesignView).size;
-    return new Vector3(0, FLOOR_Y + height * (upright ? 0.5 : 0.35), 0);
+    const { height, upright, tall } = (this.view as DesignView).size;
+    return new Vector3(0, FLOOR_Y + height * (upright || tall ? 0.5 : 0.35), 0);
   }
 
   private station(angle: Angle): Vector3 {
-    const { radius, height, upright } = (this.view as DesignView).size;
+    const { radius, height, upright, tall: high } = (this.view as DesignView).size;
     const { clientWidth: w, clientHeight: h } = this.host;
     const aspect = h > 0 ? w / h : 1.4;
     // Far enough for the model to fit the width and the height.
     const tan = Math.tan((FIELD * Math.PI) / 360);
-    const tall = upright ? height * 0.6 : angle === 'free' ? radius * 0.86 : radius * 1.04;
+    const tall =
+      upright || (high && angle !== 'top')
+        ? height * (high ? 0.58 : 0.6)
+        : angle === 'free'
+          ? radius * 0.86
+          : radius * 1.04;
     const spread = 1 + this.explode * 0.5;
     const distance = Math.max(tall / tan, (radius * 1.06) / (tan * aspect)) * 1.04 * spread;
-    const from = VIEWS[upright ? 'upright' : 'flat'][angle];
+    const from = high && angle === 'free' ? FROM_GROUND : VIEWS[upright ? 'upright' : 'flat'][angle];
     return from.clone().normalize().multiplyScalar(distance).add(this.aim());
   }
 

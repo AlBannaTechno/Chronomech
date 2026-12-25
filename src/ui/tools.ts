@@ -2,9 +2,11 @@ import {
   type Design,
   GEAR_TYPES,
   type GearType,
+  isLoad,
   isMachine,
   isSource,
   type Kind,
+  type Part,
   partsOn,
   sourceOf,
 } from '../engine/design';
@@ -85,12 +87,12 @@ export const TOOLS: ToolEntry[] = [
   ),
   {
     ...{ tool: 'hands', label: 'Hands', icon: 'hands', shelf: 'Dial and displays' },
-    ...{ kinds: TIMED, usual: TIMED, words: 'dial hour minute face motion work cannon pinion' },
+    ...{ kinds: [...TIMED, 'large'], usual: TIMED, words: 'dial hour minute face motion work cannon pinion' },
     text: 'Hour and minute hand with the wheels between them, and the dial',
   },
   {
     ...{ tool: 'seconds', label: 'Seconds', icon: 'seconds', shelf: 'Dial and displays' },
-    ...{ kinds: TIMED, usual: TIMED, words: 'second hand sweep' },
+    ...{ kinds: [...TIMED, 'large'], usual: TIMED, words: 'second hand sweep' },
     text: 'A hand on the arbor that turns once a minute',
   },
   ...(Object.entries(PARTS) as [Tool, { tool?: PartTool }][]).flatMap(([kind, { tool }]) =>
@@ -124,10 +126,10 @@ export function stepsOf(design: Design): Step[] {
   const source = sourceOf(design);
   const gears = design.parts.filter((p) => p.kind === 'gear').length;
   // A clutch or shifter that is let go for now still counts as a way there.
-  const reaches = (kind: string) =>
+  const reaches = (is: (part: Part) => boolean) =>
     design.parts.some(
       (p) =>
-        p.kind === kind &&
+        is(p) &&
         train.root?.arbor.id !== p.arborId &&
         design.parts.some((s) => isSource(s) && train.couldReach(s.arborId, p.arborId)),
     );
@@ -152,15 +154,26 @@ export function stepsOf(design: Design): Step[] {
           ...{ done: held, tool: 'plate' },
           text: 'A second plate goes over everything and holds the upper ends. A bridge does that for a few arbors.',
         };
+  const large = design.kind === 'large';
   if (isMachine(design))
     return [
       plate,
-      { name: 'Motor', text: 'Click where it stands.', done: has('motor') || has('crank'), tool: 'motor' },
+      large
+        ? {
+            ...{ name: 'Power', done: source !== undefined, tool: 'waterwheel' },
+            text: 'Water, wind or steam. Click where its shaft stands, or a shaft that is there.',
+          }
+        : { name: 'Motor', text: 'Click where it stands.', done: source !== undefined, tool: 'motor' },
       {
         ...{ name: 'Gears', done: gears > 1 || has('planetary'), tool: 'gear', type: 'spur' },
-        text: 'Put a small gear on the motor arbor, then click its edge to add a larger one that meshes.',
+        text: large
+          ? 'Put a large gear on the slow shaft, then click its edge to add a small one that turns faster.'
+          : 'Put a small gear on the motor arbor, then click its edge to add a larger one that meshes.',
       },
-      { name: 'Load', text: 'What the last arbor has to turn.', done: reaches('brake'), tool: 'brake' },
+      {
+        ...{ name: 'Load', done: reaches(large ? (p) => isLoad(p) || p.kind === 'hand' : isLoad) },
+        ...{ text: 'What the last arbor has to turn.', tool: large ? 'millstone' : 'brake' },
+      },
       bridges,
     ];
   const watch = design.kind === 'watch';
@@ -179,11 +192,11 @@ export function stepsOf(design: Design): Step[] {
       text: 'A large wheel drives a small pinion, and the next wheel sits on the arbor of that pinion. Three or four such steps are usual.',
     },
     {
-      ...{ name: 'Escapement', done: reaches('escapement'), tool: 'escapement' },
+      ...{ name: 'Escapement', done: reaches((p) => p.kind === 'escapement'), tool: 'escapement' },
       text: `Goes on the last pinion. ${watch ? 'The balance' : 'The pendulum'} then sets the pace of everything.`,
     },
     {
-      ...{ name: 'Hands and dial', done: reaches('hand'), tool: 'hands' },
+      ...{ name: 'Hands and dial', done: reaches((p) => p.kind === 'hand'), tool: 'hands' },
       text: 'They go on the arbor that turns once an hour.',
     },
     bridges,

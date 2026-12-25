@@ -240,6 +240,8 @@ export class Dynamics {
         const { knee } = e;
         // Dry friction turns over at its knee. Jumping past it from side to side would never end.
         if (knee !== undefined && was !== knee && Math.sign(was - knee) === -Math.sign(to - knee)) to = knee;
+        // Curves that bend the wrong way, like that of a water wheel, are closed in on from both sides.
+        if (round > 10) to = (to + was) / 2;
         const [torque, slope] = read[i] as [number, number];
         const now = e.at(to, angles[i] as number | null);
         const guess = torque + slope * (to - was);

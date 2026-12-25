@@ -29,7 +29,7 @@ export const escapement: SpecOf<'escapement'> = {
   tool: {
     label: 'Escapement',
     shelf: 'Timekeeping',
-    kinds: TIMED,
+    kinds: [...TIMED, 'large'],
     usual: TIMED,
     icon: 'balance',
     text: 'Lets the train go one tooth at a time, in step with the balance or pendulum',

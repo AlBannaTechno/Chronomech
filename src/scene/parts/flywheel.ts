@@ -6,12 +6,12 @@ import { extrude } from '../solids';
 import type { Builder } from './bench';
 
 export const flywheel: Builder<FlywheelPart> = (p, { k, piece, bore, mount }) => {
-  const [hex, roughness] = toneOf(p.material);
+  const tone = toneOf(p.material);
   const [r, half] = [p.radius * k, (p.width / 2) * k];
   const inner = r * RIM;
   const hub = Math.max(bore * 2, r * 0.2);
   const add = (outer: number, holes: ReturnType<typeof circle>[], h: number, edge: number) =>
-    piece.add(extrude(circle(outer, 160), holes, -h, h, edge), hex, roughness);
+    piece.add(extrude(circle(outer, 160), holes, -h, h, edge), ...tone);
   add(r, [circle(inner, 160)], half, half * 0.12);
   add(
     inner * 1.01,

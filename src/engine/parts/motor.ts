@@ -1,5 +1,5 @@
 import { addMotor } from '../compose';
-import { plain } from './size';
+import { plain, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 export interface MotorPart extends OnArbor {
@@ -7,9 +7,14 @@ export interface MotorPart extends OnArbor {
   /** Torque when held still, N·m, and speed without a load. */
   torque: number;
   rpm: number;
+  /** How many times larger than the one for a gearbox. */
+  size?: number;
   /** Turns clockwise. */
   reverse?: boolean;
 }
+
+/** Half its length and its radius, mm, at the size for a gearbox. */
+export const MOTOR = { half: 31, radius: 33 };
 
 const RAD = Math.PI / 30;
 
@@ -19,16 +24,17 @@ export const motor: SpecOf<'motor'> = {
     label: 'Motor',
     shelf: 'Power',
     kinds: MACHINES,
-    usual: MACHINES,
+    usual: ['machine'],
     text: 'Drives the arbor',
     words: 'electric engine drive power source',
   },
   add: addMotor,
-  numbers: { torque: [0, 1e9], rpm: [0, 1e7] },
+  numbers: { torque: [0, 1e9], rpm: [0, 1e7], 'size?': [1e-3, 1e3] },
   size: (p) => `${plain(p.torque)} N·m, ${plain(p.rpm)} rpm`,
-  halfHeight: () => 31,
-  reach: () => 33,
-  inertia: () => 2.4e-4,
+  outside: true,
+  halfHeight: (p) => MOTOR.half * (p.size ?? 1),
+  reach: (p) => MOTOR.radius * (p.size ?? 1),
+  inertia: (p) => 2.4e-4 * (p.size ?? 1) ** 5,
   source: (p) => ({ torque: p.torque, speed: p.rpm * RAD }),
   efforts: (p, { way }) => {
     // The torque falls in a straight line from standing still to the speed without a load.
@@ -44,8 +50,13 @@ export const motor: SpecOf<'motor'> = {
     },
     {
       type: 'number',
-      ...{ label: 'Torque when held still', value: p.torque, unit: 'N·m', min: 0.001 },
+      ...{ label: 'Torque when held still', value: p.torque, unit: 'N·m', min: 0.001, max: 1e6 },
       ...{ step: 0.1, to: (torque: number) => ({ torque }) },
+    },
+    {
+      type: 'number',
+      ...{ label: 'Radius', value: MOTOR.radius * (p.size ?? 1), unit: 'mm', min: 5, step: 5, deep: true },
+      to: (radius) => ({ size: tidy(radius / MOTOR.radius) }),
     },
     {
       type: 'check',
