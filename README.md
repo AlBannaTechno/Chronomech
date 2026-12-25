@@ -6,7 +6,9 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Looking inside**: the 3D model can be cut open, its frame made clear or hidden, and its parts coloured by speed or torque.
 - **Frame**: round and rectangular plates, and bridges that keep holding their arbors when those move. The main plate of a machine can have walls around it, as a housing.
 - **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
-- **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, hands with their motion work, dial.
+- **Other ways to drive**: belts, chains, racks, cranks with a slider, cams, Geneva drives, differentials, shifters, clutches, freewheels and flywheels.
+- **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, tourbillon, hands with their motion work, dial, date, moon phase, power reserve, winding crown and automatic rotor.
+- **Large machines**: water wheels, windmill sails, wind rotors, steam engines and millstones, each with a real curve of torque over speed.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
@@ -41,7 +43,7 @@ npm run lint
 
 A design is plain data (`src/engine/design.ts`). It never says what drives what.
 
-- `compose.ts` holds every way to change a design. Each function returns a new one, which is what makes undo simple. The examples (`examples.ts`) are drawn with the same functions, step by step.
+- `compose.ts` holds every way to change a design. Each function returns a new one, which is what makes undo simple. The examples are drawn with the same functions, step by step.
 - `contact.ts` finds gears that meet and says why they cannot run together. `train.ts` follows the contacts from the power source, and works out ratio, tooth alignment, torque and speed.
 - `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
@@ -49,17 +51,33 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
 - `KITS` in `design.ts` holds the usual sizes for a watch, a clock, a gearbox and a large machine.
-
-Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which makes the toolbar, the library and the search. Commands for the search are in `src/ui/commands.ts`.
+- `joint.ts` and `dynamics.ts` hold the physics of everything that turns: rules between speeds (`Joint`), some of which slip or let go, and torques that depend on speed and angle (`Effort`).
 - `files/` writes a design out. All drawings are one list of marks in millimetres (`drawing.ts`), which becomes SVG, DXF or PDF, so they always agree. `sheet.ts` lays out the paper, `file.ts` saves a design and checks a file before it is opened. The closed bodies for STL are in `src/scene/print.ts`. A new kind of part is drawn and printed from its `discs`, or from `bodies` if its entry gives them (`shape.ts`).
 - `src/state/files.ts` hands files over: as a download, through the `downloads` capability of a page on claude.ai (a DXF goes there in a ZIP), or as text to copy where neither is allowed.
+
+Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which makes the toolbar, the library and the search. Commands for the search are in `src/ui/commands.ts`.
+
+### Adding a kind of part
+
+1. `src/engine/parts/<kind>.ts` says what it is: its fields, size, joints, efforts, checks, panel and its button. Add the type to the `Part` union in `design.ts` and the entry to `PARTS` in `parts/index.ts`.
+2. `src/scene/parts/<kind>.ts` builds it as a solid. Add it to `BUILDERS`.
+3. `src/ui/parts/` draws it for the plan and the section. Add it to `DRAWINGS`, and its picture to `Icon.tsx`.
+
+The library, the search, undo, files, the parts list, DXF and STL then know it. The types name any step that is left out.
+
+### Examples
+
+`src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`test/*byhand.test.ts`, with the tools in `test/hand.ts`).
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
 
 ## Limits of the model
 
-- One power source, one escapement and one planetary ring fixed to the frame per stage.
+- One escapement in a train. Several motors can share one.
 - Bevel gears meet at a right angle, and worms cross at one.
 - Tooth strength is bending only, by the Lewis formula with handbook values. It is a first check, not a certificate.
 - Arbors, plates and teeth are rigid. A spur mesh keeps 98% of the power it carries, a planetary stage 97%, and a worm what its thread angle allows.
 - Playback speed slows the picture of a gearbox, not its physics.
+- The wheels between a rotor and the mainspring, before a power reserve hand and before a moon disc are counted but not drawn. The rotor turns as much as it would on an average wrist.
+- The governor of a steam engine is a range of speeds, not a mechanism. The stone under a mill is drawn by itself and is not a part.
+- The pull of a belt or chain does not bend its arbors yet.

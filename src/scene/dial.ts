@@ -138,6 +138,9 @@ export function hourRing(inner: number, outer: number, plain: boolean, windows: 
     if (plain) return;
     g.font = `500 ${outer * 0.23 * mm}px ${FONT}`;
     ROMAN.forEach((numeral, i) => {
+      // An opening takes the place of what it cuts into.
+      const [x, y] = [Math.sin((i / 12) * TAU) * outer * 0.68, Math.cos((i / 12) * TAU) * outer * 0.68];
+      if (windows.some((w) => w.some(([u, v]) => Math.hypot(u - x, v - y) < outer * 0.14))) return;
       g.save();
       g.rotate((i / 12) * TAU);
       g.translate(0, -outer * 0.68 * mm);

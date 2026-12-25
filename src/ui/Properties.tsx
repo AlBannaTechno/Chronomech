@@ -286,7 +286,7 @@ function Size({ design }: { design: Design }) {
     <Block title="Contents">
       <Fact label="Plates and bridges">{design.plates.length}</Fact>
       <Fact label="Arbors">{design.arbors.length}</Fact>
-      <Fact label="Gears">{gears}</Fact>
+      {gears > 0 && <Fact label="Gears">{gears}</Fact>}
     </Block>
   );
 }

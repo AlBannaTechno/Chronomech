@@ -808,6 +808,9 @@ input.naming:not(:hover, :focus) {
 }
 /* In a small window the words that a glance at the buttons can do without go first. */
 @container (max-width: 420px) {
+  .pair input {
+    width: 64px;
+  }
   .pane-tools label > span {
     position: absolute;
     clip-path: inset(50%);

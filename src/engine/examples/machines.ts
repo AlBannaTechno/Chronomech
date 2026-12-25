@@ -25,7 +25,7 @@ export function carGearbox(): Design {
   pair('5', 51, 40, output, 20);
   // Reverse has a third gear in between.
   d.at(d.on(lay, 'Layshaft reverse', 18, 2.5, STEEL).id, 15);
-  d.at(d.on(output, 'Gear reverse', 37, 2.5, { ...STEEL, material: 'bronze' }).id, 15);
+  d.at(d.on(output, 'Reverse', 37, 2.5, { ...STEEL, material: 'bronze' }).id, 15);
   const idler = d.lie(d.arbor(15, -APART + 19.49, 'Reverse idler shaft'), 0, 80 + 40.56);
   d.at(d.on(idler, 'Reverse idler', 18, 2.5, STEEL).id, 0);
   for (const name of ['Shifter 3 and 4', 'Shifter 1 and 2', 'Shifter 5 and reverse'])
