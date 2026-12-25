@@ -1,6 +1,6 @@
 import { addArbor, addPart, updateArbor } from '../compose';
 import { arborOf, type Design, KITS } from '../design';
-import { beyond } from './place';
+import { beyond, outputOf } from './place';
 import { tidy } from './size';
 import type { OnArbor, SpecOf } from './types';
 
@@ -25,7 +25,8 @@ export const cageOf = (p: { side: number; spider: number; module: number }) => (
   radius: tidy((p.side / 2 + 3.6) * p.module),
 });
 
-function add(design: Design, arborId: string) {
+function add(design: Design, from: string) {
+  const arborId = outputOf(design, from);
   const kit = KITS[design.kind];
   const shape = { side: 16, spider: 10, module: kit.module };
   const { half, radius } = cageOf(shape);

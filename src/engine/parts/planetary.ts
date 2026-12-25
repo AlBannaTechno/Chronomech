@@ -1,6 +1,7 @@
 import { addArbor, addPlanetary } from '../compose';
 import { arborOf, type Design, partsOn } from '../design';
 import type { Joint } from '../joint';
+import { outputOf } from './place';
 import { fine } from './size';
 import type { Field, OnArbor, SpecOf } from './types';
 
@@ -64,7 +65,7 @@ export const planetary: SpecOf<'planetary'> = {
     ...{ label: 'Planetary', group: 'Arbors and gears', kinds: ['machine'] },
     text: 'A large reduction in line with the arbor',
   },
-  add: addPlanetary,
+  add: (design, arborId) => addPlanetary(design, outputOf(design, arborId)),
   links: ['outId', 'ringId'],
   halfHeight: (p) => p.width / 2,
   reach: (p) => (p.module * ringOfPlanetary(p)) / 2 + 3.4 * p.module,

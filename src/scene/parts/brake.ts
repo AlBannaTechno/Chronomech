@@ -1,5 +1,6 @@
 import { BoxGeometry, Group, TorusGeometry } from 'three/webgpu';
 import type { BrakePart } from '../../engine/design';
+import { floorOf } from '../../engine/frame';
 import type { Vec2 } from '../../engine/gear';
 import { circle } from '../../engine/outline';
 import { HOIST, hoistTorque } from '../../engine/parts/brake';
@@ -64,8 +65,8 @@ function hoist(p: BrakePart, { design, k, piece, arbor, bore, model, mount, fix,
   // The cord leaves the drum where it moves up, or in, when the drum winds.
   if (arbor.lying) {
     // Across a lying arbor, its first direction points up.
-    pull.rotation.z = Math.PI / 2;
-    pull.position.y = winds * r;
+    pull.rotation.z = -Math.PI / 2;
+    pull.position.y = -winds * r;
     const place = new Group();
     place.add(pull);
     fix(place);
@@ -76,12 +77,13 @@ function hoist(p: BrakePart, { design, k, piece, arbor, bore, model, mount, fix,
   }
   const full = p.lift ?? HOIST.lift;
   // Only part of the way is shown, so that it fits beside the rest.
-  const room = arbor.lying ? Math.max(4, arbor.lying.z * k - size) : design.pose === 'upright' ? 150 : 130;
+  const clear = r * 0.4 + size / 2;
+  const free = arbor.lying && (arbor.lying.z - floorOf(design)) * k;
+  const room = free ? Math.max(4, free - size - clear) : design.pose === 'upright' ? 150 : 130;
   tick(() => {
     const rise = simulation.turned(arbor.id) * winds * ((p.drum ?? HOIST.drum) / full);
-    const down = r * 0.4 + size / 2 + room * (1 - Math.min(1, Math.max(0, rise)));
+    const down = clear + room * (1 - Math.min(1, Math.max(0, rise)));
     cord.scale.y = down;
-    cord.position.y = -down;
     load.position.y = -down - size / 2;
   });
 }

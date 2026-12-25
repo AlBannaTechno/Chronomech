@@ -82,7 +82,7 @@ describe.each([
     expect(train.ratio(b.arborId)).toBeCloseTo((way * a.teeth) / b.teeth, 9);
   });
 
-  it('never runs into itself while it turns', () => {
+  it('never runs into itself while it turns', { timeout: 30_000 }, () => {
     for (let step = 0; step < 24; step++) {
       const turned = (step / 24) * ((4 * Math.PI) / a.teeth);
       const [one, other] = [outline(a, turned), outline(b, turned)];

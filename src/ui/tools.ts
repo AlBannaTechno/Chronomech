@@ -1,4 +1,12 @@
-import { type Design, GEAR_TYPES, type GearType, type Kind, partsOn, sourceOf } from '../engine/design';
+import {
+  type Design,
+  GEAR_TYPES,
+  type GearType,
+  isSource,
+  type Kind,
+  partsOn,
+  sourceOf,
+} from '../engine/design';
 import { mainPlate, solidPlates } from '../engine/frame';
 import { PARTS } from '../engine/parts';
 import type { PartTool } from '../engine/parts/types';
@@ -91,9 +99,13 @@ export function stepsOf(design: Design): Step[] {
   const has = (kind: string) => design.parts.some((p) => p.kind === kind);
   const source = sourceOf(design);
   const gears = design.parts.filter((p) => p.kind === 'gear').length;
+  // A clutch or shifter that is let go for now still counts as a way there.
   const reaches = (kind: string) =>
     design.parts.some(
-      (p) => p.kind === kind && train.ratio(p.arborId) !== 0 && train.root?.arbor.id !== p.arborId,
+      (p) =>
+        p.kind === kind &&
+        train.root?.arbor.id !== p.arborId &&
+        design.parts.some((s) => isSource(s) && train.couldReach(s.arborId, p.arborId)),
     );
   const used = staffs.filter((s) => s.owner !== s.id || partsOn(design, s.id).length > 0);
   const held =

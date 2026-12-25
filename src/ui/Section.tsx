@@ -1,4 +1,4 @@
-import { type PointerEvent, useMemo, useState } from 'react';
+import { Fragment, type PointerEvent, useMemo, useState } from 'react';
 import { updateArbor, updatePart, updatePlate } from '../engine/compose';
 import { type Design, KITS, type Plate, type Point, reach } from '../engine/design';
 import { rangeOf, top } from '../engine/frame';
@@ -237,6 +237,7 @@ function ColumnInk(props: { design: Design; column: Column; pane: Pane; state: (
       ))}
       <path
         className="axis"
+        pointerEvents="none"
         d={`M${at(0, 0).x} ${high.y - 9}V${low.y + 9}`}
         strokeDasharray={k > 0 ? undefined : '1'}
       />
@@ -254,7 +255,7 @@ function BeamInk(props: { design: Design; beam: Beam; pane: Pane; state: (id: st
     const ends = [x + low * along, x + high * along];
     const a = pane.project({ x: Math.min(...ends) - r * across, y: z + r });
     const width = (Math.abs(high - low) * Math.abs(along) + 2 * r * across) * pane.eye.k;
-    return <rect key={`${low} ${r}`} x={a.x} y={a.y} width={width} height={2 * r * pane.eye.k} fill={fill} />;
+    return <rect x={a.x} y={a.y} width={width} height={2 * r * pane.eye.k} fill={fill} />;
   };
   const p = pane.project({ x: x + ((from + to) / 2) * along, y: z - Math.max(0, ...parts.map(reach)) });
   return (
@@ -266,7 +267,11 @@ function BeamInk(props: { design: Design; beam: Beam; pane: Pane; state: (id: st
         <g key={part.id} data-id={part.id} className={`part ${state(part.id)}`}>
           {drawingOf(part)
             .bars(part, design)
-            .map((b) => box(part.at + b.low, part.at + b.high, b.r, b.fill))}
+            .map((b, i) => (
+              <Fragment key={`${part.id} ${i}`}>
+                {box(part.at + b.low, part.at + b.high, b.r, b.fill)}
+              </Fragment>
+            ))}
         </g>
       ))}
       <text className="foot" x={p.x} y={p.y + 18} textAnchor="middle">

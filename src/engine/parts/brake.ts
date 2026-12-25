@@ -1,8 +1,9 @@
 import { addBrake } from '../compose';
-import type { Design } from '../design';
+import { arborOf, type Design, halfHeight, KITS, partsOn } from '../design';
 import { GRAVITY } from '../regulator';
 import { Train } from '../train';
-import { drag, still } from './place';
+import { drag, outputOf, sameLine, still } from './place';
+import { tidy } from './size';
 import type { Field, OnArbor, SpecOf } from './types';
 
 export interface BrakePart extends OnArbor {
@@ -31,15 +32,20 @@ export const hoistTorque = (p: BrakePart) =>
 /** Largest torque the load needs in normal use. */
 export const loadTorque = (p: BrakePart) => (p.type === 'hoist' ? hoistTorque(p) : p.torque);
 
-const asHoist = (id: string) => (design: Design) => {
+/** Makes it another type of load, clear of what is next to it on the same line. */
+const become = (id: string, type: LoadType) => (design: Design) => {
   const own = design.parts.find((p) => p.id === id);
-  const winds = own && new Train(design).way(own.arborId) < 0 ? (-1 as const) : (1 as const);
-  return {
-    ...design,
-    parts: design.parts.map((p) =>
-      p.id === id && p.kind === 'brake' ? { ...p, ...HOIST, type: 'hoist' as const, winds } : p,
-    ),
-  };
+  if (own?.kind !== 'brake') return design;
+  const next: BrakePart = { ...own, type };
+  if (type === 'hoist')
+    Object.assign(next, { ...HOIST, winds: new Train(design).way(own.arborId) < 0 ? -1 : 1 });
+  const grown = halfHeight(next) - halfHeight(own);
+  const others = sameLine(design, own.arborId)
+    .flatMap((a) => partsOn(design, a.id))
+    .filter((p) => p.id !== id);
+  const [below, above] = [others.some((p) => p.at < own.at), others.some((p) => p.at > own.at)];
+  if (below !== above) next.at = tidy(own.at + (below ? grown : -grown));
+  return { ...design, parts: design.parts.map((p) => (p.id === id ? next : p)) };
 };
 
 export const brake: SpecOf<'brake'> = {
@@ -48,7 +54,20 @@ export const brake: SpecOf<'brake'> = {
     ...{ label: 'Load', group: 'Power and output', kinds: ['machine'] },
     text: 'What the gearbox has to turn: a steady resistance, a fan or a hoist',
   },
-  add: addBrake,
+  add: (design, arborId) => {
+    const to = outputOf(design, arborId);
+    const made = addBrake(design, to);
+    // The lower shaft of a differential comes out below everything that is in line with it.
+    const low = design.parts.find((p) => p.kind === 'differential' && p.leftId === to);
+    if (!low || arborOf(design, to).lying) return made;
+    const least = Math.min(
+      ...design.plates.filter((p) => p.role !== 'dial').map((p) => p.z),
+      ...sameLine(design, to).flatMap((a) => partsOn(design, a.id).map((p) => p.at - halfHeight(p))),
+    );
+    const at = least - KITS[design.kind].gap * 2 - 6;
+    const parts = made.design.parts.map((p) => (p.id === made.id ? { ...p, at } : p));
+    return { ...made, design: { ...made.design, parts } };
+  },
   halfHeight: (p) => (p.type === 'fan' ? 12 : p.type === 'hoist' ? 20 : 6),
   reach: (p) => (p.type === 'fan' ? 60 : p.type === 'hoist' ? (p.drum ?? HOIST.drum) + 6 : 50),
   inertia: () => 1.2e-3,
@@ -102,7 +121,7 @@ export const brake: SpecOf<'brake'> = {
           { value: 'fan', label: 'Fan' },
           { value: 'hoist', label: 'Hoist with a load' },
         ],
-        to: (v) => (v === 'hoist' ? asHoist(p.id) : { type: v as LoadType }),
+        to: (v) => become(p.id, v as LoadType),
       },
     ];
     if (type === 'hoist')

@@ -66,10 +66,11 @@ function add(design: Design, arborId: string) {
   const lying = design.arbors.find((a) => a.id === arborId)?.lying;
   const taken = (p: GearPart) =>
     own.some((q) => q.kind === 'shifter' && Object.values(beside(design, q)).some((g) => g.id === p.id));
+  const gapOf = (a: GearPart, b: GearPart) => b.at - b.width / 2 - a.at - a.width / 2;
   // Between two gears that are neighbours, if there are any.
   const pair = own
     .map((p, i) => [p, own[i + 1]] as const)
-    .find(([a, b]) => isGear(a) && b && isGear(b) && !taken(a) && !taken(b)) as
+    .find(([a, b]) => isGear(a) && b && isGear(b) && !taken(a) && !taken(b) && gapOf(a, b) < width * 3) as
     | [GearPart, GearPart]
     | undefined;
   const single = own.filter(isGear).findLast((g) => !taken(g) && g.id === own.at(-1)?.id);

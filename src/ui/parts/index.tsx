@@ -26,13 +26,13 @@ export function PlanOf({ part, design }: { part: Part; design: Design }) {
 export function SideOf({ part, design }: { part: Part; design: Design }): ReactNode {
   const { side: Side, bars } = drawingOf(part);
   if (Side) return <Side part={part} />;
-  return bars(part, design).flatMap((b) => {
+  return bars(part, design).flatMap((b, i) => {
     const [x, width] = [part.at + b.low, b.high - b.low];
     if (b.from === undefined)
-      return [<rect key={`${x} ${b.r}`} x={x} y={-b.r} width={width} height={2 * b.r} fill={b.fill} />];
+      return [<rect key={i} x={x} y={-b.r} width={width} height={2 * b.r} fill={b.fill} />];
     const height = b.r - b.from;
     return [-b.r, b.from].map((y) => (
-      <rect key={`${x} ${y}`} x={x} y={y} width={width} height={height} fill={b.fill} />
+      <rect key={`${i} ${y}`} x={x} y={y} width={width} height={height} fill={b.fill} />
     ));
   });
 }
@@ -43,22 +43,13 @@ export function CutOf(props: CutProps<Part>): ReactNode {
   const { cut: Cut, bars } = drawingOf(part);
   if (Cut) return <Cut {...props} />;
   const { k } = pane.eye;
-  return bars(part, design).flatMap((b) => {
+  return bars(part, design).flatMap((b, i) => {
     const high = part.at + b.high;
     const height = Math.max(b.high === b.low ? 0.8 : 1.5, (b.high - b.low) * k);
     const [low, wide] = [b.from ?? -b.r, b.from === undefined ? 2 * b.r : b.r - b.from];
     return (b.from === undefined ? [low] : [low, -b.r]).map((from) => {
       const a = pane.project({ x: x + from, y: high });
-      return (
-        <rect
-          key={`${b.low} ${b.r} ${from}`}
-          x={a.x}
-          y={a.y}
-          width={wide * k}
-          height={height}
-          fill={b.fill}
-        />
-      );
+      return <rect key={`${i} ${from}`} x={a.x} y={a.y} width={wide * k} height={height} fill={b.fill} />;
     });
   });
 }

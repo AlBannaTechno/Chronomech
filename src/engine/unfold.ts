@@ -62,7 +62,9 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
       edge = Math.max(edge, at + wide(s));
     };
     // The longest way through the train comes first.
-    const ends = [...train.nodes.keys()].filter((id) => byId.has(id) && train.ratio(id) !== 0);
+    const ends = [...train.nodes.values()]
+      .filter((n) => byId.has(n.arbor.id) && n.ratio !== 0)
+      .map((n) => n.id);
     const regulated = design.parts.find((p) => p.kind === 'escapement');
     const goal =
       (regulated && ends.includes(regulated.arborId) ? regulated.arborId : undefined) ??
