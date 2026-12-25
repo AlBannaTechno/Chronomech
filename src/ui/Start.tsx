@@ -12,16 +12,24 @@ import {
   storeCurrent,
 } from '../state/designs';
 import { useStore } from '../state/store';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Sketch } from './Sketch';
 
 const TEXT: Record<Kind, string> = {
-  watch:
-    'A movement that lies flat. Teeth from 0.06 mm module, plates of about 30 mm, a mainspring and a balance.',
-  clock:
-    'A movement that stands. Larger wheels, driven by a weight or a spring, with a pendulum or a balance.',
-  machine: 'Spur, helical, bevel, worm, ring and planetary gears between a motor and its load.',
+  watch: 'A movement that lies flat, about 30 mm across, with a mainspring and a balance.',
+  clock: 'A movement that stands, driven by a weight or a spring, with a pendulum.',
+  machine: 'Gears of every type between a motor and its load, from a hand drill to a crane.',
+  large: 'Mills, steam engines and tower clocks, metres across, in cast iron, steel and oak.',
 };
+const ICONS: Record<Kind, IconName> = {
+  ...{ watch: 'hands', clock: 'pendulum', machine: 'spur', large: 'sails' },
+};
+const GROUPS: { kind: Kind; name: string }[] = [
+  { kind: 'watch', name: 'Watches' },
+  { kind: 'clock', name: 'Clocks' },
+  { kind: 'machine', name: 'Gearboxes' },
+  { kind: 'large', name: 'Large machines' },
+];
 
 /** The first screen: an empty drawing, one's own designs, or an example. */
 export function Start() {
@@ -69,7 +77,7 @@ export function Start() {
           {(Object.keys(KITS) as Kind[]).map((kind) => (
             <li key={kind}>
               <button type="button" onClick={() => begin(kind)}>
-                <Icon name={({ watch: 'hands', clock: 'pendulum', machine: 'spur' } as const)[kind]} />
+                <Icon name={ICONS[kind]} />
                 <b>{KITS[kind].label}</b>
                 <span>{TEXT[kind]}</span>
               </button>
@@ -124,17 +132,26 @@ export function Start() {
           </p>
         )}
         <h2>Examples to open and change</h2>
-        <ul className="files">
-          {EXAMPLES.map((e) => (
-            <li key={e.id}>
-              <button type="button" onClick={() => open(e.design)}>
-                <Sketch design={e.design} />
-                <b>{e.design.name}</b>
-                <small>{KITS[e.design.kind].label}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="examples">
+          {GROUPS.map(({ kind, name }) => {
+            const own = EXAMPLES.filter((e) => e.design.kind === kind);
+            return own.length === 0 ? null : (
+              <section key={kind} aria-label={name}>
+                <h3>{name}</h3>
+                <ul className="files">
+                  {own.map((e) => (
+                    <li key={e.id}>
+                      <button type="button" onClick={() => open(e.design)}>
+                        <Sketch design={e.design} />
+                        <b>{e.design.name}</b>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

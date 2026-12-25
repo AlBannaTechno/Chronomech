@@ -3,28 +3,28 @@ import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
 import { KITS } from '../engine/design';
 import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
+import { usePanels } from '../state/panels';
 import { simulation } from '../state/simulation';
 import { PACES, type Tool, useStore, type ViewName } from '../state/store';
+import { VIEWS } from './commands';
 import { TextField } from './Fields';
+import { Finder } from './Finder';
 import { duration } from './format';
+import { Graphs } from './Graphs';
 import { Icon } from './Icon';
+import { Library } from './Library';
 import { Model } from './Model';
 import { goHome, stepOut, useBrowserBack } from './navigate';
 import { Plan } from './Plan';
 import { Properties } from './Properties';
 import { Ribbon } from './Ribbon';
+import { Search } from './Search';
 import { Section } from './Section';
 import { Start } from './Start';
 import { Table } from './Table';
+import { Tour } from './Tour';
 import { Tree } from './Tree';
 
-const VIEWS: { id: ViewName; label: string }[] = [
-  { id: 'all', label: 'All views' },
-  { id: 'plan', label: 'Plan' },
-  { id: 'section', label: 'Section' },
-  { id: 'model', label: '3D' },
-  { id: 'table', label: 'Table' },
-];
 const KEYS: Record<string, Tool> = {
   ...{ KeyV: 'select', KeyM: 'measure', KeyP: 'plate', KeyB: 'bridge', KeyA: 'arbor', KeyG: 'gear' },
 };
@@ -38,6 +38,17 @@ function onKey(e: KeyboardEvent) {
   const target = e.target instanceof Element ? e.target : null;
   if (start) return;
   const command = e.metaKey || e.ctrlKey;
+  const panels = usePanels.getState();
+  if (command && e.code === 'KeyK') {
+    e.preventDefault();
+    panels.set({ sheet: panels.sheet === 'search' ? null : 'search' });
+    return;
+  }
+  // What lies over the drawing takes the keys, so that nothing below it changes unseen.
+  if (panels.sheet) {
+    if (e.code === 'Escape') panels.set({ sheet: null });
+    return;
+  }
   // In a number that is not being typed, undo means the drawing.
   const settled = target?.matches('[data-typing="false"]') && command && e.code === 'KeyZ';
   if (target?.closest('select, input') && !settled) return;
@@ -45,7 +56,8 @@ function onKey(e: KeyboardEvent) {
   if (e.code === 'Escape') {
     if (s.draft) set({ draft: null });
     else stepOut();
-  } else if (command && e.code === 'KeyZ') (e.shiftKey ? s.redo : s.undo)();
+  } else if (e.key === '/' && !command) panels.set({ sheet: 'search' });
+  else if (command && e.code === 'KeyZ') (e.shiftKey ? s.redo : s.undo)();
   else if (command && e.code === 'KeyA')
     set({ selection: [...design.arbors, ...design.plates].map((p) => p.id), tool: 'select' });
   else if (command && e.code === 'KeyD') {
@@ -70,6 +82,7 @@ function onKey(e: KeyboardEvent) {
 export function App() {
   useBrowserBack();
   const { start, view, set } = useStore();
+  const { sheet, finder, graphs } = usePanels();
   useEffect(() => {
     void connect();
     return simulation.start();
@@ -92,7 +105,7 @@ export function App() {
     </button>
   );
   return (
-    <main>
+    <main data-graphs={graphs}>
       <Header />
       <Ribbon />
       <Tree />
@@ -111,7 +124,11 @@ export function App() {
         </div>
         {view === 'table' && <Table />}
       </div>
-      <Properties />
+      {graphs && <Graphs />}
+      {finder ? <Finder /> : <Properties />}
+      {sheet === 'library' && <Library />}
+      {sheet === 'search' && <Search />}
+      <Tour />
     </main>
   );
 }
@@ -119,6 +136,7 @@ export function App() {
 function Header() {
   const { design, past, future, view, set, edit, undo, redo } = useStore();
   const saved = useSyncExternalStore(onStorage, lasting);
+  const panels = usePanels();
   return (
     <header className="bar">
       <button type="button" className="plain" onClick={goHome}>
@@ -152,6 +170,15 @@ function Header() {
       >
         <Icon name="redo" />
       </button>
+      <button
+        type="button"
+        className="round"
+        title="Search parts, commands and this drawing (/)"
+        aria-label="Search"
+        onClick={() => panels.set({ sheet: 'search' })}
+      >
+        <Icon name="search" />
+      </button>
       <div className="segments views-tabs">
         {VIEWS.map((v) => (
           <button type="button" key={v.id} aria-pressed={view === v.id} onClick={() => set({ view: v.id })}>
@@ -173,8 +200,19 @@ function Run() {
   const motor = design.parts.some((p) => p.kind === 'motor');
   const paces = motor ? PACES.motor : PACES.clock;
   const { clock } = readings;
+  const { graphs, set: open } = usePanels();
   return (
     <div className="run">
+      <button
+        type="button"
+        className="round"
+        aria-pressed={graphs}
+        title="Graphs of speed and torque"
+        aria-label="Graphs"
+        onClick={() => open({ graphs: !graphs })}
+      >
+        <Icon name="graph" />
+      </button>
       {clock && (
         <button
           type="button"
@@ -207,6 +245,7 @@ function Run() {
       <button
         type="button"
         className="main"
+        data-tour="run"
         disabled={!train.root || train.conflicts.length > 0}
         title={train.conflicts.length > 0 ? 'The train locks. See the check on the right.' : undefined}
         onClick={() => set({ running: !running })}
@@ -224,6 +263,7 @@ function Sheet() {
     watch: ['Bridge side', 'Dial side'],
     clock: ['Front', 'Back'],
     machine: ['From above', 'From below'],
+    large: ['From above', 'From below'],
   }[design.kind];
   return (
     <div className="pane-tools">

@@ -35,7 +35,9 @@ body {
 }
 h1,
 h2,
+h3,
 p,
+figure,
 ul,
 ol,
 fieldset {
@@ -177,6 +179,13 @@ main {
   background: var(--line);
   gap: 1px;
 }
+main[data-graphs="true"] {
+  grid-template:
+    "bar bar bar" 44px
+    "ribbon ribbon ribbon" auto
+    "tree views properties" minmax(0, 1fr)
+    "graphs graphs properties" 184px / 208px minmax(0, 1fr) 280px;
+}
 .bar {
   grid-area: bar;
   display: flex;
@@ -264,6 +273,9 @@ input.naming:not(:hover, :focus) {
   padding: 0 6px;
   border-radius: 6px;
   white-space: nowrap;
+}
+.lately {
+  display: flex;
 }
 .ribbon .icon {
   width: 22px;
@@ -1034,6 +1046,351 @@ td .entry input {
   padding-right: 4px;
 }
 
+/* What opens over the drawing: all parts, and the search. */
+.over {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+}
+.away {
+  position: absolute;
+  inset: 0;
+  background: rgb(70 54 40 / 0.18);
+  cursor: default;
+}
+.library,
+.finding {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--strong-line);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(70 54 40 / 0.18);
+  overflow: hidden;
+}
+.library {
+  width: min(960px, 100vw - 32px);
+  height: min(620px, 100dvh - 136px);
+  margin-top: 120px;
+  display: flex;
+  flex-direction: column;
+}
+.library header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.library h1 {
+  font: var(--title);
+}
+.library header .plain {
+  margin-left: auto;
+}
+.seek {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.seek .icon {
+  position: absolute;
+  left: 8px;
+  color: var(--quiet);
+  pointer-events: none;
+}
+.seek input[type="text"] {
+  width: 300px;
+  height: 32px;
+  padding-left: 34px;
+  border-radius: 6px;
+}
+.shelves {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.shelves nav {
+  flex: none;
+  width: 168px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+}
+.shelves nav button {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.shelves nav button:hover {
+  background: var(--hover);
+}
+.shelves > .scroll {
+  flex: 1;
+  padding: 4px 18px 24px;
+}
+.shelves h2 {
+  font: var(--strong);
+  color: var(--quiet);
+  padding: 14px 0 6px;
+}
+.shelves ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.shelves li button {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-content: start;
+  gap: 2px 12px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet);
+}
+.shelves li button:hover {
+  border-color: var(--petrol);
+}
+.shelves li .icon {
+  width: 38px;
+  height: 38px;
+  grid-row: span 2;
+  stroke-width: 1.1;
+  color: #6a5b4d;
+}
+.shelves li span {
+  color: var(--quiet);
+}
+.finding {
+  display: block;
+  width: min(560px, 100vw - 32px);
+  margin-top: 104px;
+}
+.finding .seek {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.finding .seek .icon {
+  left: 18px;
+}
+.finding .seek input[type="text"] {
+  width: 100%;
+  height: 36px;
+  padding-left: 38px;
+}
+.finding [role="listbox"] {
+  padding: 6px;
+}
+.finding [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.finding [role="option"][aria-selected="true"] {
+  background: var(--chosen);
+}
+.finding [role="option"] small {
+  margin-left: auto;
+}
+.finding > .none {
+  padding: 4px 18px 16px;
+}
+
+/* The ratio finder, in the place of the properties. */
+.finder .head .link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+.finder .segments {
+  margin-top: 8px;
+}
+.finder .segments button {
+  flex: 1;
+  padding: 0 6px;
+}
+.finder details {
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.finder details[open] {
+  padding-bottom: 10px;
+}
+.finder summary {
+  padding: 8px 0;
+  color: var(--petrol);
+  cursor: pointer;
+}
+.finder section > .none {
+  padding-top: 4px;
+}
+.answers ul {
+  display: grid;
+  gap: 6px;
+}
+.answers li button {
+  display: grid;
+  grid-template-columns: 1fr;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet);
+}
+.answers li button:hover {
+  border-color: var(--strong-line);
+}
+.answers li button[aria-pressed="true"] {
+  border-color: var(--petrol);
+  background: var(--chosen);
+}
+.answers svg {
+  width: 100%;
+  height: 52px;
+  margin-bottom: 4px;
+}
+.answers span {
+  color: var(--quiet);
+}
+.answers .main {
+  position: sticky;
+  bottom: 10px;
+  width: 100%;
+  height: 34px;
+  margin-top: 10px;
+  justify-content: center;
+  /* Covers the answers that scroll away under it. */
+  box-shadow:
+    0 0 0 10px var(--panel),
+    0 30px 0 10px var(--panel);
+}
+
+.graphs {
+  grid-area: graphs;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+}
+.graphs header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 4px 0 14px;
+}
+.graphs h2 {
+  font: var(--strong);
+}
+.graphs header .plain {
+  align-self: center;
+  margin-left: auto;
+}
+.graphs > div {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.graphs figure {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 4px 14px;
+}
+.graphs figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.graphs figcaption b {
+  color: var(--quiet);
+  font-weight: 400;
+}
+.graphs figure > div {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.graphs figure svg {
+  position: absolute;
+  inset: 0;
+}
+.graphs .none {
+  padding-top: 20px;
+}
+.graphs .line {
+  stroke: #e9dfd1;
+}
+.graphs .curve {
+  fill: none;
+  stroke: var(--petrol);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.graphs .cross {
+  stroke: var(--strong-line);
+}
+.graphs .dot {
+  fill: var(--petrol);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+
+/* The first steps, for whoever wants them. */
+.offer {
+  grid-area: views;
+  z-index: 2;
+  align-self: start;
+  justify-self: start;
+  margin: 72px 0 0 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.ring {
+  position: fixed;
+  z-index: 3;
+  border: 2px solid var(--petrol);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.pointer {
+  position: fixed;
+  z-index: 3;
+  width: 260px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--petrol);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(70 54 40 / 0.16);
+}
+.pointer b {
+  display: block;
+  font: var(--title);
+}
+.pointer div {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+
 /* The first screen. */
 .start {
   height: 100dvh;
@@ -1055,12 +1412,29 @@ td .entry input {
   font: var(--title);
   padding: 26px 0 10px;
 }
+.start h3 {
+  font: var(--strong);
+  color: var(--quiet);
+  padding: 8px 0 6px;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+}
+.examples .files {
+  display: flex;
+  flex-wrap: wrap;
+}
+.examples .files li {
+  width: 200px;
+}
 .start header .plain {
   border: 1px solid var(--strong-line);
 }
 .kinds {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
   gap: 12px;
 }
 .kinds button {
@@ -1139,8 +1513,16 @@ td .entry input {
 }
 
 @media (max-width: 1240px) {
-  main {
+  main,
+  main[data-graphs="true"] {
     grid-template-columns: 172px minmax(0, 1fr) 252px;
+  }
+  .offer {
+    margin-top: 94px;
+  }
+  /* There is no room for these, and the library has them all. */
+  .lately {
+    display: none;
   }
   .saved {
     display: none;
@@ -1154,5 +1536,11 @@ td .entry input {
   }
   .ribbon fieldset {
     padding-inline: 3px;
+  }
+}
+
+@media (max-width: 1420px) {
+  .lately button:nth-child(n + 3) {
+    display: none;
   }
 }

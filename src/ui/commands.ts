@@ -1,0 +1,91 @@
+import { duplicate, group, remove } from '../engine/compose';
+import { analyse } from '../state/analysis';
+import { usePanels } from '../state/panels';
+import { useStore, type ViewName } from '../state/store';
+import type { IconName } from './Icon';
+import { goHome } from './navigate';
+import type { Findable } from './search';
+
+export const VIEWS: { id: ViewName; label: string }[] = [
+  { id: 'all', label: 'All views' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'section', label: 'Section' },
+  { id: 'model', label: '3D' },
+  { id: 'table', label: 'Table' },
+];
+
+/** Something the app can do, by name. The search finds everything in this list. */
+export interface Command extends Findable {
+  icon: IconName;
+  /** Keys that do the same. */
+  keys?: string;
+  run: () => void;
+}
+
+export function commands(): Command[] {
+  const s = useStore.getState();
+  const panels = usePanels.getState();
+  const { design, selection, running, flipped, set, edit } = s;
+  const { train } = analyse(design);
+  const list: (Command | false)[] = [
+    train.root !== null &&
+      train.conflicts.length === 0 && {
+        ...{ label: running ? 'Stop' : 'Run', icon: running ? 'pause' : 'play' },
+        ...{ words: 'start play turn go simulate pause', run: () => set({ running: !running }) },
+      },
+    s.past.length > 0 && {
+      ...{ label: 'Undo', icon: 'undo', keys: 'Ctrl Z', words: 'back revert', run: s.undo },
+    },
+    s.future.length > 0 && { label: 'Redo', icon: 'redo', keys: 'Shift Ctrl Z', run: s.redo },
+    {
+      ...{ label: 'Find gears for a ratio', icon: 'finder', words: 'calculate teeth speed reduction train' },
+      run: () => panels.set({ finder: true }),
+    },
+    {
+      ...{ label: panels.graphs ? 'Close the graphs' : 'Graphs', icon: 'graph' },
+      ...{ words: 'chart curve speed torque plot', run: () => panels.set({ graphs: !panels.graphs }) },
+    },
+    ...VIEWS.map(
+      (v): Command => ({
+        ...{ label: v.id === 'all' ? v.label : `${v.label} view`, icon: 'enlarge', words: 'show window' },
+        run: () => set({ view: v.id }),
+      }),
+    ),
+    {
+      ...{ label: 'Fit the drawing to the window', icon: 'enlarge', keys: 'F', words: 'zoom whole all' },
+      run: () => set({ fitted: s.fitted + 1 }),
+    },
+    {
+      ...{ label: 'Turn the plan over', icon: 'mirrorX', words: 'flip dial side back below other side' },
+      run: () => set({ flipped: !flipped }),
+    },
+    {
+      ...{ label: 'Select everything', icon: 'group', keys: 'Ctrl A' },
+      run: () => set({ selection: [...design.arbors, ...design.plates].map((p) => p.id), tool: 'select' }),
+    },
+    selection.length > 0 && {
+      ...{ label: 'Duplicate what is selected', icon: 'copy', keys: 'Ctrl D', words: 'copy' },
+      run: () => {
+        const made = duplicate(design, selection);
+        if (made) edit(made.design, [made.id]);
+      },
+    },
+    selection.length > 1 && {
+      ...{ label: 'Group what is selected', icon: 'group', keys: 'Ctrl G' },
+      run: () => {
+        const made = group(design, selection);
+        if (made) edit(made.design, [made.id]);
+      },
+    },
+    selection.length > 0 && {
+      ...{ label: 'Delete what is selected', icon: 'bin', keys: 'Delete', words: 'remove erase' },
+      run: () => edit(remove(design, selection), []),
+    },
+    {
+      ...{ label: 'Show me how', icon: 'play', words: 'help tour guide first steps learn tutorial' },
+      run: () => panels.set({ tour: 0 }),
+    },
+    { label: 'Home', icon: 'back', words: 'start new drawing examples open close exit', run: goHome },
+  ];
+  return list.filter((c) => c !== false);
+}

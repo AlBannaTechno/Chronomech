@@ -20,7 +20,7 @@ export interface Design {
   locked: string[];
 }
 
-export type Kind = 'watch' | 'clock' | 'machine';
+export type Kind = 'watch' | 'clock' | 'machine' | 'large';
 /** Lying on the table like a watch on the bench, or standing like a clock on the wall. */
 export type Pose = 'flat' | 'upright';
 
@@ -29,7 +29,7 @@ export interface Point {
   y: number;
 }
 
-export type MaterialId = 'brass' | 'steel' | 'bronze' | 'nickel' | 'titanium' | 'polymer';
+export type MaterialId = 'brass' | 'steel' | 'bronze' | 'nickel' | 'titanium' | 'polymer' | 'iron' | 'oak';
 
 export interface Plate extends Point {
   id: string;
@@ -188,9 +188,11 @@ export const MATERIALS: Record<MaterialId, Material> = {
   nickel: { name: 'Nickel silver', density: 8700, strength: 110, tone: 'titanium' },
   titanium: { name: 'Titanium', density: 4430, strength: 220, tone: 'titanium' },
   polymer: { name: 'Polymer (POM)', density: 1410, strength: 28, tone: 'umber' },
+  iron: { name: 'Cast iron', density: 7200, strength: 60, tone: 'steel' },
+  oak: { name: 'Oak', density: 720, strength: 10, tone: 'umber' },
 };
 
-/** Sensible sizes to start from. A watch and a gearbox differ by a factor of twenty. */
+/** Sensible sizes to start from. A watch and a windmill differ by a factor of two hundred. */
 export interface Kit {
   label: string;
   /** Width of the empty drawing, mm. */
@@ -263,6 +265,23 @@ export const KITS: Record<Kind, Kit> = {
     bridge: { thickness: 10, radius: 22 },
     gap: 4,
     detail: 1,
+    pose: 'flat',
+  },
+  large: {
+    label: 'Large machine',
+    extent: 6000,
+    grid: 100,
+    step: 5,
+    modules: [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40],
+    module: 20,
+    profile: 'involute',
+    wheel: 140,
+    pinion: 170,
+    arbor: 120,
+    plate: { radius: 2000, thickness: 120 },
+    bridge: { thickness: 120, radius: 180 },
+    gap: 40,
+    detail: 0.07,
     pose: 'flat',
   },
 };

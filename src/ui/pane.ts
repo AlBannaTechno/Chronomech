@@ -49,15 +49,25 @@ export function usePane(bounds: Bounds, mirror = false, fitted = 0, margin = RES
     const b = latest.current;
     const { width, height } = size;
     const k = Math.max(
-      0.05,
+      0.01,
       Math.min((width - margin * 2) / (b.right - b.left), (height - margin * 2) / (b.top - b.bottom)),
     );
     return { x: (side * (b.left + b.right)) / 2, y: (b.top + b.bottom) / 2, k };
   }, [size, side, margin]);
 
-  // Until a person zooms or pans, the drawing keeps fitting its window.
+  // Until a person zooms or pans, the whole drawing stays in its window. It does not come closer by itself,
+  // so that what was just placed stays under the pointer with room beside it.
+  const [asked, ask] = useState(0);
   useEffect(() => setEye(null), [fitted, mirror]);
-  const now = eye ?? whole();
+  const kept = useRef<{ eye: Eye; key: string } | null>(null);
+  const key = [fitted, mirror, asked, size.width, size.height].join();
+  const seen = (e: Eye) => {
+    const [w, h] = [size.width / 2 / e.k, size.height / 2 / e.k];
+    const [x, y] = [side * e.x, e.y];
+    return bounds.left >= x - w && bounds.right <= x + w && bounds.bottom >= y - h && bounds.top <= y + h;
+  };
+  if (kept.current?.key !== key || !seen(kept.current.eye)) kept.current = { eye: whole(), key };
+  const now = eye ?? kept.current.eye;
   const { width, height } = size;
 
   const project = (p: Point): Point => ({
@@ -73,12 +83,17 @@ export function usePane(bounds: Bounds, mirror = false, fitted = 0, margin = RES
     };
   };
   const zoom = (factor: number, at?: Point) => {
-    const k = Math.min(4000, Math.max(0.05, now.k * factor));
+    const k = Math.min(4000, Math.max(0.005, now.k * factor));
     const about = at ? { x: side * at.x, y: at.y } : { x: now.x, y: now.y };
     const r = now.k / k;
     setEye({ x: about.x + (now.x - about.x) * r, y: about.y + (now.y - about.y) * r, k });
   };
   const pan = (dx: number, dy: number) => setEye({ ...now, x: now.x - dx / now.k, y: now.y + dy / now.k });
+
+  const fit = () => {
+    setEye(null);
+    ask((n) => n + 1);
+  };
 
   // React listens to the wheel passively, which would let the page scroll or zoom as well.
   const act = useRef({ zoom, pan, locate });
@@ -98,7 +113,7 @@ export function usePane(bounds: Bounds, mirror = false, fitted = 0, margin = RES
   }, []);
 
   return {
-    ...{ svg, size, eye: now, project, locate, zoom, pan, fit: () => setEye(null) },
+    ...{ svg, size, eye: now, project, locate, zoom, pan, fit },
     transform: `matrix(${side * now.k} 0 0 ${-now.k} ${width / 2 - now.x * now.k} ${height / 2 + now.y * now.k})`,
   };
 }
