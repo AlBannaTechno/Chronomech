@@ -27,6 +27,8 @@ export interface Joint {
   open?: boolean;
   /** Not rigid: it slides past a torque, N·m on the first term, or runs free in one direction. */
   slip?: { limit?: number; oneWay?: 1 | -1 };
+  /** Two terms whose ratio changes as they turn: angle of the second body for one of the first. */
+  aim?: { to: (angle: number) => number; every: number };
 }
 
 /** What a source, load or sliding surface does to the bodies in its terms. */
@@ -40,6 +42,19 @@ export interface Effort {
   at(speed: number, angle: number | null): [torque: number, slope: number];
   /** Speed around which the torque turns over quickly, as dry friction does around zero. */
   knee?: number;
+  /** The angle it asks for is where its body stands, and not how far it has come. */
+  stands?: boolean;
+  /**
+   * A mass that moves unevenly as the body turns: what it adds to the moment of inertia at an angle, kg·m²,
+   * and how fast that changes, per radian.
+   */
+  swing?: (angle: number) => [inertia: number, change: number];
+  /** The terms for the next moment, when they change, and the speed at which to make up for being off. */
+  pose?: (
+    angleOf: (body: string) => number,
+    speedOf: (body: string) => number,
+    dt: number,
+  ) => { terms: Term[]; lead: number };
 }
 
 /** What makes one body turn another. */

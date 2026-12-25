@@ -245,7 +245,10 @@ function Timing(props: { design: Design; escapement: EscapementPart; title: stri
 function Driving({ design, drives }: { design: Design; drives: EnginePart[] }) {
   const { train, speedOf } = analyse(design);
   const loads = design.parts.filter((p) => isLoad(p) && train.ratio(p.arborId) !== 0);
-  if (drives.length === 0 || loads.length === 0) return null;
+  const works = design.parts.filter(
+    (p) => (p.kind === 'slider' || p.kind === 'cam' || p.kind === 'geneva') && train.ratio(p.arborId) !== 0,
+  );
+  if (drives.length === 0 || loads.length + works.length === 0) return null;
   const [first] = drives;
   return (
     <Block title="Performance">
@@ -267,6 +270,11 @@ function Driving({ design, drives }: { design: Design; drives: EnginePart[] }) {
             {significant(Math.abs(speedOf(l.arborId)))} rpm
           </Fact>
         </div>
+      ))}
+      {works.map((p) => (
+        <Fact key={p.id} label={p.name}>
+          {significant(Math.abs(speedOf(p.arborId)))} times a minute
+        </Fact>
       ))}
     </Block>
   );

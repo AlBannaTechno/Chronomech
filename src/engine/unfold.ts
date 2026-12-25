@@ -1,7 +1,8 @@
 import { lyingSpan } from './compose';
-import { type Arbor, type Design, halfHeight, KITS, type Part, type Plate, reach } from './design';
+import { type Arbor, type Design, halfHeight, KITS, type Part, type Plate, reach, spanOn } from './design';
 import { mainPlate, type Staff } from './frame';
 import { plateDistance, plateReach } from './outline';
+import { linksOf, specOf } from './parts';
 import type { Train } from './train';
 
 /** One upright arbor in the section, with its place from left to right. */
@@ -37,9 +38,12 @@ export interface Unfolded {
  */
 export function unfold(design: Design, train: Train, staffs: Staff[], straight: boolean): Unfolded {
   const kit = KITS[design.kind];
+  // A part between two arbors is cut at both.
+  const onArbor = (id: string) =>
+    design.parts.filter((p) => p.arborId === id || (specOf(p).beside && linksOf(p).includes(id)));
   const partsFor = (s: Staff) => {
     const [owner, role] = s.id.split('/');
-    if (!role) return design.parts.filter((p) => p.arborId === s.id);
+    if (!role) return onArbor(s.id);
     return design.parts.filter((p) => p.id === owner);
   };
   const spots = new Map<string, number>();
@@ -108,12 +112,12 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
     .filter((a) => a.lying)
     .map((arbor): Beam => {
       const { from, to } = lyingSpan(design, arbor);
-      const parts = design.parts.filter((p) => p.arborId === arbor.id);
+      const parts = onArbor(arbor.id);
       if (straight) return { arbor, x: arbor.x, turn: arbor.lying?.angle ?? 0, from, to, parts };
       // Laid out one after the other, each at its full length.
       const [low, high] = [
-        Math.min(from, ...parts.map((p) => p.at - halfHeight(p))),
-        Math.max(to, ...parts.map((p) => p.at + halfHeight(p))),
+        Math.min(from, ...parts.map((p) => spanOn(p, arbor.id).low)),
+        Math.max(to, ...parts.map((p) => spanOn(p, arbor.id).high)),
       ];
       const x = right + pad - low;
       right = x + high + pad;
@@ -163,6 +167,10 @@ export function widthOf(part: Part, staff: Staff): number {
   if (part.kind === 'escapement') {
     if (staff.id.endsWith('/lever')) return part.radius * 0.6;
     if (staff.id.endsWith('/balance')) return part.balanceRadius;
+  }
+  if (part.arborId !== staff.id) {
+    const [own] = specOf(part).others?.(part) ?? [];
+    if (own?.arborId === staff.id) return own.radius;
   }
   return reach(part);
 }

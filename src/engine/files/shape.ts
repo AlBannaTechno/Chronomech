@@ -21,7 +21,7 @@ export function bodiesOf(design: Design, part: Part): Body[] {
   const own = spec.bodies?.(part, design);
   if (own) return own;
   const bore = boreOf(design, part.arborId);
-  return (spec.discs?.(part, HERE) ?? [discOf(part, HERE)]).flatMap((d): Body[] => {
+  return (spec.discs?.(part, HERE, design) ?? [discOf(part, HERE)]).flatMap((d): Body[] => {
     if (!(d.radius > 0) || !(d.high > d.low)) return [];
     const at = (r: number) => circle(r, 96).map(([x, y]): Vec2 => [x + d.x, y + d.y]);
     // Only what stands on the arbor itself has a hole for it.

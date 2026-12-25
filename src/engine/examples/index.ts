@@ -2,6 +2,7 @@ import type { Design } from '../design';
 import { wallClock } from './clocks';
 import { angleDrive, gearbox, planetary } from './gearboxes';
 import { steamEngine, towerClock, waterMill, windmill, windTurbine } from './large';
+import { bicycle, carAxle, carGearbox, packingPress, pillarDrill } from './machines';
 import { handWatch } from './watches';
 
 export interface Example {
@@ -31,6 +32,11 @@ export const EXAMPLES: Example[] = [
   example('gearbox', 'Two helical stages, 11 to 1', gearbox),
   example('angle', 'Two ways to turn a corner', angleDrive),
   example('planetary', 'Two stages on one line', planetary),
+  example('car', 'Click a shifter to change gear while it runs', carGearbox),
+  example('axle', 'A bevel drive and a differential', carAxle),
+  example('drill', 'Stepped pulleys give four speeds', pillarDrill),
+  example('bicycle', 'A chain, and a hub that runs free', bicycle),
+  example('packing', 'One shaft steps a table, pushes and stamps', packingPress),
   example('water-mill', 'A river grinds the corn', waterMill),
   example('windmill', 'Sails, wooden gears and two pairs of stones', windmill),
   example('steam-engine', 'A piston, a flywheel and a fan for a mine', steamEngine),

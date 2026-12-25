@@ -1,6 +1,9 @@
 import { updatePart } from '../compose';
 import type { Design, Part } from '../design';
+import { belt } from './belt';
 import { brake } from './brake';
+import { cam } from './cam';
+import { chain } from './chain';
 import { clutch } from './clutch';
 import { crank } from './crank';
 import { differential } from './differential';
@@ -8,12 +11,15 @@ import { escapement } from './escapement';
 import { flywheel } from './flywheel';
 import { freewheel } from './freewheel';
 import { gear } from './gear';
+import { geneva } from './geneva';
 import { hand } from './hand';
 import { millstone } from './millstone';
 import { motor } from './motor';
 import { planetary } from './planetary';
+import { rack } from './rack';
 import { sails } from './sails';
 import { shifter } from './shifter';
+import { slider } from './slider';
 import { spring } from './spring';
 import { steam } from './steam';
 import { turbine } from './turbine';
@@ -28,6 +34,7 @@ import { weight } from './weight';
 export const PARTS: { [K in Part['kind']]: SpecOf<K> } = {
   ...{ gear, planetary, differential, shifter, clutch, freewheel, flywheel },
   ...{ motor, crank, spring, weight, brake, escapement, hand },
+  ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
 };
 
@@ -40,6 +47,8 @@ export const linksOf = (part: Part): string[] =>
     const id = part[key];
     return typeof id === 'string' ? [id] : [];
   });
+/** The same, without a part whose arbors stand side by side: these stand in one line with its own. */
+export const inLineWithIt = (part: Part): string[] => (specOf(part).beside ? [] : linksOf(part));
 /** The same part with other arbors, for a copy. */
 export const relinked = (part: Part, ids: ReadonlyMap<string, string>): Part => {
   const change = ((specOf(part).links ?? []) as readonly (keyof Part)[]).map((key) => {

@@ -1,18 +1,24 @@
 import { type ToothSpec, tipRadius } from './gear';
 import { linksOf, PARTS, specOf } from './parts';
+import type { BeltPart } from './parts/belt';
 import type { BrakePart } from './parts/brake';
+import type { CamPart } from './parts/cam';
+import type { ChainPart } from './parts/chain';
 import type { ClutchPart } from './parts/clutch';
 import type { CrankPart } from './parts/crank';
 import type { DifferentialPart } from './parts/differential';
 import type { EscapementPart } from './parts/escapement';
 import type { FlywheelPart } from './parts/flywheel';
 import type { FreewheelPart } from './parts/freewheel';
+import type { GenevaPart } from './parts/geneva';
 import type { HandPart } from './parts/hand';
 import type { MillstonePart } from './parts/millstone';
 import type { MotorPart } from './parts/motor';
 import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
+import type { RackPart } from './parts/rack';
 import type { SailsPart } from './parts/sails';
 import type { ShifterPart } from './parts/shifter';
+import type { SliderPart } from './parts/slider';
 import type { SpringPart } from './parts/spring';
 import type { SteamPart } from './parts/steam';
 import type { TurbinePart } from './parts/turbine';
@@ -21,20 +27,26 @@ import type { WaterWheelPart } from './parts/waterwheel';
 import type { WeightPart } from './parts/weight';
 
 export type {
+  BeltPart,
   BrakePart,
+  CamPart,
+  ChainPart,
   ClutchPart,
   CrankPart,
   DifferentialPart,
   EscapementPart,
   FlywheelPart,
   FreewheelPart,
+  GenevaPart,
   HandPart,
   MillstonePart,
   MotorPart,
   OnArbor,
   PlanetaryPart,
+  RackPart,
   SailsPart,
   ShifterPart,
+  SliderPart,
   SpringPart,
   SteamPart,
   TurbinePart,
@@ -136,6 +148,7 @@ export interface GearPart extends OnArbor, ToothSpec {
 
 export type Part =
   | (GearPart | PlanetaryPart | DifferentialPart | ShifterPart | ClutchPart | FreewheelPart | FlywheelPart)
+  | (BeltPart | ChainPart | RackPart | SliderPart | CamPart | GenevaPart)
   | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart)
   | (WaterWheelPart | SailsPart | TurbinePart | SteamPart | MillstonePart);
 

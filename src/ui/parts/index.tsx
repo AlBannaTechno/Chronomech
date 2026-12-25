@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { Design, Part } from '../../engine/design';
+import { type Design, type Part, spanOn } from '../../engine/design';
+import { specOf } from '../../engine/parts';
 import { clutch, differential, flywheel, freewheel, shifter } from './coupling';
 import type { CutProps, Drawing } from './drawing';
 import { escapement } from './escapement';
@@ -7,13 +8,16 @@ import { gear } from './gear';
 import { hand } from './hand';
 import { millstone, sails, steam, turbine, waterwheel } from './large';
 import { brake } from './load';
+import { cam, geneva, rack, slider } from './motions';
 import { planetary } from './planetary';
 import { crank, motor, spring, weight } from './power';
+import { belt, chain } from './wrapped';
 
 /** How each kind of part looks on the drawings. */
 export const DRAWINGS: { [K in Part['kind']]: Drawing<Extract<Part, { kind: K }>> } = {
   ...{ gear, planetary, differential, shifter, clutch, freewheel, flywheel },
   ...{ motor, crank, spring, weight, brake, escapement, hand },
+  ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
 };
 export const drawingOf = (part: Part) => DRAWINGS[part.kind] as unknown as Drawing<Part>;
@@ -39,14 +43,21 @@ export function SideOf({ part, design }: { part: Part; design: Design }): ReactN
   });
 }
 
+/** Where the middle of a part is along one of its arbors. */
+export function middleOn(part: Part, arborId: string): number {
+  if (!specOf(part).beside || arborId === part.arborId) return part.at;
+  const { low, high } = spanOn(part, arborId);
+  return (low + high) / 2;
+}
+
 /** A part in the section, cut through its middle. */
 export function CutOf(props: CutProps<Part>): ReactNode {
   const { part, design, x, pane } = props;
   const { cut: Cut, bars } = drawingOf(part);
   if (Cut) return <Cut {...props} />;
   const { k } = pane.eye;
-  return bars(part, design).flatMap((b, i) => {
-    const high = part.at + b.high;
+  return bars(part, design, props.staff.id).flatMap((b, i) => {
+    const high = middleOn(part, props.staff.id) + b.high;
     const height = Math.max(b.high === b.low ? 0.8 : 1.5, (b.high - b.low) * k);
     const [low, wide] = [b.from ?? -b.r, b.from === undefined ? 2 * b.r : b.r - b.from];
     return (b.from === undefined ? [low] : [low, -b.r]).map((from) => {

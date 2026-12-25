@@ -88,8 +88,24 @@ export function lyingSpan(design: Design, arbor: Arbor): { from: number; to: num
     if (facing < 0 && ends.every((e) => e > tip)) from = Math.max(from, tip + air);
     if (facing > 0 && ends.every((e) => e < tip)) to = Math.min(to, tip - air);
   }
+  // Two in one line end halfway between what they carry, with a little air.
+  if (!none && arbor.hold !== 'sleeve') {
+    const [low, high] = [Math.min(...ends), Math.max(...ends)];
+    const play = kit.gap * 0.05;
+    for (const other of design.arbors) {
+      if (other.id === arbor.id || other.hold === 'sleeve' || !inLine(arbor, other)) continue;
+      for (const p of partsOn(design, other.id)) {
+        const next = spanOn(p, other.id);
+        if (next.low >= high - 1e-6) to = Math.min(to, (high + next.low) / 2 - play);
+        if (next.high <= low + 1e-6) from = Math.max(from, (low + next.high) / 2 + play);
+      }
+    }
+  }
   return { from: arbor.from ?? from, to: arbor.to ?? to };
 }
+
+const inLine = (a: Arbor, b: Arbor) =>
+  sameSpot(a, b) && a.lying?.angle === b.lying?.angle && a.lying?.z === b.lying?.z;
 
 const escapements = (design: Design) =>
   design.parts.filter((p): p is EscapementPart => p.kind === 'escapement');
@@ -216,7 +232,7 @@ export function discsOf(design: Design): Disc[] {
     const arbor = design.arbors.find((a) => a.id === part.arborId);
     if (!arbor || arbor.lying) continue;
     const { discs: own } = specOf(part);
-    discs.push(...(own ? own(part, arbor) : [discOf(part, arbor)]));
+    discs.push(...(own ? own(part, arbor, design) : [discOf(part, arbor)]));
   }
   return discs;
 }

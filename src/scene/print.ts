@@ -292,8 +292,9 @@ export function designSolid(design: Design, train: Train): Solid {
       );
       place(part.arborId, part.at, out, carrier);
     } else if (!isBought(part)) {
+      // It can reach another arbor, so it stands as drawn.
       for (const { outline, holes, low, high } of bodiesOf(design, part))
-        place(part.arborId, 0, turn, new Solid().prism(outline, holes, low, high));
+        place(part.arborId, 0, 0, new Solid().prism(outline, holes, low, high));
     }
   }
   return all;

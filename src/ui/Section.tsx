@@ -1,8 +1,9 @@
 import { Fragment, type PointerEvent, useMemo, useState } from 'react';
 import { updateArbor, updatePart, updatePlate } from '../engine/compose';
-import { type Design, KITS, type Plate, type Point, reach } from '../engine/design';
+import { type Design, KITS, type Part, type Plate, type Point, reach } from '../engine/design';
 import { mainPlate, rangeOf, top } from '../engine/frame';
 import { wallCuts } from '../engine/housing';
+import { linksOf } from '../engine/parts';
 import { type Beam, type Column, heightsOf, unfold } from '../engine/unfold';
 import { analyse } from '../state/analysis';
 import { press } from '../state/press';
@@ -10,7 +11,7 @@ import { useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
 import { FILL } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
-import { CutOf, drawingOf } from './parts';
+import { CutOf, drawingOf, middleOn } from './parts';
 import { placeOn, wantsArbor } from './place';
 
 interface Drag {
@@ -184,7 +185,7 @@ export function Section() {
             </g>
           ))}
         {sheet.columns.map((c) => (
-          <ColumnInk key={c.staff.id} design={design} column={c} pane={pane} state={state} />
+          <ColumnInk key={c.staff.id} {...{ design, column: c, columns: sheet.columns, pane, state }} />
         ))}
         {sheet.beams.map((b) => (
           <BeamInk key={b.arbor.id} design={design} beam={b} pane={pane} state={state} />
@@ -247,8 +248,17 @@ function names(columns: Column[], k: number) {
   });
 }
 
-function ColumnInk(props: { design: Design; column: Column; pane: Pane; state: (id: string) => string }) {
-  const { design, column, pane, state } = props;
+function ColumnInk(props: {
+  design: Design;
+  column: Column;
+  columns: Column[];
+  pane: Pane;
+  state: (id: string) => string;
+}) {
+  const { design, column, columns, pane, state } = props;
+  /** The other end of a part between two arbors. */
+  const other = (p: Part) =>
+    columns.find((c) => c !== column && [p.arborId, ...linksOf(p)].includes(c.staff.id))?.x;
   const { staff } = column;
   const { k } = pane.eye;
   const at = (dx: number, z: number): Point => pane.project({ x: column.x + dx, y: z });
@@ -268,7 +278,7 @@ function ColumnInk(props: { design: Design; column: Column; pane: Pane; state: (
       </g>
       {column.parts.map((p) => (
         <g key={p.id} data-id={p.id} className={`part ${state(p.id)}`}>
-          <CutOf {...{ part: p, design, staff, x: column.x, pane }} />
+          <CutOf {...{ part: p, design, staff, x: column.x, pane, other: other(p) }} />
         </g>
       ))}
       <path
@@ -302,10 +312,10 @@ function BeamInk(props: { design: Design; beam: Beam; pane: Pane; state: (id: st
       {parts.map((part) => (
         <g key={part.id} data-id={part.id} className={`part ${state(part.id)}`}>
           {drawingOf(part)
-            .bars(part, design)
+            .bars(part, design, arbor.id)
             .map((b, i) => (
               <Fragment key={`${part.id} ${i}`}>
-                {box(part.at + b.low, part.at + b.high, b.r, b.fill)}
+                {box(middleOn(part, arbor.id) + b.low, middleOn(part, arbor.id) + b.high, b.r, b.fill)}
               </Fragment>
             ))}
         </g>

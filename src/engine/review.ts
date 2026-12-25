@@ -28,7 +28,8 @@ import {
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
 import { wallClashes } from './housing';
 import { plateDistance, plateReach } from './outline';
-import { linksOf, specOf } from './parts';
+import { inLineWithIt, specOf } from './parts';
+import { sameLine } from './parts/place';
 import {
   ACTION_LIFT,
   canRun,
@@ -270,7 +271,7 @@ function clashes(design: Design, train: Train, say: Say) {
   const discs = discsOf(design);
   discs.forEach((a, i) => {
     for (const b of discs.slice(i + 1)) {
-      if (a.partId === b.partId && a.staffId !== b.staffId) continue;
+      if (a.partId === b.partId) continue;
       if (overlap(a, b) <= slack) continue;
       if (a.staffId === b.staffId) {
         if (a.radius > 0 && b.radius > 0 && !nested(design, a.partId, b.partId))
@@ -306,12 +307,17 @@ function clashes(design: Design, train: Train, say: Say) {
 
   // What lies flat can meet anything, in any direction.
   const bodies = solidsOf(design);
+  const lines = new Map(design.arbors.map((a) => [a.id, new Set(sameLine(design, a.id).map((b) => b.id))]));
+  const inLine = (a: string, b: string) => lines.get(a)?.has(b) === true;
   bodies.forEach((a, i) => {
     for (const b of bodies.slice(i + 1)) {
-      if ((!a.lying && !b.lying) || a.id === b.id) continue;
+      if (!a.lying && !b.lying) continue;
+      if (a.id === b.id && !a.shaft && !b.shaft) continue;
       if (a.arborId === b.arborId) {
         if (a.shaft || b.shaft || Math.min(a.high, b.high) - Math.max(a.low, b.low) <= slack) continue;
         say('error', `${name(a.id)} and ${name(b.id)} are in the same place on their arbor.`, a.id, b.id);
+      } else if (a.lying && b.lying && (a.shaft || b.shaft) && inLine(a.arborId, b.arborId)) {
+        // One passes through the other, or they end where a part joins them.
       } else if (!meshing.has([a.id, b.id].sort().join('+')) && meet(a, b, slack))
         say('error', `${name(a.id)} runs into ${name(b.id)}.`, a.id, b.id);
     }
@@ -335,7 +341,7 @@ function clashes(design: Design, train: Train, say: Say) {
       say('warning', `The pivot of the anchor of ${e.name} lies outside the plates. Make them larger.`, e.id);
   }
   for (const p of design.parts)
-    for (const id of linksOf(p)) {
+    for (const id of inLineWithIt(p)) {
       const [own, other] = [p.arborId, id].map((a) => design.arbors.find((q) => q.id === a));
       if (own && other && !own.lying && !other.lying && !sameSpot(own, other))
         say('error', `${own.name} and ${other.name} have to stand in one line for ${p.name}.`, id, p.id);

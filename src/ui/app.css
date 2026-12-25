@@ -1214,9 +1214,15 @@ svg text {
   fill: var(--sienna);
 }
 .guides path,
-.guides circle {
+.guides circle,
+.linking path {
   stroke: var(--petrol);
   stroke-dasharray: 4 4;
+}
+.linking circle {
+  fill: none;
+  stroke: var(--petrol);
+  stroke-width: 1.5;
 }
 .box {
   fill: rgb(15 122 131 / 0.08);

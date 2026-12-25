@@ -4,9 +4,11 @@ import {
   type GearSettings,
   gearSettings,
   gearSpot,
+  layArbor,
   type Made,
   placeGear,
   rename,
+  updateArbor,
   updatePart,
 } from '../compose';
 import {
@@ -41,6 +43,18 @@ export class Drawing {
     return this.take(addArbor(this.design, { x, y }), name);
   }
 
+  /** Lays an arbor flat, at a height and in a direction. */
+  lie(id: string, angle: number, z: number): string {
+    this.design = updateArbor(layArbor(this.design, id, true), id, { lying: { angle, z } });
+    return id;
+  }
+
+  /** Moves a part along its arbor, as its panel does it. */
+  at(id: string, at: number): string {
+    this.design = updatePart(this.design, id, { at });
+    return id;
+  }
+
   /** Any other part, on an arbor, as its button does it. */
   part<K extends Part['kind']>(
     kind: K,
@@ -60,10 +74,24 @@ export class Drawing {
     this.design = fillIn(this.design, id, label, value);
   }
 
+  /** A part between two arbors, as two clicks do it. */
+  join<K extends Part['kind']>(
+    kind: K,
+    [from, to]: [string, string],
+    name?: string,
+    patch: Partial<Extract<Part, { kind: K }>> = {},
+  ) {
+    const join = PARTS[kind].join;
+    if (!join) throw new Error(`"${kind}" does not join two arbors`);
+    const id = this.take(join(this.design, from, to), name);
+    this.design = updatePart(this.design, id, patch, true);
+    return id;
+  }
+
   /** A gear on an arbor. */
   on(arborId: string, name: string, teeth: number, module: number, patch: Partial<GearSettings> = {}) {
     const { x, y } = arborOf(this.design, arborId);
-    return this.put({ x, y }, name, teeth, module, patch);
+    return this.put({ x, y }, name, teeth, module, patch, arborId);
   }
 
   /** A gear in mesh with another one, in the given direction. Returns the gear and its new arbor. */
@@ -78,7 +106,19 @@ export class Drawing {
     return this.put(at, name, teeth, gear.module, patch);
   }
 
-  private put(at: Point, name: string, teeth: number, module: number, patch: Partial<GearSettings>) {
+  /** A gear with a click at a point, where it meets what is there. */
+  near(x: number, y: number, name: string, teeth: number, module: number, patch: Partial<GearSettings> = {}) {
+    return this.put({ x, y }, name, teeth, module, patch);
+  }
+
+  private put(
+    at: Point,
+    name: string,
+    teeth: number,
+    module: number,
+    patch: Partial<GearSettings>,
+    arborId?: string,
+  ) {
     const type: GearType = patch.type ?? 'spur';
     const settings = { ...gearSettings(this.design, type), teeth, module, ...patch };
     const kit = this.design.kind;
@@ -86,7 +126,7 @@ export class Drawing {
       settings.width = KITS[kit].pinion;
       settings.material = 'steel';
     }
-    const spot = gearSpot(this.design, settings, at, { reach: module * 1.2, grid: 0 });
+    const spot = gearSpot(this.design, settings, at, { reach: module * 1.2, grid: 0 }, arborId);
     const id = this.take(placeGear(this.design, spot), name);
     const part = this.design.parts.find((p) => p.id === id);
     return { id, arbor: part?.arborId ?? '' };

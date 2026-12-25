@@ -119,6 +119,9 @@ export interface Step {
   type?: GearType;
 }
 
+/** Parts that do work of their own. */
+const WORKERS = ['rack', 'slider', 'cam'];
+
 /** The order in which a movement comes together, and how far this one is. */
 export function stepsOf(design: Design): Step[] {
   const { train, issues, staffs } = analyse(design);
@@ -134,8 +137,11 @@ export function stepsOf(design: Design): Step[] {
         design.parts.some((s) => isSource(s) && train.couldReach(s.arborId, p.arborId)),
     );
   const used = staffs.filter((s) => s.owner !== s.id || partsOn(design, s.id).length > 0);
+  // What lies flat stands on blocks of its own.
+  const flat = used.length === 0 && design.arbors.some((a) => a.lying && partsOn(design, a.id).length > 0);
   const held =
-    used.length > 0 && solidPlates(design).length > 1 && !issues.some((i) => i.text.includes('held'));
+    flat ||
+    (used.length > 0 && solidPlates(design).length > 1 && !issues.some((i) => i.text.includes('held')));
   const plate: Step = {
     ...{ name: 'Main plate', done: mainPlate(design) !== undefined, tool: 'plate' },
     text:
@@ -165,13 +171,21 @@ export function stepsOf(design: Design): Step[] {
           }
         : { name: 'Motor', text: 'Click where it stands.', done: source !== undefined, tool: 'motor' },
       {
-        ...{ name: 'Gears', done: gears > 1 || has('planetary'), tool: 'gear', type: 'spur' },
+        ...{
+          name: 'Gears',
+          done: gears > 1 || has('planetary') || has('belt') || has('chain'),
+          tool: 'gear',
+          type: 'spur',
+        },
         text: large
           ? 'Put a large gear on the slow shaft, then click its edge to add a small one that turns faster.'
           : 'Put a small gear on the motor arbor, then click its edge to add a larger one that meshes.',
       },
       {
-        ...{ name: 'Load', done: reaches(large ? (p) => isLoad(p) || p.kind === 'hand' : isLoad) },
+        ...{
+          name: 'Load',
+          done: reaches((p) => isLoad(p) || WORKERS.includes(p.kind) || (large && p.kind === 'hand')),
+        },
         ...{ text: 'What the last arbor has to turn.', tool: large ? 'millstone' : 'brake' },
       },
       bridges,

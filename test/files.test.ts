@@ -211,15 +211,14 @@ describe('stl', () => {
           }
   });
 
-  it('writes the whole model in a readable file', () => {
-    for (const { design } of EXAMPLES) {
-      const solid = designSolid(design, new Train(design));
-      expect(openEdges(solid)).toBeLessThan(solid.corners.length * 0.001);
-      const bytes = toStl(solid, design.name);
-      const view = new DataView(bytes.buffer);
-      expect(bytes.length).toBe(84 + view.getUint32(80, true) * 50);
-      expect(Number.isFinite(view.getFloat32(84 + 12, true))).toBe(true);
-    }
+  it.each(EXAMPLES.map((e) => e.id))('writes the whole %s in a readable file', (id) => {
+    const design = example(id);
+    const solid = designSolid(design, new Train(design));
+    expect(openEdges(solid)).toBeLessThan(solid.corners.length * 0.001);
+    const bytes = toStl(solid, design.name);
+    const view = new DataView(bytes.buffer);
+    expect(bytes.length).toBe(84 + view.getUint32(80, true) * 50);
+    expect(Number.isFinite(view.getFloat32(84 + 12, true))).toBe(true);
   });
 });
 

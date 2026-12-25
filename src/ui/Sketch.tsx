@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { arborOf, type Design, type Part, reach } from '../engine/design';
 import { boundsOf, mainPlate, rangeOf, top } from '../engine/frame';
-import { PartInk, PlateInk } from './ink';
+import { LyingInk, PartInk, PlateInk } from './ink';
 import { drawingOf } from './parts';
 import { FILL } from './parts/paint';
 
@@ -26,6 +26,7 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
         {parts.map((p) => (
           <PartInk key={p.id} design={design} part={p} />
         ))}
+        {design.arbors.map((a) => a.lying && <LyingInk key={a.id} design={design} arbor={a} />)}
       </g>
     </svg>
   );

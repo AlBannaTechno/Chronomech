@@ -1,4 +1,4 @@
-import { type BufferGeometry, Group, Mesh, type Object3D } from 'three/webgpu';
+import { type BufferGeometry, Group, InstancedMesh, Mesh, type Object3D } from 'three/webgpu';
 import { solid } from './hardware';
 import { type Finish, ghost, type Look, metal, newLook } from './materials';
 
@@ -34,6 +34,20 @@ export class Piece {
       o.userData.look = this.look;
       this.solids.push({ mesh: o, material: o.material });
     });
+  }
+
+  /** Many of the same, such as the links of a chain. Their places are set with `setMatrixAt`. */
+  many(geometry: BufferGeometry, count: number, hex: string, roughness: number, into = this.group) {
+    const material = metal(hex, roughness, 1);
+    const mesh = new InstancedMesh(geometry, material, count);
+    mesh.userData.look = this.look;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // They move all the time, within the same loop.
+    mesh.frustumCulled = false;
+    this.solids.push({ mesh, material });
+    into.add(mesh);
+    return mesh;
   }
 
   /** Outlines only, so that what lies behind stays visible. */
