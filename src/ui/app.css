@@ -1617,19 +1617,41 @@ td .entry input {
 }
 
 /* The first steps, for whoever wants them. */
-.offer {
-  grid-area: views;
+/* What to do with an empty sheet, in the middle of the plan. */
+.first {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   z-index: 2;
-  align-self: start;
-  justify-self: start;
-  margin: 72px 0 0 44px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: min(316px, 100% - 24px);
+  padding: 18px 16px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--strong-line);
+  border-radius: 8px;
   background: var(--panel);
+}
+.first h2 {
+  font: var(--title);
+}
+.first p {
+  color: var(--quiet);
+}
+.first div {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0;
+}
+.first .act {
+  height: 36px;
+  padding: 0 16px;
+  border-color: var(--petrol);
+}
+.first .icon {
+  color: var(--petrol);
 }
 .ring {
   position: fixed;
@@ -1690,38 +1712,85 @@ td .entry input {
 .start header .plain {
   border: 1px solid var(--strong-line);
 }
-.kinds {
+.hero {
+  margin-top: 20px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--strong-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.start .hero h2 {
+  font: var(--name);
+  padding: 0;
+}
+.hero p {
+  color: var(--quiet);
+  padding: 2px 0 14px;
+}
+/* Blank paper with a plus on it, as opposed to the examples, which have a drawing. */
+.blanks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
 }
-.kinds button {
+.blanks button {
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: 36px 1fr;
   align-content: start;
-  gap: 2px 12px;
-  padding: 16px;
+  gap: 4px;
+  padding: 10px 10px 12px;
   text-align: left;
   border: 1px solid var(--strong-line);
   border-radius: 8px;
   background: var(--sheet);
 }
-.kinds .icon {
-  width: 34px;
-  height: 34px;
-  stroke-width: 1.2;
-  grid-row: span 2;
-  color: var(--petrol);
+.paper {
+  display: grid;
+  place-items: center;
+  height: 104px;
+  margin-bottom: 6px;
+  border: 1px dashed var(--strong-line);
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 -1px / 13px 13px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) -1px 0 / 13px 13px;
 }
-.kinds b {
+.paper i {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--petrol);
+  color: #fff;
+}
+.blanks button:hover {
+  border-color: var(--petrol);
+}
+.blanks button:hover .paper i {
+  background: #0b666e;
+}
+.blanks b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font: var(--title);
 }
-.kinds span {
-  color: var(--quiet);
+.blanks b .icon {
+  color: var(--petrol);
 }
-.kinds button:hover,
+.library.fresh {
+  height: auto;
+  width: min(960px, 100vw - 32px);
+  margin-top: 50px;
+}
+.fresh > div {
+  padding: 16px 18px 18px;
+}
+.fresh .none {
+  padding-top: 12px;
+}
 .files li > button:hover {
   border-color: var(--petrol);
 }
@@ -1983,9 +2052,6 @@ td .entry input {
   .splitter.of-graphs {
     right: 252px;
   }
-  .offer {
-    margin-top: 94px;
-  }
   /* There is no room for these, and the library has them all. */
   .lately {
     display: none;
@@ -2019,7 +2085,7 @@ td .entry input {
     display: none;
   }
   .bar .naming {
-    width: 120px;
+    width: 92px;
   }
 }
 @media (max-height: 760px) {
@@ -2191,20 +2257,23 @@ kbd {
   background: none;
   cursor: default;
 }
-@media (max-width: 1250px) {
+@media (max-width: 1380px) {
   .bar .finder-field {
     width: 160px;
+  }
+  .bar .segments button {
+    padding: 0 8px;
   }
   .bar .finder-field kbd {
     display: none;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1270px) {
   .bar .finder-field {
     width: 72px;
   }
   .bar .segments button {
-    padding: 0 9px;
+    padding: 0 6px;
   }
   .finder-field i {
     display: none;

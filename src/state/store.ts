@@ -110,7 +110,9 @@ export const useStore = create<State>()((set) => {
   const swap = (s: State, design: Design, past: Design[], future: Design[], selection = s.selection) => {
     // Every change is kept, so that no way out of a design can lose it.
     if (design.id) {
-      saveDesign(design);
+      // An empty sheet that nobody has drawn on is not worth keeping.
+      const untouched = past.length + future.length + design.plates.length + design.arbors.length === 0;
+      if (!untouched) saveDesign(design);
       storeCurrent(design.id);
     }
     const motor = (d: Design) => d.parts.some((p) => p.kind === 'motor');
@@ -168,7 +170,10 @@ export const useStore = create<State>()((set) => {
         // An example becomes a design of one's own with its first change.
         const own = design.id
           ? design
-          : { ...design, id: newId(), name: freeName(`My ${lower(design.name)}`) };
+          : {
+              ...{ ...design, id: newId() },
+              name: freeName(design.name === s.design.name ? `My ${lower(design.name)}` : design.name),
+            };
         return { ...swap(s, own, [...s.past, s.design].slice(-HISTORY), [], selection), notice: null };
       }),
     open: (design) => set((s) => fresh(s, design)),

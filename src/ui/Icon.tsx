@@ -60,6 +60,7 @@ const DRAWINGS = {
       <circle cx="16" cy="17.6" r="3" />
     </>
   ),
+  plus: <path d="M12 5v14M5 12h14" />,
   file: <path d="M6 3.5h7.5L18.5 8.5v12H6zM13.5 3.5v5h5" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   wind: (

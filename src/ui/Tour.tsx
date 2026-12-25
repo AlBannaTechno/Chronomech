@@ -49,12 +49,11 @@ const STEPS: Pointer[] = [
 /** Shows how the first gears are made, for whoever wants that. It never covers what has to be clicked. */
 export function Tour() {
   const store = useStore();
-  const { tour, toured, finder, set } = usePanels();
-  const empty = store.design.arbors.length + store.design.plates.length === 0;
+  const { tour, set } = usePanels();
   const step = tour === null ? undefined : STEPS[tour];
   const passed = step?.done?.(store) ?? false;
   const last = tour === STEPS.length - 1;
-  const end = () => set({ tour: null, toured: true });
+  const end = () => set({ tour: null });
 
   useEffect(() => {
     if (!passed || tour === null) return;
@@ -64,21 +63,7 @@ export function Tour() {
   }, [passed, tour, set]);
 
   const box = useBox(step?.at);
-  if (!step) {
-    if (toured || finder || !empty || store.tool !== 'select') return null;
-    return (
-      <div className="offer">
-        <span>New here?</span>
-        <button type="button" className="act" onClick={() => set({ tour: 0 })}>
-          Show me how
-        </button>
-        <button type="button" className="link" onClick={() => set({ toured: true })}>
-          No, thanks
-        </button>
-      </div>
-    );
-  }
-  if (!box) return null;
+  if (!step || !box) return null;
   // In a narrow window the switches above the drawing take two lines.
   const under = box.width < 380 ? 96 : 70;
   const place = step.side

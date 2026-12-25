@@ -126,6 +126,11 @@ export function commands(): Command[] {
       text: 'Builds a first pair of gears with you, step by step',
       run: () => panels.set({ tour: 0 }),
     },
+    {
+      ...{ label: 'New empty design', icon: 'plus', words: 'blank start begin create watch clock gearbox' },
+      text: 'An empty sheet for a watch, a clock, a gearbox or a large machine',
+      run: () => panels.set({ sheet: 'new' }),
+    },
     { label: 'Home', icon: 'back', words: 'start new drawing examples open close exit', run: goHome },
   ];
   return list.filter((c) => c !== false);

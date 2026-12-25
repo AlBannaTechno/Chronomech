@@ -13,19 +13,11 @@ import {
 } from '../state/designs';
 import { chooseFile } from '../state/files';
 import { useStore } from '../state/store';
-import { Icon, type IconName } from './Icon';
+import { Blanks } from './Blank';
+import { Icon } from './Icon';
 import { Finding } from './Search';
 import { Sketch } from './Sketch';
 
-const TEXT: Record<Kind, string> = {
-  watch: 'A movement that lies flat, about 30 mm across, with a mainspring and a balance.',
-  clock: 'A movement that stands, driven by a weight or a spring, with a pendulum.',
-  machine: 'Gears of every type between a motor and its load, from a hand drill to a crane.',
-  large: 'Mills, steam engines and tower clocks, metres across, in cast iron, steel and oak.',
-};
-const ICONS: Record<Kind, IconName> = {
-  ...{ watch: 'hands', clock: 'pendulum', machine: 'spur', large: 'sails' },
-};
 const GROUPS: { kind: Kind; name: string }[] = [
   { kind: 'watch', name: 'Watches' },
   { kind: 'clock', name: 'Clocks' },
@@ -35,7 +27,7 @@ const GROUPS: { kind: Kind; name: string }[] = [
 
 /** The first screen: an empty drawing, one's own designs, or an example. */
 export function Start() {
-  const { design, opened, open, begin, set } = useStore();
+  const { design, opened, open, set } = useStore();
   const [designs, setDesigns] = useState(loadDesigns);
   const [deleted, setDeleted] = useState<Design | null>(null);
 
@@ -71,7 +63,7 @@ export function Start() {
           <Finding />
           {opened && (
             <button type="button" className="plain" onClick={() => set({ start: false })}>
-              <Icon name="back" /> Back to {design.name}
+              <Icon name="back" /> Go on with {design.name}
             </button>
           )}
           <button
@@ -83,18 +75,11 @@ export function Start() {
             <Icon name="file" /> Open a file
           </button>
         </header>
-        <h2>New drawing</h2>
-        <ul className="kinds">
-          {(Object.keys(KITS) as Kind[]).map((kind) => (
-            <li key={kind}>
-              <button type="button" onClick={() => begin(kind)}>
-                <Icon name={ICONS[kind]} />
-                <b>{KITS[kind].label}</b>
-                <span>{TEXT[kind]}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <section className="hero" aria-label="Start an empty design">
+          <h2>Start an empty design</h2>
+          <p>Pick what you want to build. You get an empty sheet and all the tools for it.</p>
+          <Blanks />
+        </section>
         {(designs.length > 0 || deleted) && <h2>Your designs</h2>}
         {designs.length > 0 && (
           <ul className="files">
@@ -106,7 +91,10 @@ export function Start() {
                   </Seen>
                   <b>{d.name}</b>
                   <small>
-                    {KITS[d.kind].label}, {d.arbors.length} {d.arbors.length === 1 ? 'arbor' : 'arbors'}
+                    {KITS[d.kind].label},{' '}
+                    {d.arbors.length + d.plates.length === 0
+                      ? 'still empty'
+                      : `${d.arbors.length} ${d.arbors.length === 1 ? 'arbor' : 'arbors'}`}
                   </small>
                 </button>
                 <span className="file-tools">
@@ -144,7 +132,7 @@ export function Start() {
             This browser does not allow saving here. Your designs stay until you close or reload the page.
           </p>
         )}
-        <h2>Examples to open and change</h2>
+        <h2>Or open a finished example and change it</h2>
         <Gallery open={open} />
       </div>
     </section>

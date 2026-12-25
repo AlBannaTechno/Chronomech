@@ -63,8 +63,8 @@ function starters(): Hit[] {
   return [
     ...(Object.keys(KITS) as Kind[]).map(
       (kind): Hit => ({
-        ...{ key: `new ${kind}`, label: `New ${KITS[kind].label.toLowerCase()}`, icon: 'file' },
-        ...{ words: 'empty start begin drawing', note: 'Empty drawing', run: () => begin(kind) },
+        ...{ key: `new ${kind}`, label: `Empty ${KITS[kind].label.toLowerCase()}`, icon: 'plus' },
+        ...{ words: 'new blank start begin create design drawing', note: 'Start it', run: () => begin(kind) },
       }),
     ),
     ...EXAMPLES.map(
@@ -78,7 +78,7 @@ function starters(): Hit[] {
 
 const LIMIT = 9;
 /** What the search offers before anything is typed. */
-const FIRST = ['Run', 'Find gears for a ratio', 'Drawing sheet', 'Show me how'];
+const FIRST = ['Run', 'Find gears for a ratio', 'New empty design', 'Show me how'];
 
 /** Looks like a field, and opens the search. */
 export function Finding() {

@@ -7,6 +7,7 @@ import { show, useFiles } from '../state/files';
 import { type Sizes, usePanels } from '../state/panels';
 import { simulation } from '../state/simulation';
 import { PACES, type Tool, useStore, type ViewName } from '../state/store';
+import { First, NewDesign } from './Blank';
 import { VIEWS } from './commands';
 import { Files } from './Export';
 import { TextField } from './Fields';
@@ -127,6 +128,7 @@ export function App() {
         <div className="views" data-view={view} style={shares(sizes)}>
           <div className="plan-place">
             <Plan>{<Sheet />}</Plan>
+            <First />
             {enlarge('plan')}
           </div>
           <div className="model-place">
@@ -146,6 +148,7 @@ export function App() {
         {finder ? <Finder /> : <Properties />}
         {sheet === 'library' && <Library />}
         {sheet === 'search' && <Search />}
+        {sheet === 'new' && <NewDesign />}
         <Tour />
         <Note />
       </main>
@@ -161,10 +164,20 @@ const shares = (sizes: Sizes) =>
 function Header() {
   const { design, past, future, view, set, edit, undo, redo } = useStore();
   const saved = useSyncExternalStore(onStorage, lasting);
+  const untouched = past.length + future.length + design.plates.length + design.arbors.length === 0;
   return (
     <header className="bar">
       <button type="button" className="plain" onClick={goHome}>
         <Icon name="back" /> Home
+      </button>
+      <button
+        type="button"
+        className="plain"
+        title="Start an empty design"
+        aria-label="New"
+        onClick={() => usePanels.getState().set({ sheet: 'new' })}
+      >
+        <Icon name="plus" /> New
       </button>
       <button type="button" className="plain" title="Save, open, print, export" onClick={() => show('files')}>
         <Icon name="file" /> File
@@ -175,7 +188,7 @@ function Header() {
         onChange={(name) => edit({ ...design, name })}
       />
       <small className="saved">
-        {design.id ? (saved ? 'Saved' : 'Not saved: this page cannot keep it') : 'Example'}
+        {!design.id ? 'Example' : !saved ? 'Not saved: this page cannot keep it' : untouched ? '' : 'Saved'}
       </small>
       <button
         type="button"
