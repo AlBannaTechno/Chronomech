@@ -48,7 +48,7 @@ const become = (id: string, type: LoadType) => (design: Design) => {
   if (type === 'generator') Object.assign(next, { rpm: 1500 });
   if (type === 'hoist')
     Object.assign(next, {
-      ...(size === 1 ? HOIST : { mass: 800, drum: HOIST.drum * size, lift: 20000 }),
+      ...(size === 1 ? HOIST : { mass: 100, drum: HOIST.drum * size, lift: 20000 }),
       winds: new Train(design).way(own.arborId) < 0 ? -1 : 1,
     });
   const grown = halfHeight(next) - halfHeight(own);

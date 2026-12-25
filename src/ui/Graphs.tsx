@@ -114,13 +114,18 @@ function Source({ design }: { design: Design }) {
     const gives = (rpm: number) => Math.max(0, way * effort.at((way * rpm * Math.PI) / 30, null)[0]);
     const free = ((specOf(source).source?.(source).speed ?? 0) * 30) / Math.PI;
     const now = running ? Math.abs(readings.arbors[source.arborId]?.rpm ?? 0) : speed;
+    const points = Array.from({ length: 64 }, (_, i): [number, number] => [
+      (free * i) / 60,
+      gives((free * i) / 60),
+    ]);
+    const kilo = Math.max(...points.map(([, y]) => y)) > 2e4 ? 1000 : 1;
     return (
       <Curve
         name={`What the ${specOf(source).label.toLowerCase()} can give`}
-        unit="N·m"
-        points={Array.from({ length: 64 }, (_, i) => [(free * i) / 60, gives((free * i) / 60)])}
-        mark={[now, gives(now)]}
-        across={(v) => `${significant(v)} rpm`}
+        unit={kilo > 1 ? 'kN·m' : 'N·m'}
+        points={points.map(([x, y]) => [x, y / kilo])}
+        mark={[now, gives(now) / kilo]}
+        across={(v) => `${fixed(v, free < 10 ? 1 : 0)} rpm`}
         waiting=""
       />
     );
