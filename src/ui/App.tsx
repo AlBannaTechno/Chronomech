@@ -6,6 +6,7 @@ import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
 import { type Sizes, usePanels } from '../state/panels';
+import { useShared } from '../state/share';
 import { simulation } from '../state/simulation';
 import { centreOnSelection, PACES, type Tool, useStore, type ViewName } from '../state/store';
 import { First, NewDesign } from './Blank';
@@ -13,7 +14,7 @@ import { VIEWS } from './commands';
 import { Files } from './Export';
 import { TextField } from './Fields';
 import { Finder } from './Finder';
-import { duration } from './format';
+import { duration, paceName } from './format';
 import { Graphs } from './Graphs';
 import { useWished, Wished } from './Helper';
 import { Note } from './Hint';
@@ -31,6 +32,7 @@ import { Start } from './Start';
 import { Table } from './Table';
 import { Tour } from './Tour';
 import { Tree } from './Tree';
+import { useViewer, Viewer } from './Viewer';
 
 const KEYS: Record<string, Tool> = {
   ...{ KeyV: 'select', KeyM: 'measure', KeyP: 'plate', KeyB: 'bridge', KeyA: 'arbor', KeyG: 'gear' },
@@ -103,12 +105,20 @@ export function App() {
   }, []);
 
   const covered = useFiles((s) => s.window !== null || s.shown !== null);
+  const viewer = useViewer();
 
   if (start)
     return (
       <>
         <Start />
         {sheet === 'search' && <Search />}
+        <Files />
+      </>
+    );
+  if (viewer)
+    return (
+      <>
+        <Viewer covered={covered} />
         <Files />
       </>
     );
@@ -168,6 +178,7 @@ const shares = (sizes: Sizes) =>
 function Header() {
   const { design, past, future, view, set, edit, undo, redo } = useStore();
   const saved = useSyncExternalStore(onStorage, lasting);
+  const shared = useShared((s) => s.design === design);
   const untouched = past.length + future.length + design.plates.length + design.arbors.length === 0;
   return (
     <header className="bar">
@@ -192,7 +203,15 @@ function Header() {
         onChange={(name) => edit({ ...design, name })}
       />
       <small className="saved">
-        {!design.id ? 'Example' : !saved ? 'Not saved: this page cannot keep it' : untouched ? '' : 'Saved'}
+        {!design.id
+          ? shared
+            ? 'From a link'
+            : 'Example'
+          : !saved
+            ? 'Not saved: this page cannot keep it'
+            : untouched
+              ? ''
+              : 'Saved'}
       </small>
       <button
         type="button"
@@ -226,9 +245,6 @@ function Header() {
     </header>
   );
 }
-
-const paceName = (pace: number) =>
-  pace === 1 ? 'Real speed' : pace > 1 ? `${pace}× faster` : `${Math.round(1 / pace)}× slower`;
 
 function Run() {
   const { design, running, pace, sound, readings, set } = useStore();

@@ -19,12 +19,14 @@ import {
 import type { Design, Point } from '../engine/design';
 import type { Vec3 } from '../engine/space';
 import { analyse } from '../state/analysis';
+import type { Film } from '../state/files';
 import { type Paint, paintOf } from '../state/flow';
 import { press } from '../state/press';
 import { type Angle, centreOnSelection, useStore } from '../state/store';
 import { onAwake } from './awake';
 import { DesignView } from './DesignView';
 import { openMetals } from './materials';
+import { around, distanceFor, turnedAt } from './orbit';
 import { buildStudio, FLOOR_Y, type Studio } from './studio';
 
 /** Where the camera looks from, for something that lies on the table and for something that stands. */
@@ -116,6 +118,8 @@ export class Viewport {
   click: ((e: PointerEvent) => boolean) | null = null;
   /** Takes the place of the usual cursor, and of marking what is under the pointer. */
   private cursor: string | null = null;
+  /** While it is filmed, the picture has the size of the film, and only the film moves anything. */
+  private film: { film: Film; seat: (seconds: number) => void; done: (error?: Error) => void } | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -283,6 +287,74 @@ export class Viewport {
 
   // ------------------------------------------------------------
 
+  /** Makes a film, one picture with each frame that the browser gives. Another one that is still going on ends. */
+  shoot(film: Film): Promise<void> {
+    this.film?.done(new Error('Another film was started'));
+    if (!this.view) return Promise.reject(new Error('The 3D view is not running'));
+    const { camera, controls } = this;
+    const before = { eye: camera.position.clone(), aim: controls.target.clone() };
+    const { aspect, fov } = camera;
+    this.flight = null;
+    return new Promise((resolve, reject) => {
+      const done = (error?: Error) => {
+        this.film = null;
+        camera.position.copy(before.eye);
+        controls.target.copy(before.aim);
+        Object.assign(camera, { aspect, fov });
+        camera.updateProjectionMatrix();
+        this.resized = true;
+        this.wake();
+        if (error) reject(error);
+        else resolve();
+      };
+      this.film = { film, done, seat: this.seats(film) };
+    });
+  }
+
+  /** Where the camera is at each second of a film. */
+  private seats(film: Film): (seconds: number) => void {
+    const { camera, controls, touched } = this;
+    const aspect = film.width / film.height;
+    const tall = Math.tan((FIELD * Math.PI) / 360);
+    if (film.turn === 'still' && touched) {
+      // As it is now. A narrower picture shows more above and below, so that nothing is lost at the sides.
+      camera.fov = (Math.atan(tall * Math.max(1, camera.aspect / aspect)) * 360) / Math.PI;
+      return () => undefined;
+    }
+    const way = touched
+      ? camera.position.clone().sub(controls.target).normalize()
+      : this.wayOf(useStore.getState().angle.to);
+    // Not from straight above, because there the picture would only spin.
+    if (film.turn !== 'still') way.setY(Math.min(Math.max(way.y, 0.12), 0.8)).normalize();
+    const points = this.silhouette();
+    const low = Math.min(...points.map((p) => p.y));
+    const high = Math.max(...points.map((p) => p.y));
+    const aim = new Vector3(0, (low + high) / 2, 0);
+    const far = distanceFor(points, aim, way, film, { wide: tall * aspect, tall });
+    return (seconds) => {
+      camera.position.copy(aim).addScaledVector(around(way, turnedAt(film, seconds)), far);
+      controls.target.copy(aim);
+    };
+  }
+
+  private shot({ film, seat, done }: NonNullable<Viewport['film']>) {
+    const seconds = film.next();
+    if (seconds === 'wait') return;
+    if (seconds === 'end') return done();
+    const { camera, renderer } = this;
+    this.update({ selection: [], hovered: null, faults: new Set() });
+    this.slice();
+    renderer.setPixelRatio(1);
+    renderer.setSize(film.width, film.height, false);
+    camera.aspect = film.width / film.height;
+    seat(seconds);
+    camera.position.y = Math.max(camera.position.y, FLOOR_Y + 0.1);
+    camera.lookAt(this.controls.target);
+    camera.updateProjectionMatrix();
+    this.pipeline?.render();
+    film.take(renderer.domElement);
+  }
+
   private expose(resolve: (picture: Blob | null) => void) {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) return resolve(null);
@@ -298,6 +370,7 @@ export class Viewport {
   dispose() {
     this.cleanup.abort();
     this.asked?.(null);
+    this.film?.done(new Error('The 3D view was closed'));
     this.resizer.disconnect();
     this.controls.dispose();
     this.renderer.domElement.remove();
@@ -341,7 +414,7 @@ export class Viewport {
     this.reach = [Math.min(...along), Math.max(...along)];
   }
 
-  private update(): boolean {
+  private update(marks?: Pick<Parameters<DesignView['update']>[0], 'selection' | 'hovered' | 'faults'>) {
     const s = useStore.getState();
     const { explode } = this;
     const { cover, selection, hovered } = s;
@@ -355,6 +428,7 @@ export class Viewport {
       this.view?.update({
         ...{ explode, cover, selection, hovered, hidden: design.hidden },
         faults: analyse(design).faults,
+        ...marks,
       }) ?? false
     );
   }
@@ -379,8 +453,8 @@ export class Viewport {
     openMetals(cut === null ? null : this.plane);
   }
 
-  /** Where to stand and what to look at, so that the model just fills the window from this side. */
-  private station(angle: Angle): { eye: Vector3; aim: Vector3 } {
+  /** From the model towards the camera, for each of the usual sides. */
+  private wayOf(angle: Angle): Vector3 {
     const view = this.view as DesignView;
     const { flipped, design } = useStore.getState();
     const high = view.size.tall && angle === 'free' && !view.size.upright;
@@ -388,7 +462,24 @@ export class Viewport {
     // A dial is read from straight in front.
     const dial = design.parts.find((p) => p.kind === 'hand' && (p.faces === 'down') === flipped);
     if (dial && angle === 'free' && !view.size.upright) way.x = 0;
-    way.normalize();
+    return way.normalize();
+  }
+
+  /** Points all over the model. What is cut away needs no room. */
+  private silhouette(): Vector3[] {
+    const points = (this.view as DesignView).outline();
+    if (this.block.enabled)
+      for (const p of points) {
+        const off = this.plane.distanceToPoint(p);
+        if (off < 0) p.addScaledVector(this.plane.normal, -off);
+      }
+    return points;
+  }
+
+  /** Where to stand and what to look at, so that the model just fills the window from this side. */
+  private station(angle: Angle): { eye: Vector3; aim: Vector3 } {
+    const view = this.view as DesignView;
+    const way = this.wayOf(angle);
     const right = new Vector3(0, 1, 0).cross(way).normalize();
     const up = way.clone().cross(right);
     const { clientWidth: w, clientHeight: h } = this.host;
@@ -398,14 +489,7 @@ export class Viewport {
     const tall = tan * free(h, MARGIN.y);
     // What is nearer looks larger, so each point asks for room by its depth as well.
     const ends = { right: -1e9, left: -1e9, top: -1e9, bottom: -1e9 };
-    const points = view.outline();
-    // What is cut away needs no room.
-    if (this.block.enabled)
-      for (const p of points) {
-        const off = this.plane.distanceToPoint(p);
-        if (off < 0) p.addScaledVector(this.plane.normal, -off);
-      }
-    for (const p of points) {
+    for (const p of this.silhouette()) {
       const [x, y, z] = [p.dot(right), p.dot(up), p.dot(way)];
       ends.right = Math.max(ends.right, x + z * wide);
       ends.left = Math.max(ends.left, -x + z * wide);
@@ -491,6 +575,14 @@ export class Viewport {
     // Behind the start screen nothing is drawn, once the materials are ready.
     const wanted = !s.start || this.warmth < WARM_UP;
     if (!wanted || !this.view) return;
+    if (this.film) {
+      const { film } = this;
+      try {
+        return this.shot(film);
+      } catch (error) {
+        return film.done(error as Error);
+      }
+    }
     if (s.design !== this.design || s.flipped !== this.flipped) {
       const before = this.view.size;
       const [from, turned] = [this.view.frame(), s.flipped !== this.flipped];

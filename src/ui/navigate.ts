@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
+import { hasDesign } from '../engine/files/link';
 import { show, useFiles } from '../state/files';
+import { addressed, arriving, bare, openAddress } from '../state/share';
 import { useStore } from '../state/store';
 
 /** One step out: of the tool, then of the selection, then of a single view. False when there is nothing left. */
@@ -25,21 +27,40 @@ function depth(): number {
 /**
  * Makes the Back button of the browser do the same as the ones on screen. The history gets an entry for
  * each step in. Steps back on screen leave their entries behind, to be used again or passed over.
+ *
+ * A design that came with a link keeps it in the address for as long as nobody changes it, so that reloading
+ * shows it again. The entry below it is the start screen.
  */
 export function useBrowserBack() {
   useEffect(() => {
     let level: number = history.state?.level ?? 0;
+    // Where no link was ever opened, as in a frame, the address is left alone.
+    const address = (hash = addressed()): [url?: string] =>
+      hash || hasDesign(window.location.hash) ? [bare() + hash] : [];
+    const settle = () => {
+      const [url] = address();
+      if (url && window.location.hash !== addressed()) history.replaceState({ level }, '', url);
+    };
     const follow = () => {
       while (level < depth()) {
         level++;
-        history.pushState({ level }, '');
+        history.pushState({ level }, '', ...address());
       }
+      settle();
+    };
+    /** Another link was put into the address of this page. */
+    const onHash = () => {
+      if (history.state !== null || !arriving()) return;
+      level = Math.max(level, 1);
+      history.replaceState({ level }, '');
+      void openAddress().finally(follow);
     };
     const onPop = (e: PopStateEvent) => {
+      if (e.state === null && arriving()) return;
       const to: number = e.state?.level ?? 0;
       const forward = to > level;
       level = to;
-      if (forward) return;
+      if (forward) return settle();
       if (level >= depth()) history.back();
       else {
         const { view, set } = useStore.getState();
@@ -49,12 +70,15 @@ export function useBrowserBack() {
         follow();
       }
     };
+    if (history.state === null) history.replaceState({ level }, '', ...address(''));
     follow();
     const stops = [useStore.subscribe(follow), useFiles.subscribe(follow)];
     window.addEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onHash);
     return () => {
       for (const stop of stops) stop();
       window.removeEventListener('popstate', onPop);
+      window.removeEventListener('hashchange', onHash);
     };
   }, []);
 }

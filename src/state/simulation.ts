@@ -16,7 +16,7 @@ import { analyse } from './analysis';
 import { useStore } from './store';
 
 const TAU = Math.PI * 2;
-const STEP = 1 / 240;
+export const STEP = 1 / 240;
 /** Without a source, the train is turned by hand: one turn in this many seconds. */
 const BY_HAND = 12;
 /** Turns that fingers give a crown in a second. */
@@ -60,8 +60,13 @@ export class Simulation {
   private byHand = 1;
   /** Stopwatches, alarms and striking works, with what they remember. */
   private readonly acts = new Acts((note) => {
-    if (this === simulation && useStore.getState().sound) strikeNote(note, this.design?.kind === 'watch');
+    if (this === simulation && !this.held && useStore.getState().sound)
+      strikeNote(note, this.design?.kind === 'watch');
   });
+  /** Set while it is moved on by `forward`, and not by the time that passes. */
+  held = false;
+  /** Whether the drawings have not seen yet where it was moved to. */
+  private unseen = false;
 
   /** Calls back after every step, while anything moves. */
   watch(callback: () => void): () => void {
@@ -271,21 +276,30 @@ export class Simulation {
     this.operate(dt);
   }
 
+  /** Moves a design on by a number of small equal steps, so that it comes out the same on every computer. */
+  forward(design: Design, steps: number, pace: number) {
+    if (design !== this.design) this.load(design, true);
+    this.debt = 0;
+    this.unseen = true;
+    for (let i = 0; i < steps; i++) this.advance(STEP, pace);
+  }
+
   protected frame(now: number) {
     const dt = Math.min(0.05, Math.max(0, now - this.last));
     this.last = now;
     const s = useStore.getState();
-    const changed = s.design !== this.design;
+    const changed = s.design !== this.design || (this.unseen && !this.held);
     // A design that was just opened starts from the beginning.
-    if (changed) this.load(s.design, s.past.length === 0 && s.future.length === 0);
+    if (s.design !== this.design) this.load(s.design, s.past.length === 0 && s.future.length === 0);
+    if (!this.held) this.unseen = false;
     if (this.windRequest) {
       this.windRequest = false;
       for (const c of this.clocks) c.regulator.wind();
       this.sinceReading = 1;
     }
-    const moving = s.running && !s.start && s.draft === null;
+    const moving = s.running && !s.start && s.draft === null && !this.held;
     if (moving) this.advance(dt, s.pace);
-    const handled = !s.start && s.draft === null && this.operate(dt);
+    const handled = !s.start && s.draft === null && !this.held && this.operate(dt);
     if (handled) awake();
     if (moving || changed || handled) for (const w of this.watchers) w();
     this.sinceReading += dt;
@@ -310,7 +324,7 @@ export class Simulation {
     for (const c of clocks) {
       train.turn(c.mechanism, c.regulator.step(dt * pace) * c.mechanism.lead);
       const beat = Math.floor(c.regulator.released + 0.5);
-      if (beat !== c.beat && this === simulation && useStore.getState().sound && pace <= 1)
+      if (beat !== c.beat && this === simulation && !this.held && useStore.getState().sound && pace <= 1)
         tick(c.deadbeat, beat % 2 === 0);
       c.beat = beat;
     }

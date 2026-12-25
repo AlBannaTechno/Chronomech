@@ -52,3 +52,7 @@ export const signed = (value: number) => {
     ? '0'
     : `${whole > 0 ? '+' : '−'}${(formats[0] as Intl.NumberFormat).format(Math.abs(whole))}`;
 };
+
+/** How fast the machine runs, compared with the real one. */
+export const paceName = (pace: number) =>
+  pace === 1 ? 'Real speed' : pace > 1 ? `${pace}× faster` : `${Math.round(1 / pace)}× slower`;

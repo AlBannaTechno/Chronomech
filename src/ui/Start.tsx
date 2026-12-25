@@ -12,7 +12,7 @@ import {
   saveDesign,
   storeCurrent,
 } from '../state/designs';
-import { chooseFile } from '../state/files';
+import { show } from '../state/files';
 import { useStore } from '../state/store';
 import { Blanks } from './Blank';
 import { Wishing } from './Helper';
@@ -71,10 +71,10 @@ export function Start() {
           <button
             type="button"
             className="plain"
-            title="Or drop it anywhere on this page"
-            onClick={chooseFile}
+            title="You can also drop a file, or paste a code, anywhere on this page"
+            onClick={() => show('open')}
           >
-            <Icon name="file" /> Open a file
+            <Icon name="file" /> Open a file or a code
           </button>
         </header>
         <section className="hero" aria-label="Start an empty design">

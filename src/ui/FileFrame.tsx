@@ -6,10 +6,13 @@ import { Icon } from './Icon';
 export function FileFrame({
   title,
   tools,
+  back: to = 'Back to the drawing',
   children,
 }: {
   title: string;
   tools?: ReactNode;
+  /** What the way back is called. */
+  back?: string;
   children: ReactNode;
 }) {
   const back = useRef<HTMLButtonElement>(null);
@@ -23,7 +26,7 @@ export function FileFrame({
     <section className="file-window" aria-label={title}>
       <header className="bar">
         <button ref={back} type="button" className="plain" onClick={() => show(null)}>
-          <Icon name="back" /> Back to the drawing
+          <Icon name="back" /> {to}
         </button>
         <h1>{title}</h1>
         {tools}

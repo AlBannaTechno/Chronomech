@@ -41,6 +41,7 @@ export function Model() {
         setStatus('ready');
         setViewport(viewport);
         camera.take = () => viewport.picture();
+        camera.film = (film) => viewport.shoot(film);
       },
       (error: unknown) => {
         console.error(error);
@@ -51,6 +52,7 @@ export function Model() {
       current = false;
       camera.take = null;
       setViewport(null);
+      camera.film = null;
       viewport.dispose();
     };
   }, [forceWebGL]);
