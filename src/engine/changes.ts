@@ -134,6 +134,8 @@ function settings(changed: { was: Item; now: Item }[]): Change | null {
   if (!first) return null;
   const all = found.filter((f) => f.field === first.field);
   const key = `${first.field} ${all.map((f) => f.id).join()}`;
+  if (first.field === 'pulled')
+    return { text: `${first.to ? 'Pulled out' : 'Pushed in'} ${first.name}`, key };
   const word = NAMED[first.field];
   if (all.length > 1 || !word || first.from === undefined || first.to === undefined)
     return {

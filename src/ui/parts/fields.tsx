@@ -94,13 +94,21 @@ export function Controls({ design }: { design: Design }) {
     (specOf(part).fields?.(part, design) ?? []).filter(isSwitch).map((field) => ({ part, field })),
   );
   if (found.length === 0) return null;
+  // A click on the crown winds or sets, so it cannot also pull it out.
+  const crown = found.some(({ part }) => part.kind === 'crown');
   return (
     <section>
       <h2>Controls</h2>
       {found.map(({ part, field }) => (
         <Switch key={`${part.id} ${field.label}`} {...{ design, part, field }} name={part.name} />
       ))}
-      <p className="none">While it runs, a click on the part does the same.</p>
+      <p className="none">
+        {!crown
+          ? 'While it runs, a click on the part does the same.'
+          : found.length === 1
+            ? 'While it runs, a click on the crown turns it.'
+            : 'While it runs, a click on a part does the same, and a click on the crown turns it.'}
+      </p>
     </section>
   );
 }

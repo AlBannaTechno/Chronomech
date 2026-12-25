@@ -243,7 +243,7 @@ export class Simulation {
     this.operate(dt);
   }
 
-  private frame(now: number) {
+  protected frame(now: number) {
     const dt = Math.min(0.05, Math.max(0, now - this.last));
     this.last = now;
     const s = useStore.getState();

@@ -8,6 +8,8 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
 - **Other ways to drive**: belts, chains, racks, cranks with a slider, cams, Geneva drives, differentials, shifters, clutches, freewheels and flywheels.
 - **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, tourbillon, hands with their motion work, dial, date, moon phase, power reserve, winding crown and automatic rotor.
+- **Winding and setting**: the crown turns both ways in its panel. Pushed in, it winds the mainspring. Pulled out, it moves the hands and the date while the movement keeps running. Any watch or clock with hands can also be set by typing a time.
+- **Wheels inside of parts**: the wheels between the crown and the hands, below a rotor, before a power reserve hand and before a moon disc are real wheels in every view and in the files. They find a free place by themselves.
 - **Large machines**: water wheels, windmill sails, wind rotors, steam engines and millstones, each with a real curve of torque over speed.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
@@ -47,6 +49,7 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `contact.ts` finds gears that meet and says why they cannot run together. `train.ts` follows the contacts from the power source, and works out ratio, tooth alignment, torque and speed.
 - `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design. `join.ts` says why something stands still, and joins it to what turns.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
+- `inner.ts` holds the wheels inside of parts. They are not saved: they follow from the design, one part after the other, each in the room that is left (`parts/inner.ts` finds it, `keyless.ts`, `winder.ts`, `gauge.ts` and `moon.ts` lay them out). `discsOf` leaves them out, so nothing makes room for them, and `allDiscs` counts them in, for clashes and the pointer. `setting.ts` knows which wheels slip and which go along when the hands are set.
 - `housing.ts` makes the walls around a main plate.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
@@ -65,6 +68,8 @@ Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which 
 
 4. Say what it is in plain words in `src/ui/words/parts.ts`, and add a small mechanism that shows it at work to `src/engine/examples/demos.ts`. Technical names of lines in its panel get an entry in `src/ui/words/terms.ts`, or go on the list of plain ones in `test/words.test.ts`.
 
+A part that needs wheels of its own gives them with `inner` in its entry. The drawings, the 3D model, the check and the files then know them.
+
 The list of all tools, the search, undo, files, the parts list, DXF and STL then know it. The types and the test of the words name any step that is left out.
 
 ### Examples
@@ -80,6 +85,9 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - Tooth strength is bending only, by the Lewis formula with handbook values. It is a first check, not a certificate.
 - Arbors, plates and teeth are rigid. A spur mesh keeps 98% of the power it carries, a planetary stage 97%, and a worm what its thread angle allows.
 - Playback speed slows the picture of a gearbox, not its physics.
-- The wheels between a rotor and the mainspring, before a power reserve hand and before a moon disc are counted but not drawn. The rotor turns as much as it would on an average wrist.
+- The wheels inside of parts look for a free place, but nothing makes way for them, and they need no bridge: their pins end in the nearest plate, if there is one. Without room they are left out. The part works as before, its panel says so and offers to make room.
+- The rotor winds as much as it would on an average wrist. On the screen it swings more than that, so its reversing wheels are livelier than the slow wheels after them. The clicks inside of the reversing wheels are not drawn.
+- One side of the differential before a power reserve hand turns against the winding. The wheel that turns it round is not drawn.
+- The sliding pinion of a crown is pulled out with the stem. In a real watch a lever and a yoke, which are not drawn, push it the other way. Setting the hands never stops the balance, and the seconds hand goes on as it was.
 - The governor of a steam engine is a range of speeds, not a mechanism. The stone under a mill is drawn by itself and is not a part.
 - The pull of a belt or chain does not bend its arbors yet.
