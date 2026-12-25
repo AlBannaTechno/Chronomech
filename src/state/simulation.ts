@@ -4,7 +4,8 @@ import { ROTOR_RATIO } from '../engine/parts/rotor';
 import { AT_START, type Now, SET_AT } from '../engine/parts/types';
 import { escapementFor, HAND_PERIOD, Regulator, storesOf, storeTurns } from '../engine/regulator';
 import { type Mechanism, Train } from '../engine/train';
-import { tick } from '../scene/sound';
+import { strikeNote, tick } from '../scene/sound';
+import { Acts } from './acts';
 import { analyse } from './analysis';
 import { useStore } from './store';
 
@@ -39,6 +40,10 @@ export class Simulation {
   private worn = 0;
   /** How much faster than usual a train without a source is turned. */
   private byHand = 1;
+  /** Stopwatches, alarms and striking works, with what they remember. */
+  private readonly acts = new Acts((note) => {
+    if (this === simulation && useStore.getState().sound) strikeNote(note, this.design?.kind === 'watch');
+  });
 
   /** Calls back after every step, while anything moves. */
   watch(callback: () => void): () => void {
@@ -88,6 +93,7 @@ export class Simulation {
   private now(part: Part): Now {
     const { design } = this;
     if (!design) return AT_START;
+    const memory = this.acts.memoryOf(part.id);
     const own = design.parts.find((p) => p.kind === 'spring' && p.arborId === part.arborId);
     const store = own ?? find(design, 'spring') ?? find(design, 'weight');
     const winding = store && this.winding.get(store.id);
@@ -100,6 +106,7 @@ export class Simulation {
       wound: winding ? TAU * (winding.done + 0.02 * Math.sin(Math.PI * winding.nudge)) : 0,
       // As an arm moves: slow turns with quick ones on top, never twice the same.
       swing: AT_START.swing + 1.7 * Math.sin(0.83 * t) + 1.1 * Math.sin(1.71 * t) + 2.2 * Math.sin(0.29 * t),
+      ...{ memory, turned: clockwise, design },
     };
   }
 
@@ -112,8 +119,29 @@ export class Simulation {
     return part ? this.motion(part) : {};
   }
 
+  /** Presses a button of a part, such as the one that starts a stopwatch. */
+  push(id: string, key: string) {
+    const part = this.design?.parts.find((p) => p.id === id);
+    if (!part || !this.design) return;
+    this.acts.push(this.design, part, (p) => this.now(p), key);
+    for (const w of this.watchers) w();
+    if (this === simulation) this.publish();
+  }
+  memoryOf(id: string) {
+    return this.acts.memoryOf(id) ?? {};
+  }
+  /** Buttons of a part and what it shows, as things are right now. */
+  actsOf(id: string) {
+    const part = this.design?.parts.find((p) => p.id === id);
+    const act = part && specOf(part).act;
+    if (!part || !act) return { buttons: [], reads: [] };
+    const now = this.now(part);
+    return { buttons: act.buttons?.(part, now.memory ?? {}) ?? [], reads: act.reads?.(part, now) ?? [] };
+  }
+
   private load(design: Design, fresh: boolean) {
     if (fresh) {
+      this.acts.clear();
       this.winding.clear();
       this.worn = 0;
     }
@@ -177,6 +205,14 @@ export class Simulation {
     const { train, clocks } = this;
     if (!train) return;
     this.keepWound(dt, pace);
+    this.drive(train, clocks, dt, pace);
+    // A train that is turned by hand has no speed that it should have.
+    const free = train.mechanisms.every((m) => m.sources.length === 0);
+    if (this.design) this.acts.step(this.design, (p) => this.now(p), dt, free ? 1 : pace);
+  }
+
+  /** Turns all trains. */
+  private drive(train: Train, clocks: Clock[], dt: number, pace: number) {
     for (const c of clocks) {
       train.turn(c.mechanism, c.regulator.step(dt * pace) * c.mechanism.lead);
       const beat = Math.floor(c.regulator.released + 0.5);

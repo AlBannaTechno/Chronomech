@@ -23,8 +23,8 @@ export function wallClock(): Design {
 }
 
 /** A spring clock for a shelf, with a short pendulum that beats three times a second. */
-export function tableClock(): Design {
-  const d = new Drawing('clock', 'Table clock with a moon');
+export function shelfClock(name: string): Drawing {
+  const d = new Drawing('clock', name);
   d.take(addPlate(d.design, { type: 'round', radius: 102 }, { x: 0, y: 0 }), 'Back plate');
   const centre = d.arbor(0, 0, 'Centre arbor');
   const pinion = d.on(centre, 'Centre pinion', 8, 1);
@@ -41,6 +41,11 @@ export function tableClock(): Design {
   d.design = updatePart(d.design, e, { pendulum: 110.2, bob: 18 });
   d.take(addPlate(d.design, { type: 'round', radius: 102 }, { x: 0, y: 0 }), 'Front plate');
   d.take(addMotionWork(d.design, centre));
+  return d;
+}
+
+export function tableClock(): Design {
+  const d = shelfClock('Table clock with a moon');
   d.part('moon', d.idOf('Hour pipe'));
   d.part('date', d.idOf('Hour pipe'), undefined, { day: 25 });
   return d.design;

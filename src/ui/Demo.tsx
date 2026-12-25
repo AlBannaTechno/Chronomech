@@ -52,7 +52,7 @@ export function Demo({ of }: { of: string }) {
 function Moving({ demo }: { demo: Shown }) {
   const ink = useRef<SVGGElement>(null);
   const [box, setBox] = useState<string>();
-  const { design, show, pace = 1, frame, wind } = demo;
+  const { design, show, pace = 1, frame, wind, press } = demo;
 
   useEffect(() => {
     const g = ink.current;
@@ -68,6 +68,7 @@ function Moving({ demo }: { demo: Shown }) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let last = performance.now();
     let since = 0;
+    let shown = 0;
     let request = 0;
     const loop = (now: number) => {
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
@@ -79,12 +80,18 @@ function Moving({ demo }: { demo: Shown }) {
         if (spring) own.windUp(spring.arborId);
       }
       own.play(design, still ? 0 : dt, pace);
+      if (press) {
+        const before = shown;
+        shown = (shown + dt) % press.every;
+        const key = press.keys.find(([at]) => before < at && shown >= at)?.[1];
+        if (key) own.push(design.parts.at(-1)?.id ?? '', key);
+      }
       if (ink.current) pose(ink.current, own);
       if (!still) request = requestAnimationFrame(loop);
     };
     request = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(request);
-  }, [design, pace, wind]);
+  }, [design, pace, wind, press]);
 
   const parts = design.parts
     .filter((p) => !show || show.includes(p.name))

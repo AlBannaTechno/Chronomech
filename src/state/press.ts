@@ -10,6 +10,12 @@ export function press(id: string | null): boolean {
     simulation.windUp(part.arborId);
     return true;
   }
+  const act = part && specOf(part).act;
+  const key = part && act?.click?.(part, simulation.memoryOf(part.id));
+  if (part && key) {
+    simulation.push(part.id, key);
+    return true;
+  }
   const pressed = part && specOf(part).press?.(part, design);
   if (!part || !pressed) return false;
   edit(pressed, [part.id]);

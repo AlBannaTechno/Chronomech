@@ -1,9 +1,11 @@
 import { updatePart } from '../compose';
 import type { Design, Part } from '../design';
+import { alarm } from './alarm';
 import { belt } from './belt';
 import { brake } from './brake';
 import { cam } from './cam';
 import { chain } from './chain';
+import { chronograph } from './chronograph';
 import { clutch } from './clutch';
 import { crank } from './crank';
 import { crown } from './crown';
@@ -18,8 +20,10 @@ import { hand } from './hand';
 import { millstone } from './millstone';
 import { moon } from './moon';
 import { motor } from './motor';
+import { perpetual } from './perpetual';
 import { planetary } from './planetary';
 import { rack } from './rack';
+import { repeater } from './repeater';
 import { reserve } from './reserve';
 import { rotor } from './rotor';
 import { sails } from './sails';
@@ -27,6 +31,7 @@ import { shifter } from './shifter';
 import { slider } from './slider';
 import { spring } from './spring';
 import { steam } from './steam';
+import { strike } from './strike';
 import { turbine } from './turbine';
 import type { PartSpec, SpecOf } from './types';
 import { waterwheel } from './waterwheel';
@@ -42,6 +47,7 @@ export const PARTS: { [K in Part['kind']]: SpecOf<K> } = {
   ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
   ...{ crown, rotor, date, moon, reserve },
+  ...{ chronograph, alarm, strike, repeater, perpetual },
 };
 
 /** The spec that belongs to a part. The kind of the part ties the two together, which the types cannot say. */

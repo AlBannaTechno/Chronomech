@@ -74,13 +74,19 @@ export function LyingInk({ design, arbor, part }: { design: Design; arbor: Arbor
 }
 
 /** Any part, at its arbor. */
-export const PartInk = memo(function PartInk({ design, part }: { design: Design; part: Part }) {
+export const PartInk = memo(function PartInk(props: {
+  design: Design;
+  part: Part;
+  /** Only what is behind the dial, or in front of it. */
+  layer?: 'back' | 'front';
+}) {
+  const { design, part, layer } = props;
   const arbor = design.arbors.find((a) => a.id === part.arborId);
   if (!arbor) return null;
   if (arbor.lying) return <LyingInk design={design} arbor={arbor} part={part} />;
   return (
     <g transform={`translate(${arbor.x} ${arbor.y})`}>
-      <PlanOf design={design} part={part} />
+      <PlanOf design={design} part={part} {...(layer ? { layer } : {})} />
     </g>
   );
 });
@@ -138,10 +144,22 @@ export function pose(root: Element, from: Simulation = simulation) {
     );
     if (place) e.setAttribute('transform', place);
   }
+  // Asked for once for each part, which may have many pieces.
+  const motions = new Map<string, Record<string, number>>();
+  const motionOf = (id: string) => {
+    const found = motions.get(id) ?? from.motionOf(id);
+    motions.set(id, found);
+    return found;
+  };
   for (const e of root.querySelectorAll<SVGElement>('[data-motion]')) {
     const [id = '', name = ''] = (e.dataset.motion ?? '').split(' ');
-    const angle = from.motionOf(id)[name];
+    const angle = motionOf(id)[name];
     if (angle !== undefined) turn(e, angle);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-slide]')) {
+    const [id = '', name = '', x, y] = (e.dataset.slide ?? '').split(' ');
+    const by = motionOf(id)[name] ?? 0;
+    e.setAttribute('transform', `translate(${by * Number(x)} ${by * Number(y)})`);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hairspring]')) {
     const [id = '', arborId = '', radius] = (e.dataset.hairspring ?? '').split(' ');

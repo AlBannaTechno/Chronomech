@@ -4,6 +4,7 @@ import { specOf } from '../../engine/parts';
 import type { Change, Field } from '../../engine/parts/types';
 import { useStore } from '../../state/store';
 import { Check, Fact, NumberField, SelectField } from '../Fields';
+import { ActControls } from './Acts';
 
 type Line = Field<Part>;
 const isSwitch = (f: Line) => f.type === 'choice' && f.switch === true;
@@ -87,10 +88,11 @@ export function Controls({ design }: { design: Design }) {
   const found = design.parts.flatMap((part) =>
     (specOf(part).fields?.(part, design) ?? []).filter(isSwitch).map((field) => ({ part, field })),
   );
-  if (found.length === 0) return null;
+  if (found.length === 0 && !design.parts.some((p) => specOf(p).act?.buttons)) return null;
   return (
     <section>
       <h2>Controls</h2>
+      <ActControls design={design} />
       {found.map(({ part, field }) => (
         <Switch key={`${part.id} ${field.label}`} {...{ design, part, field }} name={part.name} />
       ))}

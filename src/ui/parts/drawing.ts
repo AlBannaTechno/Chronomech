@@ -36,7 +36,7 @@ export interface Drawing<P> {
    * From above, with the axis of its arbor at zero, in mm. An element with `data-spin` turns with the body
    * that it names.
    */
-  plan: (props: { part: P; design: Design }) => ReactNode;
+  plan: (props: { part: P; design: Design; layer?: 'back' | 'front' }) => ReactNode;
   /** The part cut along its arbor. The section and an arbor that lies flat are drawn from it. */
   bars: (part: P, design: Design, arborId?: string) => Bar[];
   /** On the plan, when its arbor lies flat along x. Left out, the bars. */

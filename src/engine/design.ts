@@ -1,9 +1,11 @@
 import { type ToothSpec, tipRadius } from './gear';
 import { linksOf, PARTS, specOf } from './parts';
+import type { AlarmPart } from './parts/alarm';
 import type { BeltPart } from './parts/belt';
 import type { BrakePart } from './parts/brake';
 import type { CamPart } from './parts/cam';
 import type { ChainPart } from './parts/chain';
+import type { ChronographPart } from './parts/chronograph';
 import type { ClutchPart } from './parts/clutch';
 import type { CrankPart } from './parts/crank';
 import type { CrownPart } from './parts/crown';
@@ -17,8 +19,10 @@ import type { HandPart } from './parts/hand';
 import type { MillstonePart } from './parts/millstone';
 import type { MoonPart } from './parts/moon';
 import type { MotorPart } from './parts/motor';
+import type { PerpetualPart } from './parts/perpetual';
 import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
 import type { RackPart } from './parts/rack';
+import type { RepeaterPart } from './parts/repeater';
 import type { ReservePart } from './parts/reserve';
 import type { RotorPart } from './parts/rotor';
 import type { SailsPart } from './parts/sails';
@@ -26,6 +30,7 @@ import type { ShifterPart } from './parts/shifter';
 import type { SliderPart } from './parts/slider';
 import type { SpringPart } from './parts/spring';
 import type { SteamPart } from './parts/steam';
+import type { StrikePart } from './parts/strike';
 import type { TurbinePart } from './parts/turbine';
 import type { OnArbor } from './parts/types';
 import type { WaterWheelPart } from './parts/waterwheel';
@@ -161,7 +166,8 @@ export type Part =
   | (BeltPart | ChainPart | RackPart | SliderPart | CamPart | GenevaPart)
   | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart)
   | (WaterWheelPart | SailsPart | TurbinePart | SteamPart | MillstonePart)
-  | (CrownPart | RotorPart | DatePart | MoonPart | ReservePart);
+  | (CrownPart | RotorPart | DatePart | MoonPart | ReservePart)
+  | (ChronographPart | AlarmPart | StrikePart | RepeaterPart | PerpetualPart);
 
 /** Arbors and plates that move together. */
 export interface Group {

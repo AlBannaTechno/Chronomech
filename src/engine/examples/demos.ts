@@ -1,4 +1,4 @@
-import { addHand, addMotionWork, addPlate } from '../compose';
+import { addHand, addMotionWork, addPlate, updatePart } from '../compose';
 import type { Design, Kind, Part } from '../design';
 import { Drawing } from './drawing';
 import { EXAMPLES } from './index';
@@ -12,6 +12,8 @@ export interface Demo {
   pace?: number;
   /** Draws the plates too. */
   frame?: boolean;
+  /** Presses buttons of its last part, over and over: seconds after the start, and which. */
+  press?: { every: number; keys: [at: number, key: string][] };
   /** Keeps winding the mainspring. */
   wind?: boolean;
 }
@@ -25,6 +27,13 @@ const alone = (kind: Part['kind'], on: Kind = 'machine', lies = false, pace = 1)
   const d = start(on);
   d.part(kind, lies ? lying(d) : d.arbor(0, 0, 'Arbor'));
   return { design: d.design, pace };
+};
+
+/** The same with settings of its own. */
+const doing = (kind: Part['kind'], on: Kind, pace: number, patch: object): Demo => {
+  const { design } = alone(kind, on, false, pace);
+  const last = design.parts.at(-1);
+  return { design: last ? updatePart(design, last.id, patch) : design, pace };
 };
 
 /** A part that turns an arbor or is turned by it, with a pair of gears that shows how. */
@@ -153,6 +162,24 @@ const DEMOS: Record<string, () => Demo> = {
   date: () => alone('date', 'watch', false, 6),
   moon: () => alone('moon', 'watch', false, 15),
   reserve: () => from('moon', ['Power reserve'], 6000),
+  chronograph: () => ({
+    ...alone('chronograph', 'watch'),
+    press: {
+      every: 14,
+      keys: [
+        [0.8, 'start'],
+        [9, 'start'],
+        [11, 'reset'],
+      ],
+    },
+  }),
+  alarm: () => doing('alarm', 'clock', 1, { hour: 1, minute: 0, rings: 3 }),
+  strike: () => doing('strike', 'clock', 0.12, {}),
+  repeater: () => ({
+    ...doing('repeater', 'watch', 0.01, {}),
+    press: { every: 16, keys: [[0.8, 'tell']] },
+  }),
+  perpetual: () => doing('perpetual', 'watch', 9, { year: 2027, month: 2, day: 26 }),
   brake: () => geared('brake', [48, 16]),
   millstone: () => alone('millstone', 'large'),
 };

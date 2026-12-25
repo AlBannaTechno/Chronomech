@@ -13,6 +13,7 @@ import { cam, geneva, rack, slider } from './motions';
 import { planetary } from './planetary';
 import { crank, motor, spring, weight } from './power';
 import { crown, rotor } from './winding';
+import { alarm, chronograph, type Layer, perpetual, repeater, strike } from './works';
 import { belt, chain } from './wrapped';
 
 /** How each kind of part looks on the drawings. */
@@ -22,13 +23,14 @@ export const DRAWINGS: { [K in Part['kind']]: Drawing<Extract<Part, { kind: K }>
   ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
   ...{ crown, rotor, date, moon, reserve },
+  ...{ chronograph, alarm, strike, repeater, perpetual },
 };
 export const drawingOf = (part: Part) => DRAWINGS[part.kind] as unknown as Drawing<Part>;
 
 /** A part from above, with the axis of its arbor at zero. */
-export function PlanOf({ part, design }: { part: Part; design: Design }) {
+export function PlanOf({ part, design, layer }: { part: Part; design: Design; layer?: Layer }) {
   const Plan = drawingOf(part).plan;
-  return <Plan part={part} design={design} />;
+  return <Plan part={part} design={design} {...(layer ? { layer } : {})} />;
 }
 
 /** A part on an arbor that lies along x in the plane of the drawing. */

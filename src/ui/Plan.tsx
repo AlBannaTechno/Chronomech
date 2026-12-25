@@ -33,6 +33,8 @@ import {
   isSource,
   KITS,
   nameOf,
+  type Part,
+  type Plate,
   type Point,
   reach,
 } from '../engine/design';
@@ -49,6 +51,7 @@ import { Dimension, millimetres } from './Dimension';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
+import { frontOf } from './parts/works';
 import { adderOf, apply, arborFor, put } from './place';
 
 type Gesture =
@@ -68,16 +71,24 @@ type Gesture =
     };
 
 const byHeight = (design: Design, flipped: boolean) => {
-  const items = [
-    ...design.plates.map((p) => ({ id: p.id, z: flipped ? -p.z : top(p), plate: p, part: null })),
-    ...design.parts.map((p) => {
-      const lying = design.arbors.find((a) => a.id === p.arborId)?.lying;
-      const [low, high] = lying
-        ? [lying.z - reach(p), lying.z + reach(p)]
-        : [p.at - halfHeight(p), p.at + halfHeight(p)];
-      return { id: p.id, z: flipped ? -low : high, plate: null, part: p };
-    }),
-  ];
+  const items: { id: string; z: number; plate: Plate | null; part: Part | null; layer?: 'back' | 'front' }[] =
+    [
+      ...design.plates.map((p) => ({ id: p.id, z: flipped ? -p.z : top(p), plate: p, part: null })),
+      ...design.parts.map((p) => {
+        const lying = design.arbors.find((a) => a.id === p.arborId)?.lying;
+        const [low, high] = lying
+          ? [lying.z - reach(p), lying.z + reach(p)]
+          : [p.at - halfHeight(p), p.at + halfHeight(p)];
+        return { id: p.id, z: flipped ? -low : high, plate: null, part: p, layer: 'back' as const };
+      }),
+      // What a part shows in front of the dial.
+      ...design.parts.flatMap((p) => {
+        const z = frontOf(p, design);
+        return z === null
+          ? []
+          : [{ id: p.id, z: flipped ? -z : z, plate: null, part: p, layer: 'front' as const }];
+      }),
+    ];
   return items.sort((a, b) => a.z - b.z);
 };
 
@@ -435,7 +446,7 @@ export function Plan({ children }: { children?: ReactNode }) {
       >
         <Grid pane={pane} step={kit.grid} mirror={flipped} />
         <g transform={pane.transform} className="ink" ref={ink}>
-          {items.map(({ id, plate, part }) => {
+          {items.map(({ id, plate, part, layer }) => {
             if (hidden(id)) return null;
             if (plate) {
               // The dial would only show through from behind.
@@ -453,8 +464,8 @@ export function Plan({ children }: { children?: ReactNode }) {
               );
             }
             return (
-              <g key={id} className={`part ${part?.kind} ${state(id)}`}>
-                <PartInk design={design} part={part} />
+              <g key={`${id} ${layer}`} className={`part ${part?.kind} ${state(id)}`}>
+                <PartInk design={design} part={part as Part} {...(layer ? { layer } : {})} />
               </g>
             );
           })}

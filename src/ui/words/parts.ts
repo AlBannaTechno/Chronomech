@@ -213,6 +213,31 @@ export const MEANINGS: Record<string, Meaning> = {
     does: 'It shows how much of the mainspring is still wound, so you know when to wind it again.',
     seen: 'Some watches, marked “up” and “down”',
   },
+  chronograph: {
+    what: 'A stopwatch inside a watch, with a long hand of its own and a small one that counts the minutes.',
+    does: 'Start lets a toothed wheel swing in between the seconds wheel and the long hand. To go back to zero, a small hammer hits two heart-shaped cams, and these turn until they lie flat against it.',
+    seen: 'Sports watches with two buttons at the side',
+  },
+  alarm: {
+    what: 'A hand that you set to a time, and a hammer that rings when that time comes.',
+    does: 'A disc with a notch turns with the alarm hand. When the pin of the hour hand comes to the notch, a lever falls in and lets the hammer go. A small spring of its own drives it.',
+    seen: 'Bedside clocks with two bells on top',
+  },
+  strike: {
+    what: 'The part of a clock that strikes the hours on a bell.',
+    does: 'An arm falls onto a cam with 12 steps, which turns with the hour hand. The further it falls, the more often the hammer strikes. The quarters can sound as well.',
+    seen: 'Grandfather clocks and church towers',
+  },
+  repeater: {
+    what: 'A watch that tells you the time by sound when you ask it.',
+    does: 'It strikes the hours on a low gong, the quarters on both, and the minutes on a high one. Three arms feel how far the hands have come.',
+    seen: 'Old pocket watches, made for the dark before there was electric light',
+  },
+  perpetual: {
+    what: 'A calendar that knows how long every month is, also February in a leap year.',
+    does: 'A cam with 48 steps, one for each month of four years, tells a lever how far to push the date at the end of the month. It stays right until 2100.',
+    seen: 'The finest dress watches',
+  },
   brake: {
     what: 'It stands for the work that the machine has to do.',
     does: 'Without a load, everything turns too easily and the numbers say little. Choose a steady resistance, a fan, a hoist that lifts something, or a generator.',
