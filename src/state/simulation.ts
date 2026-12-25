@@ -44,23 +44,23 @@ class Simulation {
   }
 
   private load(design: Design, fresh: boolean) {
-    const [before, clocks] = [this.train, this.clocks];
+    const before = this.train;
+    const left = (id: string) => (fresh ? undefined : this.woundOf(id));
     this.design = design;
     // A train of its own, because running it writes to it.
     const train = new Train(design);
     this.train = train;
     if (before && !fresh) train.adopt(before);
-    const woundOf = (id: string) =>
-      fresh ? undefined : clocks.map((c) => c.regulator.woundOf(id)).find((w) => w !== undefined);
-    this.clocks = train.mechanisms.flatMap((mechanism): Clock[] => {
+    const clocks = train.mechanisms.flatMap((mechanism): Clock[] => {
       const e = escapementFor(design, train, mechanism.root.id);
       const stores = storesOf(train, mechanism.root.id);
       const { sources, locked } = mechanism;
       if (!e || locked || stores.length === 0 || stores.length < sources.length) return [];
       const regulator = new Regulator(train, e, stores);
-      regulator.adopt(woundOf);
+      regulator.adopt(left);
       return [{ id: e.id, mechanism, regulator, deadbeat: e.type === 'deadbeat', beat: 0 }];
     });
+    this.clocks = clocks;
   }
 
   start(): () => void {
@@ -136,6 +136,11 @@ class Simulation {
     return (this.train?.angleOf(body) ?? 0) % TAU;
   }
 
+  /** The same with all full turns, for something that does not go around as often. */
+  position(body: string): number {
+    return this.train?.angleOf(body) ?? 0;
+  }
+
   /** How far an arbor or a loose gear has come since the start, radians. */
   turned(body: string): number {
     return this.train?.turned(body) ?? 0;
@@ -145,6 +150,11 @@ class Simulation {
   hand(shows: 'hour' | 'minute' | 'second', arborId: string, faces: 'up' | 'down'): number {
     const clockwise = this.turned(arborId) * (faces === 'up' ? -1 : 1);
     return (((this.setAt % HAND_PERIOD[shows]) / HAND_PERIOD[shows]) * TAU + clockwise) % TAU;
+  }
+
+  /** Turns that a spring or weight has left. Nothing is known while no escapement lets it down. */
+  woundOf(store: string): number | undefined {
+    return this.clocks.map((c) => c.regulator.woundOf(store)).find((w) => w !== undefined);
   }
 
   /** The balance, the lever and the escape wheel. At rest they stand in the middle. */

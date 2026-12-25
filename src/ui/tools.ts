@@ -1,5 +1,7 @@
 import { type Design, GEAR_TYPES, type GearType, type Kind, partsOn, sourceOf } from '../engine/design';
 import { mainPlate, solidPlates } from '../engine/frame';
+import { PARTS } from '../engine/parts';
+import type { PartTool } from '../engine/parts/types';
 import { analyse } from '../state/analysis';
 import type { Tool } from '../state/store';
 import type { IconName } from './Icon';
@@ -15,6 +17,13 @@ export interface ToolButton {
 }
 
 const TIMED: Kind[] = ['watch', 'clock'];
+
+/** The parts that go on an arbor, as their specs describe them. */
+function toolsOf(group: PartTool['group']): ToolButton[] {
+  return Object.entries(PARTS).flatMap(([kind, { tool }]) =>
+    tool?.group === group ? [{ ...tool, tool: kind as Tool, icon: kind as IconName }] : [],
+  );
+}
 
 /** The toolbar, in the order in which a movement is usually designed. */
 export const TOOLS: { name: string; tools: ToolButton[] }[] = [
@@ -43,28 +52,14 @@ export const TOOLS: { name: string; tools: ToolButton[] }[] = [
           text: `${GEAR_TYPES[type].text}. ${GEAR_TYPES[type].use}`,
         }),
       ),
-      {
-        ...{ tool: 'planetary', label: 'Planetary', icon: 'planetary', kinds: ['machine'] },
-        text: 'A large reduction in line with the arbor',
-      },
+      ...toolsOf('Arbors and gears'),
     ],
   },
+  { name: 'Couplings', tools: toolsOf('Couplings') },
   {
     name: 'Power and output',
     tools: [
-      {
-        ...{ tool: 'spring', label: 'Mainspring', icon: 'wind', kinds: TIMED },
-        text: 'Stores the power, in a barrel that turns with its arbor',
-      },
-      {
-        ...{ tool: 'weight', label: 'Weight', icon: 'weight', kinds: ['clock'] },
-        text: 'Pulls on a cord around a drum',
-      },
-      { tool: 'motor', label: 'Motor', icon: 'motor', kinds: ['machine'], text: 'Drives the arbor' },
-      {
-        ...{ tool: 'escapement', label: 'Escapement', icon: 'balance', kinds: TIMED },
-        text: 'Lets the train go one tooth at a time, in step with the balance or pendulum',
-      },
+      ...toolsOf('Power and output'),
       {
         ...{ tool: 'hands', label: 'Hands', icon: 'hands', kinds: TIMED },
         text: 'Hour and minute hand with the wheels between them, and the dial',
@@ -73,19 +68,14 @@ export const TOOLS: { name: string; tools: ToolButton[] }[] = [
         ...{ tool: 'seconds', label: 'Seconds', icon: 'seconds', kinds: TIMED },
         text: 'A hand on the arbor that turns once a minute',
       },
-      {
-        tool: 'brake',
-        label: 'Load',
-        icon: 'load',
-        kinds: ['machine'],
-        text: 'What the gearbox has to turn',
-      },
     ],
   },
 ];
 
 export const toolsFor = (kind: Kind) =>
-  TOOLS.map((g) => ({ ...g, tools: g.tools.filter((t) => !t.kinds || t.kinds.includes(kind)) }));
+  TOOLS.map((g) => ({ ...g, tools: g.tools.filter((t) => !t.kinds || t.kinds.includes(kind)) })).filter(
+    (g) => g.tools.length > 0,
+  );
 
 export interface Step {
   name: string;
@@ -122,7 +112,7 @@ export function stepsOf(design: Design): Step[] {
   if (design.kind === 'machine')
     return [
       plate,
-      { name: 'Motor', text: 'Click where it stands.', done: has('motor'), tool: 'motor' },
+      { name: 'Motor', text: 'Click where it stands.', done: has('motor') || has('crank'), tool: 'motor' },
       {
         ...{ name: 'Gears', done: gears > 1 || has('planetary'), tool: 'gear', type: 'spur' },
         text: 'Put a small gear on the motor arbor, then click its edge to add a larger one that meshes.',

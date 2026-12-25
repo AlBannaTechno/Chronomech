@@ -11,7 +11,7 @@ import { duration, significant, torque } from './format';
 /** All gears and arbors in numbers, the way they go to the workshop. */
 export function Table() {
   const { design, selection, select, edit } = useStore();
-  const { train, torques, staffs, speed } = analyse(design);
+  const { train, torques, staffs, speedOf } = analyse(design);
   const kit = KITS[design.kind];
   const gears = design.parts.filter(isGear);
   const mm = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
@@ -108,9 +108,7 @@ export function Table() {
                   <td>{staff ? mm(staff.from) : '–'}</td>
                   <td>{staff ? mm(staff.to) : '–'}</td>
                   <td>{staff?.bearings.map((b) => b.name).join(', ') || '–'}</td>
-                  <td>
-                    {period !== null ? duration(period) : significant(Math.abs(speed * train.ratio(a.id)))}
-                  </td>
+                  <td>{period !== null ? duration(period) : significant(Math.abs(speedOf(a.id)))}</td>
                   <td>{full === 0 ? '–' : torque(full).join(' ')}</td>
                 </tr>
               );

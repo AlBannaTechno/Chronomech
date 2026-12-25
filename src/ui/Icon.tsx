@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import type { Part } from '../engine/design';
+import { DRAWINGS as PARTS } from './parts';
 
 /** Line drawings on a 24 unit grid, all with the same stroke. */
 const DRAWINGS = {
@@ -206,12 +208,24 @@ const DRAWINGS = {
   down: <path d="m6 9.5 6 6 6-6" />,
 } satisfies Record<string, ReactNode>;
 
-export type IconName = keyof typeof DRAWINGS;
+type Own = keyof typeof DRAWINGS;
+/** Icons that have another name than their part. */
+const ALIKE: Partial<Record<Part['kind'], Own>> = {
+  ...{ gear: 'spur', spring: 'wind', brake: 'load', escapement: 'balance', hand: 'hands' },
+};
+export type IconName = Own | Part['kind'];
+
+function drawn(name: IconName): ReactNode {
+  if (name in DRAWINGS) return DRAWINGS[name as Own];
+  const kind = name as Part['kind'];
+  const like = ALIKE[kind];
+  return PARTS[kind].icon ?? (like && DRAWINGS[like]);
+}
 
 export function Icon({ name }: { name: IconName }) {
   return (
     <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      {DRAWINGS[name]}
+      {drawn(name)}
     </svg>
   );
 }

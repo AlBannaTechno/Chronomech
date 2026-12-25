@@ -9,16 +9,10 @@ import {
 } from 'react';
 import {
   addArbor,
-  addBrake,
   addBridge,
-  addEscapement,
   addHand,
   addMotionWork,
-  addMotor,
-  addPlanetary,
   addPlate,
-  addSpring,
-  addWeight,
   arborAt,
   arborSpot,
   type GearSpot,
@@ -36,12 +30,15 @@ import {
   isGear,
   KITS,
   nameOf,
+  type Part,
   type Point,
   reach,
 } from '../engine/design';
 import { boundsOf, discsOf, mainPlate, type Staff, top } from '../engine/frame';
 import { plateDistance, roundedHull } from '../engine/outline';
+import { PARTS } from '../engine/parts';
 import { analyse } from '../state/analysis';
+import { press } from '../state/press';
 import { simulation } from '../state/simulation';
 import { type Tool, useShown, useStore } from '../state/store';
 import { Dimension, millimetres } from './Dimension';
@@ -49,16 +46,11 @@ import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
 
-/** Tools that put something on an arbor. */
-const ON_ARBOR: Partial<Record<Tool, (design: Design, arborId: string) => Made>> = {
-  spring: addSpring,
-  weight: addWeight,
-  motor: addMotor,
-  brake: addBrake,
-  escapement: addEscapement,
-  planetary: addPlanetary,
-  hands: addMotionWork,
-  seconds: (design, arborId) => addHand(design, arborId, 'second'),
+/** Puts the part of a tool on an arbor. */
+const adderOf = (tool: Tool): ((design: Design, arborId: string) => Made) | undefined => {
+  if (tool === 'hands') return addMotionWork;
+  if (tool === 'seconds') return (design, arborId) => addHand(design, arborId, 'second');
+  return tool in PARTS ? PARTS[tool as Part['kind']].add : undefined;
 };
 
 type Gesture =
@@ -184,7 +176,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   };
 
   const ghost = tool === 'gear' && at && !gesture ? gearSpot(design, gear, at, grip) : null;
-  const target = at && (ON_ARBOR[tool] || tool === 'gear') ? arborAt(design, at, 16 / eye.k) : null;
+  const target = at && (adderOf(tool) || tool === 'gear') ? arborAt(design, at, 16 / eye.k) : null;
 
   const down = (e: PointerEvent<SVGSVGElement>) => {
     const p = locate(e);
@@ -266,7 +258,7 @@ export function Plan({ children }: { children?: ReactNode }) {
         // Clicking again on the same spot goes to what lies below.
         const now = selection.length === 1 ? hits.indexOf(selection[0] as string) : -1;
         const next = e.shiftKey ? hits[0] : hits[(now + 1) % hits.length];
-        if (next) select(next, e.shiftKey);
+        if (e.shiftKey || !press(hits[0] ?? null)) if (next) select(next, e.shiftKey);
       }
       return;
     }
@@ -311,7 +303,7 @@ export function Plan({ children }: { children?: ReactNode }) {
         staffs: has ? bridge.staffs.filter((s) => s !== staff.id) : [...bridge.staffs, staff.id],
       });
     }
-    const add = ON_ARBOR[tool];
+    const add = adderOf(tool);
     if (!add) return;
     const arbor = arborAt(design, p, 16 / eye.k);
     if (arbor) return put(add(design, arbor.id));

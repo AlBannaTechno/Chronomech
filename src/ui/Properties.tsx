@@ -20,31 +20,38 @@ import {
 import { centreDistance } from '../engine/contact';
 import {
   type Arbor,
+  bodyOf,
+  type CrankPart,
   type Design,
+  type EscapementPart,
   GEAR_TYPES,
   type GearPart,
+  type HandPart,
   isGear,
+  isSource,
   KITS,
   leadAngle,
   MATERIALS,
   type MaterialId,
+  type MotorPart,
   nameOf,
   outerRadius,
   type Part,
   type Plate,
   partsOn,
-  ringOfPlanetary,
-  sourceOf,
 } from '../engine/design';
 import { pitchRadius, rootRadius } from '../engine/gear';
-import { gainOf, periodOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
-import { driverOf, toothLoad } from '../engine/train';
+import { specOf } from '../engine/parts';
+import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
+import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
 import { useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
 import { Check, Fact, NumberField, SelectField, TextField } from './Fields';
 import { duration, fixed, ratio, signed, significant, torque } from './format';
 import { Icon, type IconName } from './Icon';
+import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
+import { Controls, PartFields } from './parts/fields';
 import { stepsOf } from './tools';
 
 const DEG = 180 / Math.PI;
@@ -163,58 +170,91 @@ function Overview({ design }: { design: Design }) {
           )}
         </Block>
       )}
+      {!empty && <Controls design={design} />}
       {!empty && <Performance design={design} />}
+      {!empty && <PowerDetails design={design} />}
       {!empty && <Size design={design} />}
     </>
   );
 }
 
+/** What each train in the design achieves. */
 function Performance({ design }: { design: Design }) {
-  const { train, speed } = analyse(design);
-  const clock = useStore((s) => s.readings.clock);
-  const source = sourceOf(design);
-  const escapement = design.parts.find((p) => p.kind === 'escapement');
-  const hand = design.parts.find((p) => p.kind === 'hand' && p.shows === 'minute');
-  if (!source || train.conflicts.length > 0) return null;
-  if (source.kind !== 'motor') {
-    if (escapement?.kind !== 'escapement' || train.ratio(escapement.arborId) === 0) return null;
-    const swing = usualSwing(design, train, escapement);
-    const gain = hand?.kind === 'hand' ? gainOf(design, train, hand) : null;
-    const period = periodOf(design, train, source.arborId);
-    return (
-      <Block title="Performance">
-        {clock && <Fact label="Beats per hour">{fixed(clock.beatsPerHour, 0)}</Fact>}
-        <Fact
-          label={escapement.type === 'lever' ? 'Swing of the balance' : 'Swing of the pendulum'}
-          bad={tooFar(escapement, swing)}
-        >
-          ±{fixed(swing * DEG, escapement.type === 'lever' ? 0 : 1)}°
+  const { train } = analyse(design);
+  if (train.conflicts.length > 0) return null;
+  const timed = design.parts.filter(
+    (p): p is EscapementPart => p.kind === 'escapement' && storesOf(train, p.arborId).length > 0,
+  );
+  const driven = design.parts.filter(
+    (p): p is MotorPart | CrankPart => p.kind === 'motor' || p.kind === 'crank',
+  );
+  return (
+    <>
+      {timed.map((e) => (
+        <Timing key={e.id} design={design} escapement={e} title={timed.length > 1 ? e.name : 'Performance'} />
+      ))}
+      <Driving design={design} drives={driven} />
+    </>
+  );
+}
+
+function Timing(props: { design: Design; escapement: EscapementPart; title: string }) {
+  const { design, escapement, title } = props;
+  const { train } = analyse(design);
+  const clock = useStore((s) => s.readings.clocks[escapement.id]);
+  const stores = storesOf(train, escapement.arborId);
+  const swing = usualSwing(train, escapement);
+  const home = train.mechanism(escapement.arborId);
+  const hand = design.parts.find(
+    (p): p is HandPart => p.kind === 'hand' && p.shows === 'minute' && train.mechanism(p.arborId) === home,
+  );
+  const gain = hand ? gainOf(design, train, hand) : null;
+  const lasts = stores.map((s) => storeTurns(s) * (periodOf(design, train, s.arborId) ?? 0));
+  return (
+    <Block title={title}>
+      {clock && <Fact label="Beats per hour">{fixed(clock.beatsPerHour, 0)}</Fact>}
+      <Fact
+        label={escapement.type === 'lever' ? 'Swing of the balance' : 'Swing of the pendulum'}
+        bad={tooFar(escapement, swing)}
+      >
+        ±{fixed(swing * DEG, escapement.type === 'lever' ? 0 : 1)}°
+      </Fact>
+      <Fact label="Runs for">{duration(Math.max(...lasts))}</Fact>
+      {gain !== null && Math.abs(gain) < 3600 && (
+        <Fact label="Hands gain" bad={Math.abs(gain) > 60}>
+          {signed(gain)} s a day
         </Fact>
-        {period !== null && <Fact label="Runs for">{duration(storeTurns(source) * period)}</Fact>}
-        {gain !== null && Math.abs(gain) < 3600 && (
-          <Fact label="Hands gain" bad={Math.abs(gain) > 60}>
-            {signed(gain)} s a day
-          </Fact>
-        )}
-      </Block>
-    );
-  }
+      )}
+    </Block>
+  );
+}
+
+function Driving({ design, drives }: { design: Design; drives: (MotorPart | CrankPart)[] }) {
+  const { train, speedOf } = analyse(design);
   const loads = design.parts.filter((p) => p.kind === 'brake' && train.ratio(p.arborId) !== 0);
-  if (loads.length === 0) return null;
+  if (drives.length === 0 || loads.length === 0) return null;
+  const [first] = drives;
   return (
     <Block title="Performance">
-      <Fact label="Motor speed under load" bad={speed === 0}>
-        {significant(speed)} rpm
-      </Fact>
-      {loads.map((l) => {
-        const r = train.ratio(l.arborId);
+      {drives.map((d) => {
+        const speed = speedOf(d.arborId);
+        const label = d.kind === 'crank' ? 'Crank speed under load' : 'Motor speed under load';
         return (
-          <div key={l.id} className="lot">
-            <Fact label={`Ratio to ${l.name}`}>{ratio(1 / Math.abs(r))}</Fact>
-            <Fact label="Its speed">{significant(Math.abs(speed * r))} rpm</Fact>
-          </div>
+          <Fact key={d.id} label={d === first ? label : `${d.name}, speed`} bad={speed === 0}>
+            {significant(speed)} rpm
+          </Fact>
         );
       })}
+      {loads.map((l) => (
+        <div key={l.id} className="lot">
+          {!train.dependsOnLoad(l.arborId) && (
+            <Fact label={`Ratio to ${l.name}`}>{ratio(1 / Math.abs(train.ratio(l.arborId)))}</Fact>
+          )}
+          <Fact label={train.dependsOnLoad(l.arborId) ? `Speed of ${l.name}` : 'Its speed'}>
+            {significant(Math.abs(speedOf(l.arborId)))} rpm
+          </Fact>
+        </div>
+      ))}
     </Block>
   );
 }
@@ -449,23 +489,31 @@ function Position({ design, arbor }: { design: Design; arbor: Arbor }) {
   );
 }
 
-function Motion({ design, arborId }: { design: Design; arborId: string }) {
-  const { train, torques, speed } = analyse(design);
-  if (train.ratio(arborId) === 0) return <p className="none">Nothing drives this arbor yet.</p>;
-  const period = periodOf(design, train, arborId);
-  const full = torques.get(arborId) ?? 0;
+function Motion({ design, body }: { design: Design; body: string }) {
+  const { train, torques, speedOf } = analyse(design);
+  const home = train.mechanism(body);
+  if (!home || train.ratio(body) === 0) {
+    const waits = design.parts.some((p) => isSource(p) && train.couldReach(p.arborId, body));
+    return (
+      <p className="none">{waits ? 'Not joined to the drive now.' : 'Nothing drives this arbor yet.'}</p>
+    );
+  }
+  const period = periodOf(design, train, body);
+  const full = torques.get(body) ?? 0;
+  const speed = speedOf(body);
   const [value, unit] = torque(full);
-  const root = train.root?.arbor;
-  const r = train.ratio(arborId);
+  const { root } = home;
   return (
     <>
       {period !== null ? (
         <Fact label="One turn takes">{duration(period)}</Fact>
       ) : speed === 0 ? null : (
-        <Fact label="Speed under load">{significant(Math.abs(speed * r))} rpm</Fact>
+        <Fact label="Speed under load">{significant(Math.abs(speed))} rpm</Fact>
       )}
-      {root && root.id !== arborId && (
-        <Fact label={`Turns per turn of ${root.name}`}>{significant(Math.abs(r))}</Fact>
+      {root.id !== body && !train.dependsOnLoad(body) && (
+        <Fact label={`Turns per turn of ${nameOf(design, root.id)}`}>
+          {significant(Math.abs(train.ratio(body)))}
+        </Fact>
       )}
       {full !== 0 && (
         <Fact label="Torque">
@@ -560,8 +608,9 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
         )}
       </Block>
       <Block title="Motion">
-        <Motion design={design} arborId={arbor.id} />
+        <Motion design={design} body={arbor.id} />
       </Block>
+      <ArborDetails design={design} id={arbor.id} />
       <Block title="On this arbor">
         {carried.length === 0 && <p className="none">Nothing yet. Pick a gear above and click this arbor.</p>}
         <ul className="links">
@@ -579,24 +628,12 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
   );
 }
 
-const KIND_NAMES: Record<Part['kind'], string> = {
-  gear: 'Gear',
-  motor: 'Motor',
-  spring: 'Mainspring',
-  weight: 'Weight',
-  brake: 'Load',
-  escapement: 'Escapement',
-  hand: 'Hand',
-  planetary: 'Planetary gears',
-};
-
 function PartPanel({ design, part }: { design: Design; part: Part }) {
   const { edit, select } = useStore();
   const arbor = design.arbors.find((a) => a.id === part.arborId);
   const kit = KITS[design.kind];
   if (!arbor) return null;
   const change = (patch: Partial<Part>) => edit(updatePart(design, part.id, patch));
-  const fine = { unit: 'mm', step: kit.step * 5, min: kit.step };
   const height = (
     <NumberField
       {...{ label: arbor.lying ? 'Along its arbor' : 'Height of its middle', value: part.at, unit: 'mm' }}
@@ -606,7 +643,7 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
   const kind =
     part.kind === 'gear'
       ? `${GEAR_TYPES[part.type].name}${part.type === 'worm' ? '' : ' gear'}`
-      : KIND_NAMES[part.kind];
+      : specOf(part).label;
   return (
     <>
       <Head design={design} id={part.id} kind={kind} />
@@ -615,13 +652,13 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
         <GearFields {...{ design, gear: part, change, height }} />
       ) : (
         <Block title="Settings">
-          <Settings {...{ design, part, change, fine }} />
+          <PartFields design={design} part={part} />
           {height}
         </Block>
       )}
       <Position design={design} arbor={arbor} />
       <Block title="Motion">
-        <Motion design={design} arborId={part.arborId} />
+        <Motion design={design} body={bodyOf(part)} />
         <button type="button" className="link" onClick={() => select(arbor.id)}>
           Go to {arbor.name}
         </button>
@@ -639,11 +676,10 @@ function GearFields(props: {
 }) {
   const { design, gear, change, height } = props;
   const { edit, select } = useStore();
-  const { train, torques } = analyse(design);
+  const { train } = analyse(design);
   const kit = KITS[design.kind];
   const worm = gear.type === 'worm';
   const contacts = train.contacts.filter((c) => c.a.id === gear.id || c.b.id === gear.id);
-  const load = toothLoad(gear, torques.get(gear.arborId) ?? 0);
   const modules = kit.modules.includes(gear.module)
     ? kit.modules
     : [...kit.modules, gear.module].sort((a, b) => a - b);
@@ -765,6 +801,11 @@ function GearFields(props: {
           onChange={(width) => change({ width })}
         />
         {height}
+        <Check
+          label="Runs loose on its arbor"
+          checked={gear.loose === true}
+          onChange={(loose) => change({ loose })}
+        />
         <SelectField
           label="Material"
           value={gear.material}
@@ -792,266 +833,9 @@ function GearFields(props: {
           </button>
         )}
       </Block>
-      {load.stress > 0 && (
-        <Block title="Strength">
-          <Fact label="Force on a tooth">
-            {load.force < 0.1 ? `${significant(load.force * 1000)} mN` : `${significant(load.force)} N`}
-          </Fact>
-          <Fact label="Bending stress">{significant(load.stress)} MPa</Fact>
-          <Fact label="Safety" bad={load.safety < 1.5}>
-            {load.safety > 100 ? 'over 100' : `${fixed(load.safety, 1)} times`}
-          </Fact>
-        </Block>
-      )}
+      <GearDetails design={design} id={gear.id} />
     </>
   );
-}
-
-const BEATS = [14400, 18000, 19800, 21600, 25200, 28800, 36000];
-
-/** The numbers that belong to each kind of part. */
-function Settings(props: {
-  design: Design;
-  part: Exclude<Part, GearPart>;
-  change: (patch: Partial<Part>) => void;
-  fine: { unit: string; step: number; min: number };
-}) {
-  const { part, change, fine } = props;
-  const micro = props.design.kind === 'watch';
-  switch (part.kind) {
-    case 'motor':
-      return (
-        <>
-          <NumberField
-            label="Speed without load"
-            value={part.rpm}
-            unit="rpm"
-            min={1}
-            max={60000}
-            step={50}
-            onChange={(rpm) => change({ rpm })}
-          />
-          <NumberField
-            label="Torque when held still"
-            value={part.torque}
-            unit="N·m"
-            min={0.001}
-            step={0.1}
-            onChange={(t) => change({ torque: t })}
-          />
-        </>
-      );
-    case 'brake':
-      return (
-        <NumberField
-          label="Torque it needs"
-          value={part.torque}
-          unit="N·m"
-          min={0}
-          step={0.5}
-          onChange={(t) => change({ torque: t })}
-        />
-      );
-    case 'spring':
-      return (
-        <>
-          <NumberField
-            {...{
-              label: 'Torque when wound',
-              value: part.torque * 1000,
-              unit: 'mN·m',
-              min: 0.01,
-              max: 1e5,
-              step: micro ? 0.5 : 10,
-            }}
-            onChange={(t) => change({ torque: t / 1000 })}
-          />
-          <NumberField
-            label="Turns until empty"
-            value={part.turns}
-            min={0.5}
-            max={50}
-            step={0.5}
-            onChange={(turns) => change({ turns })}
-          />
-          <NumberField
-            label="Torque left at the end"
-            value={part.fade * 100}
-            unit="%"
-            min={10}
-            max={100}
-            step={5}
-            onChange={(f) => change({ fade: f / 100 })}
-          />
-          <NumberField
-            label="Barrel radius"
-            value={part.radius}
-            {...fine}
-            onChange={(radius) => change({ radius })}
-          />
-          <NumberField
-            label="Barrel height"
-            value={part.height}
-            {...fine}
-            onChange={(height) => change({ height })}
-          />
-        </>
-      );
-    case 'weight':
-      return (
-        <>
-          <NumberField
-            label="Mass"
-            value={part.mass}
-            unit="kg"
-            min={0.01}
-            step={0.1}
-            onChange={(mass) => change({ mass })}
-          />
-          <NumberField
-            label="Drum radius"
-            value={part.drum}
-            {...fine}
-            onChange={(drum) => change({ drum })}
-          />
-          <NumberField
-            label="Drop"
-            value={part.drop}
-            unit="mm"
-            min={10}
-            step={50}
-            onChange={(drop) => change({ drop })}
-          />
-        </>
-      );
-    case 'hand':
-      return (
-        <NumberField label="Length" value={part.length} {...fine} onChange={(length) => change({ length })} />
-      );
-    case 'planetary':
-      return (
-        <>
-          <NumberField
-            label="Sun teeth"
-            value={part.sun}
-            whole
-            buttons
-            min={10}
-            max={100}
-            onChange={(sun) => change({ sun })}
-          />
-          <NumberField
-            label="Planet teeth"
-            value={part.planet}
-            whole
-            buttons
-            min={10}
-            max={100}
-            onChange={(planet) => change({ planet })}
-          />
-          <Fact label="Ring teeth">{ringOfPlanetary(part)}</Fact>
-          <NumberField
-            label="Planets"
-            value={part.planets}
-            whole
-            buttons
-            min={2}
-            max={6}
-            onChange={(planets) => change({ planets })}
-          />
-          <Fact label="Reduction">{ratio(1 + ringOfPlanetary(part) / part.sun)}</Fact>
-          <NumberField
-            label="Module"
-            value={part.module}
-            unit="mm"
-            min={0.2}
-            max={10}
-            step={0.5}
-            onChange={(module) => change({ module })}
-          />
-          <NumberField label="Width" value={part.width} {...fine} onChange={(width) => change({ width })} />
-        </>
-      );
-    case 'escapement': {
-      const beats = Math.round(part.hz * 7200);
-      return (
-        <>
-          <NumberField
-            label="Escape wheel teeth"
-            value={part.teeth}
-            whole
-            buttons
-            min={10}
-            max={40}
-            onChange={(teeth) => change({ teeth })}
-          />
-          <NumberField
-            label="Escape wheel radius"
-            value={part.radius}
-            {...fine}
-            onChange={(radius) => change({ radius })}
-          />
-          {part.type === 'lever' ? (
-            <>
-              <SelectField
-                label="Beats per hour"
-                value={beats}
-                options={(BEATS.includes(beats) ? BEATS : [...BEATS, beats]).map((b) => ({
-                  value: b,
-                  label: fixed(b, 0),
-                }))}
-                onChange={(b) => change({ hz: b / 7200 })}
-              />
-              <NumberField
-                label="Balance radius"
-                value={part.balanceRadius}
-                {...fine}
-                onChange={(balanceRadius) => change({ balanceRadius })}
-              />
-              <NumberField
-                label="Balance height"
-                value={part.balanceAt}
-                unit="mm"
-                step={fine.step}
-                onChange={(balanceAt) => change({ balanceAt })}
-              />
-              <NumberField
-                label="Direction to the lever"
-                value={part.direction}
-                unit="°"
-                step={5}
-                onChange={(direction) => change({ direction })}
-              />
-              <NumberField
-                label="Direction to the balance"
-                value={part.balanceDirection}
-                unit="°"
-                step={5}
-                onChange={(balanceDirection) => change({ balanceDirection })}
-              />
-            </>
-          ) : (
-            <>
-              <NumberField
-                label="Pendulum length"
-                value={part.pendulum}
-                unit="mm"
-                min={20}
-                step={1}
-                onChange={(pendulum) => change({ pendulum })}
-              />
-              <NumberField
-                label="Bob radius"
-                value={part.bob}
-                {...fine}
-                onChange={(bob) => change({ bob })}
-              />
-            </>
-          )}
-        </>
-      );
-    }
-  }
 }
 
 // ---------------------------------------------------------------- several things, groups

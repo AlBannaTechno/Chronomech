@@ -1,0 +1,12 @@
+import { specOf } from '../engine/parts';
+import { useStore } from './store';
+
+/** A click on something that can be operated, such as a shifter. While the design runs, it moves. */
+export function press(id: string | null): boolean {
+  const { design, running, tool, edit } = useStore.getState();
+  const part = running && tool === 'select' ? design.parts.find((p) => p.id === id) : undefined;
+  const pressed = part && specOf(part).press?.(part, design);
+  if (!part || !pressed) return false;
+  edit(pressed, [part.id]);
+  return true;
+}

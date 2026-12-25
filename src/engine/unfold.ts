@@ -1,5 +1,5 @@
 import { lyingSpan } from './compose';
-import { type Arbor, type Design, halfHeight, KITS, type Part, type Plate, partsOn, reach } from './design';
+import { type Arbor, type Design, halfHeight, KITS, type Part, type Plate, reach } from './design';
 import { mainPlate, type Staff } from './frame';
 import { plateDistance, plateReach } from './outline';
 import type { Train } from './train';
@@ -39,7 +39,7 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
   const kit = KITS[design.kind];
   const partsFor = (s: Staff) => {
     const [owner, role] = s.id.split('/');
-    if (!role) return partsOn(design, s.id).filter((p) => p.kind !== 'planetary' || p.arborId === s.id);
+    if (!role) return design.parts.filter((p) => p.arborId === s.id);
     return design.parts.filter((p) => p.id === owner);
   };
   const spots = new Map<string, number>();
@@ -106,7 +106,7 @@ export function unfold(design: Design, train: Train, staffs: Staff[], straight: 
     .filter((a) => a.lying)
     .map((arbor): Beam => {
       const { from, to } = lyingSpan(design, arbor);
-      const parts = partsOn(design, arbor.id);
+      const parts = design.parts.filter((p) => p.arborId === arbor.id);
       if (straight) return { arbor, x: arbor.x, turn: arbor.lying?.angle ?? 0, from, to, parts };
       // Laid out one after the other, each at its full length.
       const [low, high] = [

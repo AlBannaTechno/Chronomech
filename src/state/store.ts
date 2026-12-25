@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { type GearSettings, gearSettings } from '../engine/compose';
-import { type Design, emptyDesign, type GearType, type Kind, type Point } from '../engine/design';
+import { type Design, emptyDesign, type GearType, type Kind, type Part, type Point } from '../engine/design';
 import type { ClockReading } from '../engine/regulator';
 import type { Reading } from '../engine/train';
 import { freeName, loadCurrent, newId, saveDesign, storeCurrent } from './designs';
@@ -13,15 +13,11 @@ export type Tool =
   | 'bridge'
   | 'arbor'
   | 'gear'
-  | 'planetary'
-  | 'spring'
-  | 'weight'
-  | 'motor'
-  | 'escapement'
-  | 'brake'
   | 'hands'
   | 'seconds'
-  | 'measure';
+  | 'measure'
+  /** Puts a part of this kind on an arbor. */
+  | Exclude<Part['kind'], 'hand'>;
 export type ViewName = 'all' | 'plan' | 'section' | 'model' | 'table';
 /** How plates and bridges are shown, because they cover the wheels. */
 export type Cover = 'solid' | 'clear' | 'hidden';

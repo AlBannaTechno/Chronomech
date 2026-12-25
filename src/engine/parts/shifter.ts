@@ -32,6 +32,13 @@ export function beside(design: Design, p: ShifterPart): { [side in '-1' | '1']?:
   return found;
 }
 
+/** How far the sleeve stands from its middle, until its dogs fill the gaps of the gear. */
+export function slideOf(design: Design, p: ShifterPart): number {
+  const gear = p.position === 0 ? undefined : beside(design, p)[p.position];
+  if (!gear) return 0;
+  return p.position * Math.max(0, Math.abs(gear.at - p.at) - gear.width / 2 - p.width / 2);
+}
+
 /** Room for a new layer at a height: everything above it goes up, so all that fitted still fits. */
 export function insertLayer(design: Design, z: number, by: number): Design {
   const lying = new Set(design.arbors.filter((a) => a.lying).map((a) => a.id));

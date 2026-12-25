@@ -1,24 +1,15 @@
 import { type PointerEvent, useMemo, useState } from 'react';
 import { updateArbor, updatePart, updatePlate } from '../engine/compose';
-import {
-  type Design,
-  type GearPart,
-  halfHeight,
-  KITS,
-  type Part,
-  type Plate,
-  type Point,
-  reach,
-  wormRadius,
-} from '../engine/design';
+import { type Design, KITS, type Plate, type Point, reach } from '../engine/design';
 import { rangeOf, top } from '../engine/frame';
-import { PINION, pitchRadius } from '../engine/gear';
-import { type Beam, type Column, heightsOf, unfold, widthOf } from '../engine/unfold';
+import { type Beam, type Column, heightsOf, unfold } from '../engine/unfold';
 import { analyse } from '../state/analysis';
+import { press } from '../state/press';
 import { useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
 import { FILL } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
+import { CutOf, drawingOf } from './parts';
 
 interface Drag {
   id: string;
@@ -91,7 +82,10 @@ export function Section() {
   const up = (e: PointerEvent<SVGSVGElement>) => {
     const { draft } = useStore.getState();
     if (drag?.active && draft) edit(draft, [drag.id]);
-    else if (e.button === 0) select(idAt(e) ?? drag?.id ?? null, e.shiftKey);
+    else if (e.button === 0) {
+      const id = idAt(e) ?? drag?.id ?? null;
+      if (e.shiftKey || !press(id)) select(id, e.shiftKey);
+    }
     setDrag(null);
   };
 
@@ -160,7 +154,7 @@ export function Section() {
           <ColumnInk key={c.staff.id} design={design} column={c} pane={pane} state={state} />
         ))}
         {sheet.beams.map((b) => (
-          <BeamInk key={b.arbor.id} beam={b} pane={pane} state={state} />
+          <BeamInk key={b.arbor.id} design={design} beam={b} pane={pane} state={state} />
         ))}
         {selected && <Selected design={design} pane={pane} id={selected} columns={sheet.columns} />}
         {names(sheet.columns, eye.k).map(({ column, text, row }) => {
@@ -218,7 +212,7 @@ function names(columns: Column[], k: number) {
 }
 
 function ColumnInk(props: { design: Design; column: Column; pane: Pane; state: (id: string) => string }) {
-  const { column, pane, state } = props;
+  const { design, column, pane, state } = props;
   const { staff } = column;
   const { k } = pane.eye;
   const at = (dx: number, z: number): Point => pane.project({ x: column.x + dx, y: z });
@@ -238,7 +232,7 @@ function ColumnInk(props: { design: Design; column: Column; pane: Pane; state: (
       </g>
       {column.parts.map((p) => (
         <g key={p.id} data-id={p.id} className={`part ${state(p.id)}`}>
-          <Side part={p} column={column} pane={pane} />
+          <CutOf {...{ part: p, design, staff, x: column.x, pane }} />
         </g>
       ))}
       <path
@@ -251,7 +245,8 @@ function ColumnInk(props: { design: Design; column: Column; pane: Pane; state: (
 }
 
 /** An arbor that lies flat, from the side. Turned towards the viewer, only its end is left to see. */
-function BeamInk({ beam, pane, state }: { beam: Beam; pane: Pane; state: (id: string) => string }) {
+function BeamInk(props: { design: Design; beam: Beam; pane: Pane; state: (id: string) => string }) {
+  const { design, beam, pane, state } = props;
   const { arbor, x, turn, from, to, parts } = beam;
   const z = arbor.lying?.z ?? 0;
   const [along, across] = [Math.cos((turn * Math.PI) / 180), Math.abs(Math.sin((turn * Math.PI) / 180))];
@@ -259,7 +254,7 @@ function BeamInk({ beam, pane, state }: { beam: Beam; pane: Pane; state: (id: st
     const ends = [x + low * along, x + high * along];
     const a = pane.project({ x: Math.min(...ends) - r * across, y: z + r });
     const width = (Math.abs(high - low) * Math.abs(along) + 2 * r * across) * pane.eye.k;
-    return <rect x={a.x} y={a.y} width={width} height={2 * r * pane.eye.k} fill={fill} />;
+    return <rect key={`${low} ${r}`} x={a.x} y={a.y} width={width} height={2 * r * pane.eye.k} fill={fill} />;
   };
   const p = pane.project({ x: x + ((from + to) / 2) * along, y: z - Math.max(0, ...parts.map(reach)) });
   return (
@@ -269,110 +264,15 @@ function BeamInk({ beam, pane, state }: { beam: Beam; pane: Pane; state: (id: st
       </g>
       {parts.map((part) => (
         <g key={part.id} data-id={part.id} className={`part ${state(part.id)}`}>
-          {box(
-            part.at - (part.kind === 'brake' ? 3 : halfHeight(part)),
-            part.at + (part.kind === 'brake' ? 3 : halfHeight(part)),
-            reach(part),
-            part.kind === 'gear' ? FILL[part.material] : part.kind === 'motor' ? '#c9c0b5' : FILL.steel,
-          )}
+          {drawingOf(part)
+            .bars(part, design)
+            .map((b) => box(part.at + b.low, part.at + b.high, b.r, b.fill))}
         </g>
       ))}
       <text className="foot" x={p.x} y={p.y + 18} textAnchor="middle">
         {arbor.name}
       </text>
     </g>
-  );
-}
-
-/** One part, cut through its middle. */
-function Side({ part, column, pane }: { part: Part; column: Column; pane: Pane }) {
-  const { k } = pane.eye;
-  const { staff } = column;
-  const box = (half: number, low: number, high: number, fill: string, key = '') => {
-    const a = pane.project({ x: column.x - half, y: high });
-    return (
-      <rect
-        key={`${key}${low}`}
-        x={a.x}
-        y={a.y}
-        width={2 * half * k}
-        height={Math.max(1.5, (high - low) * k)}
-        fill={fill}
-      />
-    );
-  };
-  const { low, high } = heightsOf(part);
-  switch (part.kind) {
-    case 'gear':
-      return <GearSide gear={part} column={column} pane={pane} />;
-    case 'escapement': {
-      if (staff.id.endsWith('/balance')) {
-        const half = 0.08 * part.balanceRadius;
-        return (
-          <>
-            {box(
-              part.balanceRadius,
-              part.balanceAt - half * 0.4,
-              part.balanceAt + half * 0.4,
-              FILL.brass,
-              'arm',
-            )}
-            {[-1, 1].map((side) => {
-              const a = pane.project({
-                x: column.x + side * part.balanceRadius * 0.94 - part.balanceRadius * 0.06,
-                y: part.balanceAt + half,
-              });
-              return (
-                <rect
-                  key={side}
-                  x={a.x}
-                  y={a.y}
-                  width={part.balanceRadius * 0.12 * k}
-                  height={2 * half * k}
-                  fill={FILL.brass}
-                />
-              );
-            })}
-          </>
-        );
-      }
-      return box(widthOf(part, staff), low, high, staff.id.endsWith('/lever') ? '#cfa39b' : FILL.steel);
-    }
-    case 'hand':
-      return box(Math.min(part.length, pane.size.width), part.at - 0.4 / k, part.at + 0.4 / k, '#5b7285');
-    case 'motor':
-      return box(33, low, high, '#c9c0b5');
-    case 'brake':
-      return box(50, part.at - 2, part.at + 2, FILL.steel);
-    case 'planetary':
-      return box(widthOf(part, staff), low, high, FILL.nickel);
-    default:
-      return box(widthOf(part, staff), low, high, FILL.brass);
-  }
-}
-
-function GearSide({ gear, column, pane }: { gear: GearPart; column: Column; pane: Pane }) {
-  const { k } = pane.eye;
-  const r = gear.type === 'worm' ? wormRadius(gear) : widthOf(gear, column.staff);
-  const { low, high } = heightsOf(gear);
-  const a = pane.project({ x: column.x - r, y: high });
-  const pitch = pitchRadius(gear);
-  const height = (high - low) * k;
-  const teeth =
-    (gear.type === 'internal' ? 4 : gear.profile === 'watch' && gear.teeth <= PINION ? 2.4 : 2.2) *
-    gear.module *
-    k;
-  return (
-    <>
-      <rect x={a.x} y={a.y} width={2 * r * k} height={height} fill={FILL[gear.material]} />
-      {/* The toothed rims at both ends, as they are cut in a section. */}
-      <rect className="teeth" x={a.x} y={a.y} width={teeth} height={height} />
-      <rect className="teeth" x={a.x + 2 * r * k - teeth} y={a.y} width={teeth} height={height} />
-      {[-1, 1].map((side) => {
-        const x = pane.project({ x: column.x + side * pitch, y: 0 }).x;
-        return <path key={side} className="pitch" d={`M${x} ${a.y - 5}V${a.y + height + 5}`} />;
-      })}
-    </>
   );
 }
 

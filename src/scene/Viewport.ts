@@ -14,6 +14,7 @@ import {
 } from 'three/webgpu';
 import type { Design } from '../engine/design';
 import { analyse } from '../state/analysis';
+import { press } from '../state/press';
 import { type Angle, useStore } from '../state/store';
 import { DesignView } from './DesignView';
 import { buildStudio, FLOOR_Y, type Studio } from './studio';
@@ -280,7 +281,8 @@ export class Viewport {
         raycaster.setFromCamera(at, this.camera);
         const { select, set } = useStore.getState();
         set({ tool: 'select' });
-        select(this.view?.pick(raycaster) ?? null, e.shiftKey);
+        const id = this.view?.pick(raycaster) ?? null;
+        if (e.shiftKey || !press(id)) select(id, e.shiftKey);
       },
       { signal },
     );

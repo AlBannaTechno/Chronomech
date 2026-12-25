@@ -477,6 +477,29 @@ input.naming:not(:hover, :focus) {
   background: var(--chosen);
   border-color: var(--petrol);
 }
+.switch {
+  padding: 2px 0;
+}
+.switch legend {
+  color: var(--quiet);
+  padding: 0;
+}
+.switch .quick button {
+  height: 28px;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more summary {
+  min-height: 28px;
+  line-height: 28px;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.more summary:hover {
+  color: inherit;
+}
 .lot + .lot {
   margin-top: 6px;
   padding-top: 6px;
