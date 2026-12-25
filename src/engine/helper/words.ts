@@ -142,14 +142,7 @@ export const OTHERS: Beyond[] = [
 
 /** Things that belong to a watch, a clock or a gearbox, and that the helper leaves out. */
 export const EXTRAS: Beyond[] = [
-  { is: /\balarm\b/, text: 'An alarm' },
-  { is: /\b(chronograph|stop ?watch)\b/, text: 'A chronograph' },
   { is: /\b(cuckoo)\b/, text: 'A cuckoo' },
-  { is: /\b(chimes?|chiming|strikes?|striking|bells?|gong|repeater)\b/, text: 'Striking the hours' },
-  {
-    is: /\b(perpetual|annual|full|triple) (calendar|date)\b/,
-    text: 'A calendar that knows the length of the months',
-  },
   { is: /\b(day of (the )?week|weekdays?)\b/, text: 'The day of the week' },
   { is: /\b(gmt|world time|(second|two|dual|2) time ?zones?|time ?zones?)\b/, text: 'A second time zone' },
   { is: /\b24 hour (dial|hand|display|face)\b/, text: 'A dial for 24 hours' },

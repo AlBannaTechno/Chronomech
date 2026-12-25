@@ -68,11 +68,15 @@ const CHOICES: Partial<Record<Key, { label: string; options: { value: string; la
 };
 const CHECKS: Partial<Record<Key, string>> = {
   ...{ seconds: 'Seconds hand', date: 'Date', moon: 'Moon', reserve: 'Power reserve' },
-  ...{ automatic: 'Winds itself', tourbillon: 'Tourbillon' },
+  ...{ automatic: 'Winds itself', tourbillon: 'Tourbillon', stopwatch: 'Chronograph (stopwatch)' },
+  ...{ strikes: 'Strikes the hours', alarm: 'Alarm', perpetual: 'Perpetual calendar' },
   ...{ locks: 'Holds the load when the motor stops', quiet: 'Quiet', compact: 'As small as it can be' },
 };
-/** Lines of a gearbox that most people never think of. */
-const RARE: Key[] = ['gears', 'shafts', 'turning', 'quiet', 'compact', 'locks'];
+/** Lines that most people never think of. */
+const RARE: Key[] = [
+  ...(['gears', 'shafts', 'turning', 'quiet', 'compact', 'locks'] as const),
+  ...(['stopwatch', 'strikes', 'alarm', 'perpetual'] as const),
+];
 
 const ACROSS: Record<What, string> = {
   ...{ watch: 'Size', wall: 'Dial size', table: 'Dial size', gearbox: '' },
@@ -136,7 +140,8 @@ export function linesOf(asked: Wish): Line[] {
     const value = wish[key];
     const check = CHECKS[key];
     const choice = CHOICES[key];
-    if (check) lines.push({ ...base, type: 'check', label: check, value: value === true });
+    const label = key === 'strikes' && what === 'watch' ? 'Chimes the time when asked' : check;
+    if (label) lines.push({ ...base, type: 'check', label, value: value === true });
     else if (choice)
       lines.push({ ...base, ...choice, type: 'choice', value: typeof value === 'string' ? value : ANY });
     else if (typeof value === 'number') {

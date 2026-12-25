@@ -96,7 +96,7 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 
 ## Limits of the model
 
-- The helper makes watches, wall and table clocks, gearboxes, water mills and windmills, and reads English only. Gearboxes have one input, one output and one speed. Tower clocks, steam engines and the other machines are in the gallery.
+- The helper makes watches and clocks (also with chimes, an alarm, a stopwatch or a perpetual calendar), gearboxes, water mills and windmills, and reads English only. Gearboxes have one input, one output and one speed. Tower clocks, steam engines and the other machines are in the gallery.
 - A watch that is asked to run very long gets a mainspring stronger than a real one of that size. The helper says so, and how much wider its barrel would have to be.
 - One escapement in a train. Several motors can share one.
 - Bevel gears meet at a right angle, and worms cross at one.

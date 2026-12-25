@@ -24,6 +24,10 @@ const SHOWS: Partial<Record<Key, { what: string; is: (part: Part) => boolean }>>
   moon: { what: 'the moon', is: (p) => p.kind === 'moon' },
   reserve: { what: 'the power reserve', is: (p) => p.kind === 'reserve' },
   automatic: { what: 'a rotor', is: (p) => p.kind === 'rotor' },
+  stopwatch: { what: 'the chronograph', is: (p) => p.kind === 'chronograph' },
+  perpetual: { what: 'the perpetual calendar', is: (p) => p.kind === 'perpetual' },
+  strikes: { what: 'the chimes', is: (p) => p.kind === 'strike' || p.kind === 'repeater' },
+  alarm: { what: 'the alarm', is: (p) => p.kind === 'alarm' },
 };
 
 /** Asked for and not there. */
@@ -49,15 +53,21 @@ export function titleOf(wish: Wish): string {
     case 'watch':
       return wish.tourbillon
         ? 'Tourbillon'
-        : wish.automatic
-          ? 'Automatic watch'
-          : wish.moon
-            ? 'Moon watch'
-            : 'Hand watch';
+        : wish.stopwatch
+          ? 'Chronograph'
+          : wish.perpetual
+            ? 'Calendar watch'
+            : wish.strikes
+              ? 'Repeater'
+              : wish.automatic
+                ? 'Automatic watch'
+                : wish.moon
+                  ? 'Moon watch'
+                  : 'Hand watch';
     case 'wall':
-      return 'Wall clock';
+      return wish.strikes ? 'Chiming wall clock' : wish.alarm ? 'Alarm clock' : 'Wall clock';
     case 'table':
-      return 'Table clock';
+      return wish.strikes ? 'Chiming table clock' : wish.alarm ? 'Alarm clock' : 'Table clock';
     case 'gearbox':
       return `Gearbox ${many(wish.input as number)} to ${many(wish.output as number)} rpm`;
     case 'watermill':
@@ -72,6 +82,12 @@ const YIELDS: { key: Key; text: string }[] = [
   { key: 'size', text: 'It did not work in the size you wanted, so it has a usual one.' },
   { key: 'reserve', text: 'There was no room for the power reserve.' },
   { key: 'moon', text: 'There was no room for the moon.' },
+  { key: 'date', text: 'There was no room for the date.' },
+  { key: 'automatic', text: 'There was no room for the rotor, so it is wound by hand.' },
+  { key: 'alarm', text: 'There was no room for the alarm.' },
+  { key: 'strikes', text: 'There was no room for the chimes.' },
+  { key: 'perpetual', text: 'There was no room for the perpetual calendar.' },
+  { key: 'stopwatch', text: 'There was no room for the chronograph.' },
   { key: 'beats', text: 'It did not work with that beat, so it has a usual one.' },
   { key: 'compact', text: 'It could not be made smaller than usual.' },
   { key: 'turning', text: 'The output could not be made to turn that way.' },

@@ -22,6 +22,12 @@ export interface Wish {
   moon?: boolean;
   /** A hand that shows how long it still runs. */
   reserve?: boolean;
+  /** Sounds the hours by itself. A watch does so when it is asked. */
+  strikes?: boolean;
+  alarm?: boolean;
+  /** Date, month and leap year, right until 2100. */
+  perpetual?: boolean;
+  stopwatch?: boolean;
   automatic?: boolean;
   tourbillon?: boolean;
   /** Gearboxes: speeds in rpm, and the torque that the output has to give, N·m. */
@@ -48,9 +54,12 @@ export type Key = Exclude<keyof Wish, 'what'>;
 
 /** Which lines each kind of machine has, the most important ones first. */
 export const LINES: Record<What, Key[]> = {
-  watch: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve', 'automatic', 'tourbillon'],
-  wall: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve'],
-  table: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve'],
+  watch: [
+    ...(['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve', 'automatic', 'tourbillon'] as const),
+    ...(['stopwatch', 'perpetual', 'strikes', 'alarm'] as const),
+  ],
+  wall: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve', 'strikes', 'alarm', 'perpetual'],
+  table: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve', 'strikes', 'alarm', 'perpetual'],
   gearbox: [
     'input',
     'output',
@@ -90,7 +99,7 @@ const CHOICES: Partial<Record<Key, readonly string[]>> = {
 };
 const FLAGS: Key[] = [
   ...(['seconds', 'date', 'moon', 'reserve', 'automatic', 'tourbillon'] as const),
-  ...(['locks', 'quiet', 'compact'] as const),
+  ...(['stopwatch', 'perpetual', 'strikes', 'alarm', 'locks', 'quiet', 'compact'] as const),
 ];
 export const isFlag = (key: Key) => FLAGS.includes(key);
 
@@ -125,7 +134,8 @@ const usual = (w: Wish): Omit<Wish, 'what'> => {
         hours: 42,
         beats: w.tourbillon ? 28800 : w.automatic ? 28800 : 21600,
         size: 30,
-        seconds: true,
+        // The discs of a calendar and the hammers of a repeater need all the room behind the dial.
+        seconds: !(w.perpetual || w.strikes || w.alarm),
       };
     case 'wall':
       return { hours: 192, beats: 7200, size: 240, seconds: w.beats === 3600 };
@@ -153,6 +163,9 @@ export function settle(wish: Wish): Settled {
     ),
   ) as unknown as Wish;
   const filled = { ...usual(own), ...own };
+  // It shows the date itself, and a stopwatch is driven by the arbor of the seconds hand.
+  if (filled.perpetual) filled.date = false;
+  if (filled.stopwatch) filled.seconds = true;
   // A lift says how hard it is to turn, whatever else was said.
   if (filled.lift !== undefined) filled.load = hoistLoad(filled.lift);
   const chosen = new Set(LINES[own.what].filter((k) => own[k] === undefined && filled[k] !== undefined));

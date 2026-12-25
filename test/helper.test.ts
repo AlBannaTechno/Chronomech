@@ -22,6 +22,12 @@ const SENTENCES: [string, Wish][] = [
   ['gearbox from 3000 to 50 rpm for a heavy load', { what: 'gearbox', input: 3000, output: 50, power: 1000 }],
   ['something that turns twice as fast at a right angle', { what: 'gearbox', ratio: 2, shafts: 'corner' }],
   ['windmill that grinds grain', { what: 'windmill' }],
+  ['a wall clock that strikes the hours', { what: 'wall', strikes: true }],
+  ['an alarm clock with a date', { what: 'table', alarm: true, date: true }],
+  ['a stopwatch', { what: 'watch', stopwatch: true }],
+  ['automatic watch with a perpetual calendar', { what: 'watch', automatic: true, perpetual: true }],
+  ['a minute repeater', { what: 'watch', strikes: true }],
+  ['a clock without bells', { what: 'wall', strikes: false }],
   ['I want a hand-wound watch without a seconds hand', { what: 'watch', automatic: false, seconds: false }],
   [
     'A pocket watch with moon phase, date and power reserve',
@@ -108,6 +114,11 @@ function check(asked: Wish) {
     expect(design.parts.some((p) => p.kind === 'moon')).toBe(wish.moon === true);
     expect(design.parts.some((p) => p.kind === 'reserve')).toBe(wish.reserve === true);
     expect(design.parts.some((p) => p.kind === 'rotor')).toBe(wish.automatic === true);
+    const has = (...kinds: string[]) => design.parts.some((p) => kinds.includes(p.kind));
+    expect(has('strike', 'repeater')).toBe(wish.strikes === true);
+    expect(has('alarm')).toBe(wish.alarm === true);
+    expect(has('chronograph')).toBe(wish.stopwatch === true);
+    expect(has('perpetual')).toBe(wish.perpetual === true);
     expect(escapement.fixedTeeth !== undefined).toBe(wish.tourbillon === true);
     if (!wish.tourbillon)
       expect(hands.some((h) => h.kind === 'hand' && h.shows === 'second')).toBe(wish.seconds === true);
@@ -194,7 +205,7 @@ describe('reading', () => {
   });
 
   it('says what it leaves out, and is not sure when a number is left over', () => {
-    expect(read('alarm clock').notes.join()).toMatch(/alarm/);
+    expect(read('a clock with a cuckoo').notes.join()).toMatch(/cuckoo/);
     const odd = read('gearbox from 3000 rpm to 50 rpm with 7 whistles');
     expect(odd.sure).toBe(false);
     expect(odd.notes.join()).toContain('7 whistles');

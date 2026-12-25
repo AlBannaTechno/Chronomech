@@ -351,6 +351,9 @@ function beatsOf(length: number): number {
   );
 }
 
+/** What fits into one watch or clock together, for somebody who wants it all. */
+const EASY: Key[] = ['date', 'moon', 'reserve'];
+
 function timeWish(s: Sentence, wish: Wish, extras: string[]) {
   const watch = wish.what === 'watch';
   // How well it keeps time is not how long it runs.
@@ -395,6 +398,8 @@ function timeWish(s: Sentence, wish: Wish, extras: string[]) {
     /\b(with )?(all|every|full of|lots of|many) (the |possible )?(complications?|displays?|extras|functions|features)\b|\bwith everything\b|\b(very )?complicated\b/,
   );
   const flags: [Key, RegExp][] = [
+    // A plain calendar is a date, so the clever one is looked for first.
+    ['perpetual', /\b(perpetual|annual|full|triple) (calendar|date)\b/],
     ['date', /\b((big |large |small )?date( window| display)?|calendar|day of 1 month)\b/],
     ['moon', /\b(phases? of (the )?)?moon( ?phases?| display| hand)?\b/],
     [
@@ -402,10 +407,16 @@ function timeWish(s: Sentence, wish: Wish, extras: string[]) {
       /\b((power|running) reserve|reserve|how long (it|the watch|the clock) (still |will )?(runs?|goes|lasts?|has left))( (hand|display|indicator|gauge))?\b/,
     ],
     ['tourbillon', /\b(tourbillon|(turning|rotating) cage)\b/],
+    ['alarm', /\balarm( clock| watch)?\b|\bwakes? me( up)?\b/],
+    ['stopwatch', /\b(chronographs?|stop ?watch( function)?)\b/],
+    [
+      'strikes',
+      /\b((minute|quarter) repeater|repeater|(westminster )?chim(es?|ing)|(strikes?|striking|sounds?|rings?)( (on )?(the |every |each |a )?(full )?(hours?|quarters?|bells?|gongs?|time))*|bells?|gongs?)\b/,
+    ],
   ];
   for (const [key, pattern] of flags) {
     const said = flag(s, pattern);
-    if (said !== undefined || (all && key !== 'tourbillon'))
+    if (said !== undefined || (all && EASY.includes(key)))
       (wish as unknown as Record<string, boolean>)[key] = said ?? true;
   }
   if (all) wish.seconds = true;
@@ -422,6 +433,10 @@ function timeWish(s: Sentence, wish: Wish, extras: string[]) {
   if (wish.automatic && !watch) {
     delete wish.automatic;
     extras.push('Automatic winding needs a wrist that moves, so it is for watches only.');
+  }
+  if (wish.stopwatch && !watch) {
+    delete wish.stopwatch;
+    extras.push('A chronograph is for watches only.');
   }
   if (wish.tourbillon && !watch) {
     delete wish.tourbillon;
@@ -460,13 +475,16 @@ const KINDS: [What, RegExp][] = [
   ],
   [
     'table',
-    /\b(table|mantel|mantle|desk|shelf|bedside|carriage|bracket|small table) (clock|timepiece)\b|\bclock( [a-z]+){0,4} (table|desk|shelf|mantel|mantle|fireplace)\b/,
+    /\b(table|mantel|mantle|desk|shelf|bedside|carriage|bracket|small table|alarm) (clock|timepiece)\b|\bclock( [a-z]+){0,4} (table|desk|shelf|mantel|mantle|fireplace)\b/,
   ],
   [
     'wall',
     /\b((wall|grandfather|grandmother|longcase|long case|regulator|cuckoo|pendulum|hanging|kitchen) )?clock( [a-z]+){0,4} wall\b|\b(wall|grandfather|grandmother|longcase|long case|regulator|cuckoo|pendulum|hanging|kitchen) clock\b|\bregulator\b/,
   ],
-  ['watch', /\b((pocket|wrist|hand|dress|diver?s?) )?watch\b|\btourbillon\b/],
+  [
+    'watch',
+    /\b((pocket|wrist|hand|dress|diver?s?) )?watch\b|\btourbillon\b|\b(chronograph|stop ?watch|minute repeater)\b/,
+  ],
   ['wall', /\bclock\b/],
   [
     'gearbox',
@@ -591,7 +609,6 @@ export function read(text: string): Reading {
     // Speeds and belts are only something to miss on a gearbox, and "strikes" only on a clock.
     if (extra.is.test(s.rest) && !(extra.electric && kind.what === 'gearbox')) {
       while (s.take(extra.is));
-      if (/calendar/.test(extra.text)) wish.date = true;
       extras.push(`${extra.text} is not something that I can make, so I left it out.`);
     }
   }

@@ -8,7 +8,8 @@ Leave out every key that the sentence says nothing about. Do not guess numbers.
 "what" is one of ${WHATS.join(', ')}. When the sentence describes none of them, answer {"what": null}.
 Watches and clocks (watch, wall, table): "hours" it runs on one winding, "beats" an hour, "size" across in mm,
 and true or false for "seconds" (a seconds hand), "date", "moon", "reserve" (a hand that shows how long it still
-runs), and only for a watch "automatic" and "tourbillon".
+runs), "strikes" (chimes, strikes or repeats the hours), "alarm", "perpetual" (a perpetual calendar), and only for a
+watch "automatic", "tourbillon" and "stopwatch" (a chronograph).
 gearbox: "input" and "output" speeds in rpm, "ratio" (turns of the output for one turn of the input, only when a
 speed is missing), "load" (torque at the output in N·m), "power" in W, "lift" in kg, "gears" (one of
 ${GEARINGS.join(', ')}), "shafts" (one of ${SHAFTS.join(', ')}: side by side, in one line, around a corner), "turning"

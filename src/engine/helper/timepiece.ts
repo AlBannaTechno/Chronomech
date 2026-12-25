@@ -243,6 +243,14 @@ function movement(plan: Plan): Design {
     d.take(addHand(d.design, laid.arbors[plan.minute] as string, 'second'));
   if (wish.moon) d.part('moon', pipe);
   if (wish.reserve) gauge(d);
+  if (wish.stopwatch && plan.minute !== undefined && !caged)
+    d.part('chronograph', laid.arbors[plan.minute] as string);
+  if (wish.perpetual) d.part('perpetual', pipe);
+  if (wish.strikes) {
+    if (watch) d.part('repeater', pipe);
+    else d.part('strike', pipe, undefined, { quarters: 'melody' });
+  }
+  if (wish.alarm) d.part('alarm', pipe);
   if (watch) d.part('crown', first);
   if (wish.automatic) d.part('rotor', centre);
   return d.design;
