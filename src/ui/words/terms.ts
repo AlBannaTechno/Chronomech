@@ -37,7 +37,7 @@ export const TERMS: Term[] = [
   term(
     'Bearing',
     'The place where an arbor turns: a smooth hole in a plate, often lined with a red jewel in a watch.',
-    ['Turns in', 'Load on *'],
+    ['Turns in', 'Load on *', 'Pressure in the hole'],
     'pivot hole jewel support',
   ),
   term(
@@ -48,13 +48,13 @@ export const TERMS: Term[] = [
   ),
   term(
     'Bending of an arbor',
-    'How far the middle of the arbor gives way under the push of its gears. A thicker arbor bends much less.',
-    ['Bends by', 'Stress in it'],
+    'How far the arbor gives way under the push of its gears and belts, and how far one end turns against the other. A thicker arbor does both much less.',
+    ['Bends by', 'Stress in it', 'Twists by'],
     'deflection stiffness flex',
   ),
   term(
     'Bending stress',
-    'How hard the metal at the foot of a tooth is strained when the tooth is pushed. Wider or larger teeth bring it down. MPa is the unit.',
+    'How hard the metal at the foot of a tooth is strained when the tooth is pushed, shocks included. Wider or larger teeth bring it down. MPa is the unit.',
     [],
     'strength load tooth root mpa megapascal',
   ),
@@ -151,6 +151,12 @@ export const TERMS: Term[] = [
     'Two arbors are in line when one stands exactly over the other. The second hand of a watch over its hour hand is an example.',
     ['Keep in line with', 'End in line with the start'],
     'coaxial concentric same axis',
+  ),
+  term(
+    'Lasts',
+    'How long it runs before something gives way, when it is loaded as hard as the design can. It counts the hours that it runs each day. Real parts differ: some last three times as long, some only a third.',
+    ['This bearing lasts', 'Hours a day'],
+    'life lifetime durability fatigue wear years service strength break',
   ),
   term(
     'Loose gear',
@@ -271,7 +277,7 @@ export const TERMS: Term[] = [
   ),
   term(
     'Safety',
-    'How many times stronger the gear is than it needs to be. At 1 it is just strong enough, below that it can break. Aim for 1.5 or more. This is a first check, not a proof.',
+    'How many times its load a part could take and still last ten years. At 1 it just does, below that it gives way sooner. This is a first check, not a proof.',
     [],
     'strength factor break strong',
   ),
@@ -363,6 +369,12 @@ export const TERMS: Term[] = [
     'A row of gears that drive one another, from the source of power to the last arbor.',
     ['Pairs of gears', 'Trains'],
     'gear train chain row',
+  ),
+  term(
+    'Warmth of the oil',
+    'How hot a worm and its wheel get, since their teeth rub all the time. Above about 95 °C the oil soon spoils.',
+    [],
+    'temperature heat worm cooling',
   ),
   term(
     'X and Y',

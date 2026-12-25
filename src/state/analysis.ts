@@ -1,8 +1,8 @@
 import { type Design, isEngine } from '../engine/design';
-import { blocksOf, type Staff, staffsOf } from '../engine/frame';
+import { type Staff, staffsOf } from '../engine/frame';
 import { type Advice, adviceFor } from '../engine/join';
 import { fullTorques, type Issue, reviewOf } from '../engine/review';
-import { type Strength, strengthOf } from '../engine/strength';
+import { type Strength, strengthFor } from '../engine/strength';
 import { Train } from '../engine/train';
 
 export interface Analysis {
@@ -33,21 +33,12 @@ export function analyse(design: Design): Analysis {
   const issues = reviewOf(design, train);
   const motor = design.parts.find(isEngine);
   const staffs = staffsOf(design);
-  let strength: Strength | null = null;
   let advice: Advice | null | undefined;
   const made: Analysis = {
     ...{ train, issues, staffs, torques: fullTorques(design, train) },
     speed: motor ? train.steady(motor) : 0,
     speedOf: (body) => train.steadyOf(body),
-    strength: () => {
-      strength ??= strengthOf(design, train, (id) => {
-        const lying = design.arbors.find((a) => a.id === id && a.lying);
-        if (lying) return blocksOf(design, lying).map((at, i) => ({ at, name: `block ${i + 1}` }));
-        const bearings = staffs.find((s) => s.id === id)?.bearings ?? [];
-        return bearings.map((p) => ({ at: p.z + p.thickness / 2, name: p.name }));
-      });
-      return strength;
-    },
+    strength: () => strengthFor(design, train),
     advice: () => {
       if (advice === undefined) advice = adviceFor(design, train);
       return advice;

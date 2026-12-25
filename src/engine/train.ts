@@ -8,7 +8,6 @@ import {
   isEngine,
   isGear,
   isSource,
-  MATERIALS,
   type Part,
   type Point,
   type SourcePart,
@@ -66,40 +65,6 @@ export interface Reading {
   rpm: number;
   torque: number;
   power: number;
-}
-
-/** What a gear carries, for a given torque on its arbor. */
-export interface ToothLoad {
-  /** Force along the line of travel, N. */
-  force: number;
-  /** Bending stress at the foot of the tooth, MPa, by the Lewis formula. */
-  stress: number;
-  /** Allowed stress over actual stress. */
-  safety: number;
-}
-
-/** Lewis form factor for 20° full-depth teeth, by tooth count. */
-const LEWIS: [number, number][] = [
-  [6, 0.16],
-  [8, 0.2],
-  [10, 0.23],
-  [12, 0.245],
-  [14, 0.277],
-  [17, 0.303],
-  [20, 0.322],
-  [25, 0.34],
-  [30, 0.359],
-  [40, 0.389],
-  [60, 0.422],
-  [100, 0.447],
-  [300, 0.472],
-];
-export function formFactor(teeth: number): number {
-  const next = LEWIS.findIndex(([z]) => z >= teeth);
-  if (next === -1) return 0.48;
-  const [z1, y1] = LEWIS[next] as [number, number];
-  const [z0, y0] = LEWIS[Math.max(0, next - 1)] as [number, number];
-  return z1 === z0 ? y1 : y0 + ((y1 - y0) * (teeth - z0)) / (z1 - z0);
 }
 
 /** Bodies that hang together through joints of any kind, and move apart from all others. */
@@ -770,13 +735,6 @@ function meshOf(c: Contact): Joint {
     ],
     phase: (to, other) => (to === b ? phaseOfB(c, other) : phaseOfA(c, other)),
   };
-}
-
-/** Strength of the teeth of a gear that takes a torque, N·m. */
-export function toothLoad(gear: GearPart, torque: number): ToothLoad {
-  const force = (Math.abs(torque) * 1000) / pitchRadius(gear);
-  const stress = force / (gear.width * gear.module * formFactor(gear.teeth));
-  return { force, stress, safety: stress > 0 ? MATERIALS[gear.material].strength / stress : 1 / 0 };
 }
 
 /** Half a tooth, because a tooth has to meet a gap. The outline of a ring already starts with a gap. */

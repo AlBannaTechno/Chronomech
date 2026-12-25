@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { updatePlate } from '../src/engine/compose';
+import { updateArbor, updatePlate } from '../src/engine/compose';
 import { Hand, same } from './hand';
 
 const OAK = { material: 'oak' as const };
@@ -105,18 +105,19 @@ it('the gearbox of the wind turbine by hand', () => {
     h.design = updatePlate(h.design, id, IRON);
   };
   housing();
-  const helical = { type: 'helical', ...STEEL } as const;
-  const first = h.gear({ ...helical, teeth: 82, module: 12, width: 230 }, 0, 0);
+  const helical = { type: 'helical', material: 'case' } as const;
+  const first = h.gear({ ...helical, teeth: 82, module: 13, width: 230 }, 0, 0);
   const middle = h.beside(first, 0, { ...helical, teeth: 23, width: 230 });
-  const second = h.gear({ ...helical, teeth: 88, module: 8, width: 170 }, ...h.at(middle));
+  const second = h.gear({ ...helical, teeth: 88, module: 9, width: 170 }, ...h.at(middle));
   const fast = h.beside(second, 0, { ...helical, teeth: 22, width: 170 });
   h.selected = first;
   const stage = h.tool('planetary', 0, 0);
   h.set(stage, 'Sun teeth', 21);
   h.set(stage, 'Planet teeth', 39);
-  h.set(stage, 'Module', 10);
-  h.set(stage, 'Width', 230);
-  h.type(stage, { at: 760 });
+  h.set(stage, 'Module', 11);
+  h.set(stage, 'Width', 320);
+  h.set(stage, 'Material', 'case');
+  h.type(stage, { at: 820 });
   housing();
   const generator = h.tool('brake', ...h.at(fast));
   h.set(generator, 'Kind', 'generator');
@@ -127,6 +128,14 @@ it('the gearbox of the wind turbine by hand', () => {
   const planets = h.part(stage);
   h.selected = planets.kind === 'planetary' ? planets.outId : undefined;
   h.tool('turbine', 0, 0);
+  // The shafts as thick as the strength list asks, and of better steel.
+  const shaft = (id: string, diameter: number) => {
+    h.design = updateArbor(h.design, id, { diameter, material: 'alloy' });
+  };
+  shaft(h.part(first).arborId, 180);
+  shaft(h.part(middle).arborId, 190);
+  shaft(h.part(fast).arborId, 145);
+  if (planets.kind === 'planetary') shaft(planets.outId, 360);
   same(h, 'wind-turbine');
 });
 

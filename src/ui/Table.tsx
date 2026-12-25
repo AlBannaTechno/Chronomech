@@ -11,7 +11,6 @@ import {
 } from '../engine/design';
 import { pitchRadius } from '../engine/gear';
 import { periodOf } from '../engine/regulator';
-import { toothLoad } from '../engine/train';
 import { analyse } from '../state/analysis';
 import { useStore } from '../state/store';
 import { NumberField } from './Fields';
@@ -21,7 +20,8 @@ import { Known } from './Hint';
 /** All gears and arbors in numbers, the way they go to the workshop. */
 export function Table() {
   const { design, selection, select, edit } = useStore();
-  const { train, torques, staffs, speedOf } = analyse(design);
+  const { train, torques, staffs, speedOf, strength } = analyse(design);
+  const strong = strength().gears;
   const kit = KITS[design.kind];
   const gears = design.parts.filter(isGear);
   const mm = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
@@ -56,7 +56,7 @@ export function Table() {
           </thead>
           <tbody>
             {gears.map((g) => {
-              const { safety } = toothLoad(g, torques.get(g.arborId) ?? 0);
+              const safety = strong.get(g.id)?.safety;
               return (
                 <tr key={g.id} data-chosen={selection.includes(g.id)}>
                   <th scope="row">
@@ -84,7 +84,9 @@ export function Table() {
                   <td>{mm(g.at)}</td>
                   <td>{MATERIALS[g.material].name}</td>
                   <td>{nameOf(design, g.arborId)}</td>
-                  <td data-bad={safety < 1.5}>{safety > 100 ? 'over 100' : safety.toFixed(1)}</td>
+                  <td data-bad={safety !== undefined && safety < 1}>
+                    {safety === undefined ? '–' : safety > 100 ? 'over 100' : safety.toFixed(1)}
+                  </td>
                 </tr>
               );
             })}

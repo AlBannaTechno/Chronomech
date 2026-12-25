@@ -83,6 +83,8 @@ export interface Design {
   /** Plates, arbors and parts that are not shown, or that cannot be moved. */
   hidden: string[];
   locked: string[];
+  /** How long it runs each day, hours, to say when something wears out. */
+  hoursPerDay?: number;
 }
 
 export type Kind = 'watch' | 'clock' | 'machine' | 'large';
@@ -94,7 +96,9 @@ export interface Point {
   y: number;
 }
 
-export type MaterialId = 'brass' | 'steel' | 'bronze' | 'nickel' | 'titanium' | 'polymer' | 'iron' | 'oak';
+export type MaterialId =
+  | ('brass' | 'steel' | 'bronze' | 'nickel' | 'titanium' | 'polymer' | 'iron' | 'oak')
+  | ('carbon' | 'alloy' | 'case' | 'stainless');
 
 export interface Plate extends Point {
   id: string;
@@ -133,6 +137,8 @@ export interface Arbor extends Point {
   /** Ends, along the axis. Left out, it reaches from one plate that holds it to the next. */
   from?: number;
   to?: number;
+  /** What it is made of. Left out, the usual steel for this kind of design. */
+  material?: MaterialId;
 }
 
 export type GearType = 'spur' | 'helical' | 'internal' | 'bevel' | 'worm';
@@ -174,20 +180,23 @@ export interface Material {
   name: string;
   /** kg/m³ */
   density: number;
-  /** Bending stress a tooth takes for a long life, MPa. Typical handbook values, not those of one alloy. */
-  strength: number;
   tone: 'steel' | 'titanium' | 'bronze' | 'umber';
 }
 
+/** What each of them can bear is in `strong/metals.ts`. */
 export const MATERIALS: Record<MaterialId, Material> = {
-  brass: { name: 'Brass', density: 8450, strength: 80, tone: 'bronze' },
-  steel: { name: 'Hardened steel', density: 7850, strength: 300, tone: 'steel' },
-  bronze: { name: 'Bronze', density: 8800, strength: 120, tone: 'umber' },
-  nickel: { name: 'Nickel silver', density: 8700, strength: 110, tone: 'titanium' },
-  titanium: { name: 'Titanium', density: 4430, strength: 220, tone: 'titanium' },
-  polymer: { name: 'Polymer (POM)', density: 1410, strength: 28, tone: 'umber' },
-  iron: { name: 'Cast iron', density: 7200, strength: 60, tone: 'steel' },
-  oak: { name: 'Oak', density: 720, strength: 10, tone: 'umber' },
+  brass: { name: 'Brass', density: 8450, tone: 'bronze' },
+  steel: { name: 'Hardened steel', density: 7850, tone: 'steel' },
+  bronze: { name: 'Bronze', density: 8800, tone: 'umber' },
+  nickel: { name: 'Nickel silver', density: 8700, tone: 'titanium' },
+  titanium: { name: 'Titanium', density: 4430, tone: 'titanium' },
+  polymer: { name: 'Polymer (POM)', density: 1410, tone: 'umber' },
+  iron: { name: 'Cast iron', density: 7200, tone: 'steel' },
+  oak: { name: 'Oak', density: 720, tone: 'umber' },
+  carbon: { name: 'Plain steel (C45)', density: 7850, tone: 'steel' },
+  alloy: { name: 'Alloy steel (42CrMo4)', density: 7850, tone: 'steel' },
+  case: { name: 'Case-hardened steel', density: 7850, tone: 'steel' },
+  stainless: { name: 'Stainless steel', density: 7900, tone: 'steel' },
 };
 
 /** Sensible sizes to start from. A watch and a windmill differ by a factor of two hundred. */

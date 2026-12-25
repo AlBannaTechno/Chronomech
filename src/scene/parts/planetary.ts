@@ -3,6 +3,7 @@ import { type GearPart, type PlanetaryPart, ringOfPlanetary } from '../../engine
 import { STANDARD_PRESSURE_ANGLE } from '../../engine/gear';
 import { circle, spokeWindows } from '../../engine/outline';
 import { ringFor } from '../../engine/parts/planetary';
+import { metalsOf } from '../../engine/strong/sets';
 import { simulation } from '../../state/simulation';
 import { buildGear } from '../gears';
 import { rod } from '../hardware';
@@ -28,14 +29,15 @@ export const planetary: Builder<PlanetaryPart> = (p, { k, piece, bore, turning, 
     Object.assign(piece, { group: whole });
     return group;
   };
+  const metals = metalsOf(p);
   const orbit = (m * (p.sun + p.planet)) / 2;
   const pin = m * Math.min(p.planet, p.step ?? p.planet) * 0.14;
   // Stepped planets have one gear below, for the sun, and another one above, for the ring.
   const stepped = p.step !== undefined;
   const flat = stepped ? { width: width * 0.47 } : {};
-  const sun = cog(whole, p.sun, bore, flat);
+  const sun = cog(whole, p.sun, bore, { ...flat, material: metals.sun });
   const teeth = ringOfPlanetary(p);
-  const ring = cog(whole, teeth, 0, { ...flat, type: 'internal', material: 'nickel' });
+  const ring = cog(whole, teeth, 0, { ...flat, type: 'internal', material: metals.ring });
   if (stepped) {
     sun.position.z = -width / 4;
     ring.position.z = width / 4;
@@ -51,12 +53,12 @@ export const planetary: Builder<PlanetaryPart> = (p, { k, piece, bore, turning, 
     carrier.add(planet);
     const first = cog(planet, p.planet, pin, {
       ...flat,
-      material: 'brass',
+      material: metals.planet,
       width: width * (stepped ? 0.47 : 0.94),
     });
     if (p.step !== undefined) {
       first.position.z = -width / 4;
-      const second = cog(planet, p.step, pin, { ...flat, material: 'brass' });
+      const second = cog(planet, p.step, pin, { ...flat, material: metals.planet });
       second.position.z = width / 4;
       // Turned on its axle so that a tooth meets the gap of the ring that is nearest here.
       const past = a % (TAU / teeth);

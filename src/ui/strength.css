@@ -1,0 +1,53 @@
+/* What gives way first, and the buttons that help. */
+.wearing {
+  display: grid;
+  gap: 6px;
+}
+.wearing li > button {
+  display: block;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 4px;
+  text-align: left;
+}
+.wearing li > button:hover {
+  background: var(--hover);
+}
+.wearing b {
+  font: var(--strong);
+}
+.wearing [data-soon="true"] b {
+  color: var(--sienna);
+}
+.wearing small {
+  display: block;
+  font: var(--small);
+  color: var(--quiet);
+}
+.helps {
+  display: grid;
+  gap: 5px;
+  padding: 4px 0 6px;
+}
+.helps .act {
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: 5px 8px;
+  text-align: left;
+}
+.scale {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 12px 1fr 12px 1fr;
+  gap: 3px 6px;
+  align-items: center;
+}
+.legend .scale i {
+  grid-column: auto;
+  height: 12px;
+}
+.legend .scale span:last-child {
+  text-align: left;
+}

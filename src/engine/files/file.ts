@@ -84,6 +84,7 @@ function checked(value: unknown): Design {
   choice(design, 'kind', 'The design', Object.keys(KITS));
   choice(design, 'pose', 'The design', ['flat', 'upright']);
   const [plates, arbors, parts, groups] = [list('plates'), list('arbors'), list('parts'), list('groups')];
+  if (design.hoursPerDay !== undefined) number(design, 'hoursPerDay', 'The design', [0, 24]);
   const ids = new Set<string>();
   for (const thing of [...plates, ...arbors, ...parts, ...groups]) {
     const id = words(thing, 'id', 'A part');
@@ -115,6 +116,7 @@ function checked(value: unknown): Design {
     for (const key of ['x', 'y']) number(a, key, what, near);
     number(a, 'diameter', what, [1e-4, FAR]);
     choice(a, 'hold', what, ['pivots', 'post', 'sleeve']);
+    if (a.material !== undefined) choice(a, 'material', what, Object.keys(MATERIALS));
     for (const key of ['from', 'to']) if (a[key] !== undefined) number(a, key, what, near);
     if (a.on !== undefined && !has(arbors, a.on)) fail(`${what} rides on an arbor that is not there.`);
     if (a.lying === undefined) continue;
