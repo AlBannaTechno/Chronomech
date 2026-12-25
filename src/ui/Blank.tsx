@@ -1,6 +1,7 @@
 import { KITS, type Kind } from '../engine/design';
 import { usePanels } from '../state/panels';
 import { useStore } from '../state/store';
+import { Wishing } from './Helper';
 import { Icon, type IconName } from './Icon';
 
 const TEXT: Record<Kind, string> = {
@@ -65,6 +66,7 @@ export function NewDesign() {
         </header>
         <div>
           <Blanks focus />
+          <Wishing />
           <p className="none">
             {design.id
               ? `${design.name} stays under “Your designs” on the Home page.`

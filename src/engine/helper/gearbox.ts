@@ -8,7 +8,18 @@ import {
   updatePart,
   updatePlate,
 } from '../compose';
-import { arborOf, type Design, find, type GearPart, halfHeight, isGear, KITS, MATERIALS, type MaterialId, reach } from '../design';
+import {
+  arborOf,
+  type Design,
+  find,
+  type GearPart,
+  halfHeight,
+  isGear,
+  KITS,
+  MATERIALS,
+  type MaterialId,
+  reach,
+} from '../design';
 import { Drawing } from '../examples/drawing';
 import { type Answer, findTrains, type Pair } from '../finder';
 import { boundsOf } from '../frame';
@@ -17,7 +28,7 @@ import { layTrain } from '../layTrain';
 import { loadTorque } from '../parts/brake';
 import { MOTOR } from '../parts/motor';
 import { torqueOn, workOf } from '../strength';
-import { formFactor, toothLoad, Train } from '../train';
+import { formFactor, Train, toothLoad } from '../train';
 import { type Best, best, type Made, many, round } from './made';
 import { DRUM, type Gearing, type Wish } from './wish';
 
@@ -69,11 +80,15 @@ const thickness = (torque: number) =>
   Math.max(6, Math.ceil(((16000 * torque) / (Math.PI * SHAFT)) ** (1 / 3)));
 
 /** Smallest usual tooth size with which a gear carries a torque, mm. */
-function moduleFor(gears: { teeth: number; torque: number; rpm: number; material: MaterialId }[], wide = WIDE) {
+function moduleFor(
+  gears: { teeth: number; torque: number; rpm: number; material: MaterialId }[],
+  wide = WIDE,
+) {
   const enough = (m: number) =>
     gears.every(({ teeth, torque, rpm, material }) => {
       const speed = (Math.PI * m * teeth * rpm) / 60000;
-      const stress = ((2000 * torque) / (m * teeth * wide * m * m * formFactor(teeth))) * ((6.1 + speed) / 6.1);
+      const stress =
+        ((2000 * torque) / (m * teeth * wide * m * m * formFactor(teeth))) * ((6.1 + speed) / 6.1);
       return stress * SAFE < MATERIALS[material].strength;
     });
   return KIT.modules.find((m) => m >= 1 && enough(m)) ?? null;
@@ -116,7 +131,9 @@ function ways(task: Task): (() => Way[])[] {
   const slower = 1 / ratio;
   const corner = wish.shafts === 'corner' || wish.gears === 'worm' || wish.gears === 'bevel';
   if (wish.locks && slower < 5) {
-    misses.push('Only a worm holds a load by itself, and a worm needs an output at least 5 times slower. This one can be turned back by its load.');
+    misses.push(
+      'Only a worm holds a load by itself, and a worm needs an output at least 5 times slower. This one can be turned back by its load.',
+    );
   } else if (wish.locks) {
     if (wish.gears && wish.gears !== 'worm')
       misses.push('Only a worm holds a load by itself, so it has a worm instead.');
@@ -130,9 +147,12 @@ function ways(task: Task): (() => Way[])[] {
     if (wish.gears === 'worm' && slower < 3.5)
       misses.push('A worm can only slow down, at least 4 times. Bevel gears do this instead.');
     if (wish.gears && wish.gears !== 'worm' && wish.gears !== 'bevel')
-      misses.push(`${wish.gears === 'planetary' ? 'Planetary' : wish.gears === 'spur' ? 'Spur' : 'Helical'} gears do not turn a corner alone, so a pair of bevel gears does that.`);
+      misses.push(
+        `${wish.gears === 'planetary' ? 'Planetary' : wish.gears === 'spur' ? 'Spur' : 'Helical'} gears do not turn a corner alone, so a pair of bevel gears does that.`,
+      );
     if (wish.turning) misses.push('At a right angle there is no same or opposite way to turn.');
-    const wormy = slower >= 3.5 && wish.gears !== 'bevel' && (wish.gears === 'worm' || slower > 6 || wish.quiet);
+    const wormy =
+      slower >= 3.5 && wish.gears !== 'bevel' && (wish.gears === 'worm' || slower > 6 || wish.quiet);
     return wormy ? [() => worms(slower, false), () => bevels(ratio)] : [() => bevels(ratio)];
   }
   const line = wish.shafts === 'line';
@@ -141,18 +161,24 @@ function ways(task: Task): (() => Way[])[] {
   const planets = () => planetaries(slower);
   const row = (inLine: boolean) => () => rows(task, gearing, inLine);
   const heavy = task.load > 60;
-  const gearing = wish.gears === 'spur' || wish.gears === 'helical' ? wish.gears : wish.quiet || heavy ? 'helical' : 'spur';
+  const gearing =
+    wish.gears === 'spur' || wish.gears === 'helical' ? wish.gears : wish.quiet || heavy ? 'helical' : 'spur';
   if (line) {
     if (wish.gears && wish.gears !== 'planetary') return [row(true), planets];
     return [planets, row(true), row(false)];
   }
   if (wish.gears === 'planetary') {
-    if (Math.max(slower, ratio) < 2.5) misses.push('One stage of planetary gears changes the speed at least 2.5 times, so plain gears do this.');
+    if (Math.max(slower, ratio) < 2.5)
+      misses.push(
+        'One stage of planetary gears changes the speed at least 2.5 times, so plain gears do this.',
+      );
     return [planets, row(false)];
   }
   // Four pairs reach about a thousand to one. Past that, planets do it in less room.
   const far = Math.max(slower, ratio) > 900;
-  return (wish.compact && !wish.gears && wish.turning !== 'opposite') || far ? [planets, row(false)] : [row(false), planets];
+  return (wish.compact && !wish.gears && wish.turning !== 'opposite') || far
+    ? [planets, row(false)]
+    : [row(false), planets];
 }
 
 /** Rows of plain pairs, with as few of them as the teeth allow, and one more as another way. */
@@ -198,12 +224,23 @@ function worms(slower: number, locks: boolean): Way[] {
       if (rest < 1.2 && rest > 1 / 1.2) return [];
       if (rest < (locks ? 0.2 : 0.5) || rest > 900) return [];
       const [train] = pairsFor(1 / rest, 1);
-      return train ? [{ way: { gearing: 'worm', worm: { starts: n, teeth, thick }, pairs: train.pairs } as Way, error: Math.abs(train.error), pairs: train.pairs.length }] : [];
+      return train
+        ? [
+            {
+              way: { gearing: 'worm', worm: { starts: n, teeth, thick }, pairs: train.pairs } as Way,
+              error: Math.abs(train.error),
+              pairs: train.pairs.length,
+            },
+          ]
+        : [];
     }),
   );
   more.sort((a, b) => a.pairs - b.pairs || a.error - b.error);
   const both = more.slice(0, 8).map((m) => m.way);
-  return single_exact || (single[0] && !locks && off(single[0].worm as { starts: number; teeth: number }) < 0.01) ? [...single.slice(0, 4), ...both] : [...both, ...single.slice(0, 4)];
+  return single_exact ||
+    (single[0] && !locks && off(single[0].worm as { starts: number; teeth: number }) < 0.01)
+    ? [...single.slice(0, 4), ...both]
+    : [...both, ...single.slice(0, 4)];
 }
 
 /** One pair of bevel gears, with plain pairs before it when the change of speed is large. */
@@ -215,7 +252,10 @@ function bevels(ratio: number): Way[] {
     for (let small = 18; small <= 30; small++) {
       const large = Math.round(small * size);
       const bevel = ratio < 1 ? { driver: small, driven: large } : { driver: large, driven: small };
-      list.push({ way: { gearing: 'bevel', pairs: [], bevel }, error: Math.abs(share(bevel) / ratio - 1) + small * 1e-5 });
+      list.push({
+        way: { gearing: 'bevel', pairs: [], bevel },
+        error: Math.abs(share(bevel) / ratio - 1) + small * 1e-5,
+      });
     }
   else
     for (const [a, b] of [
@@ -228,9 +268,16 @@ function bevels(ratio: number): Way[] {
     ] as const) {
       const bevel = ratio < 1 ? { driver: a, driven: b } : { driver: b, driven: a };
       const [train] = pairsFor(ratio / share(bevel), 1);
-      if (train) list.push({ way: { gearing: 'bevel', pairs: train.pairs, bevel }, error: Math.abs(train.error) + train.pairs.length * 0.01 });
+      if (train)
+        list.push({
+          way: { gearing: 'bevel', pairs: train.pairs, bevel },
+          error: Math.abs(train.error) + train.pairs.length * 0.01,
+        });
     }
-  return list.sort((a, b) => a.error - b.error).slice(0, 8).map((l) => l.way);
+  return list
+    .sort((a, b) => a.error - b.error)
+    .slice(0, 8)
+    .map((l) => l.way);
 }
 
 /** Sun and planets for one stage. Three planets have to fit evenly between sun and ring. */
@@ -248,7 +295,11 @@ function planetaries(slower: number): Way[] {
     if (even > 9 || even < 2.5) continue;
     const near = (want: number, many: number) =>
       [...STAGES]
-        .sort((a, b) => Math.abs(stageRatio(a) / want - 1) - Math.abs(stageRatio(b) / want - 1) || a.sun + a.planet - b.sun - b.planet)
+        .sort(
+          (a, b) =>
+            Math.abs(stageRatio(a) / want - 1) - Math.abs(stageRatio(b) / want - 1) ||
+            a.sun + a.planet - b.sun - b.planet,
+        )
         .slice(0, many);
     const build = (left: number, rest: number, stages: Stage[]) => {
       if (rest === 0) {
@@ -259,7 +310,8 @@ function planetaries(slower: number): Way[] {
         });
         return;
       }
-      for (const s of near(left ** (1 / rest), rest === 1 ? 4 : 8)) build(left / stageRatio(s), rest - 1, [...stages, s]);
+      for (const s of near(left ** (1 / rest), rest === 1 ? 4 : 8))
+        build(left / stageRatio(s), rest - 1, [...stages, s]);
     };
     build(size, count, []);
     // One stage more is only worth it when these come nowhere near.
@@ -283,22 +335,35 @@ function laid(d: Drawing, way: Way, load: number, output: number, from?: string)
   const arbors = along(way.pairs, load, output);
   const modules = sizes(way.pairs, arbors);
   if (!modules) return null;
-  const made = layTrain(d.design, { pairs: way.pairs, modules, inLine: way.inLine === true, ...(from ? { from } : {}) });
+  const made = layTrain(d.design, {
+    pairs: way.pairs,
+    modules,
+    inLine: way.inLine === true,
+    ...(from ? { from } : {}),
+  });
   d.design = made.design;
   let hand = 1;
   way.pairs.forEach((p, i) => {
     const [a, b] = [made.arbors[i], made.arbors[i + 1]];
     const module = modules[i] as number;
-    const [small, large] = materialsFor(Math.min((arbors[i] as { torque: number }).torque, (arbors[i + 1] as { torque: number }).torque));
+    const [small, large] = materialsFor(
+      Math.min((arbors[i] as { torque: number }).torque, (arbors[i + 1] as { torque: number }).torque),
+    );
     for (const [id, teeth, mate, way1] of [
       [a, p.driver, p.driven, 1],
       [b, p.driven, p.driver, -1],
     ] as const)
-      change(d, (g) => g.arborId === id && g.teeth === teeth && g.module === module, (g) => ({
-        ...g,
-        material: teeth <= mate ? small : large,
-        ...(way.gearing === 'helical' ? { type: 'helical' as const, helix: 20 * way1 * hand, profile: 'involute' as const } : {}),
-      }));
+      change(
+        d,
+        (g) => g.arborId === id && g.teeth === teeth && g.module === module,
+        (g) => ({
+          ...g,
+          material: teeth <= mate ? small : large,
+          ...(way.gearing === 'helical'
+            ? { type: 'helical' as const, helix: 20 * way1 * hand, profile: 'involute' as const }
+            : {}),
+        }),
+      );
     hand = -hand;
   });
   made.arbors.forEach((id, i) => {
@@ -313,7 +378,10 @@ function change(d: Drawing, which: (g: GearPart) => boolean, to: (g: GearPart) =
 
 /** As thick as the torque asks, and never thicker than its smallest gear allows. */
 function thick(d: Drawing, id: string, torque: number) {
-  const roots = d.design.parts.filter(isGear).filter((g) => g.arborId === id && g.type !== 'worm').map((g) => rootRadius(g) * 1.6);
+  const roots = d.design.parts
+    .filter(isGear)
+    .filter((g) => g.arborId === id && g.type !== 'worm')
+    .map((g) => rootRadius(g) * 1.6);
   const diameter = round(Math.min(Math.max(thickness(torque), 8), ...roots), 1);
   d.design = updateArbor(d.design, id, { diameter });
 }
@@ -321,13 +389,21 @@ function thick(d: Drawing, id: string, torque: number) {
 /** Two plates around the gears. */
 function housed(d: Drawing, only?: string[]) {
   const { design } = d;
-  const some = only && { ...design, parts: design.parts.filter((p) => only.includes(p.arborId)), arbors: design.arbors.filter((a) => only.includes(a.id)), plates: [] };
+  const some = only && {
+    ...design,
+    parts: design.parts.filter((p) => only.includes(p.arborId)),
+    arbors: design.arbors.filter((a) => only.includes(a.id)),
+    plates: [],
+  };
   const box = boundsOf(some ?? { ...design, plates: [] });
   if (!box) return;
   const air = 14;
   const up = (v: number) => Math.ceil(v / 10) * 10;
   const [width, height] = [up(box.right - box.left + 2 * air), up(box.top - box.bottom + 2 * air)];
-  return { shape: { type: 'rect' as const, width, height }, at: { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } };
+  return {
+    shape: { type: 'rect' as const, width, height },
+    at: { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 },
+  };
 }
 
 function sideBySide(way: Way, task: Task): Design | null {
@@ -344,14 +420,23 @@ function sideBySide(way: Way, task: Task): Design | null {
 
 function named(d: Drawing, arbors: string[]) {
   arbors.forEach((id, i) => {
-    const name = i === 0 ? 'Input shaft' : i === arbors.length - 1 ? 'Output shaft' : arbors.length === 3 ? 'Middle shaft' : `Middle shaft ${i}`;
+    const name =
+      i === 0
+        ? 'Input shaft'
+        : i === arbors.length - 1
+          ? 'Output shaft'
+          : arbors.length === 3
+            ? 'Middle shaft'
+            : `Middle shaft ${i}`;
     d.name(id, name);
   });
   const gears = d.design.parts.filter(isGear);
   arbors.forEach((id, i) => {
     for (const g of gears.filter((x) => x.arborId === id)) {
       const mates = arbors[i + 1];
-      const drives = gears.some((o) => o.arborId === mates && o.module === g.module && Math.abs(o.at - g.at) < 1e-6);
+      const drives = gears.some(
+        (o) => o.arborId === mates && o.module === g.module && Math.abs(o.at - g.at) < 1e-6,
+      );
       d.name(g.id, `${ORDER[drives ? i : i - 1] ?? 'Next'} ${drives ? 'driver' : 'driven gear'}`);
     }
   });
@@ -375,7 +460,10 @@ function inOneLine(stages: Stage[], task: Task): Design | null {
     const ratio = stageRatio(stage);
     const module = moduleFor([{ teeth: stage.sun, torque: torque / 3, rpm, material: 'steel' }], 10);
     if (!module) return null;
-    const id = d.take(addPlanetary(d.design, arbor), list.length === 1 ? 'Planetary stage' : `${ORDER[i]} stage`);
+    const id = d.take(
+      addPlanetary(d.design, arbor),
+      list.length === 1 ? 'Planetary stage' : `${ORDER[i]} stage`,
+    );
     const part = d.design.parts.find((p) => p.id === id);
     if (part?.kind !== 'planetary') return null;
     const width = round(10 * module, 1);
@@ -405,7 +493,10 @@ function withWorm(way: Way, worm: NonNullable<Way['worm']>, task: Task): Design 
   const engine = motorFor(input, (load * task.output) / 9.55 / 0.7);
   const d = new Drawing('machine', '');
   // The rest of the train goes to the side of this plate, away from the worm.
-  const base = d.take(addPlate(d.design, { type: 'rect', width: 1600, height: 1600 }, { x: 0, y: 500 }), 'Base plate');
+  const base = d.take(
+    addPlate(d.design, { type: 'rect', width: 1600, height: 1600 }, { x: 0, y: 500 }),
+    'Base plate',
+  );
   const upright = d.arbor(0, 0, way.pairs.length === 0 ? 'Output shaft' : 'Worm wheel shaft');
   const width = round(8 * module, 1);
   const wheel = d.on(upright, 'Worm wheel', worm.teeth, module, { width, material: 'bronze', match: false });
@@ -421,7 +512,10 @@ function withWorm(way: Way, worm: NonNullable<Way['worm']>, task: Task): Design 
   thick(d, thread.arbor, Math.max(0.1, (2 * torque * worm.starts) / worm.teeth / 0.6));
   const motor = d.take(addMotor(d.design, thread.arbor));
   const place = d.design.parts.find((p) => p.id === motor)?.at ?? 0;
-  const clear = Math.max(Math.abs(place) + MOTOR.half * (engine.size - 1), pitchOf(worm.teeth, module) + MOTOR.half * engine.size + 6);
+  const clear = Math.max(
+    Math.abs(place) + MOTOR.half * (engine.size - 1),
+    pitchOf(worm.teeth, module) + MOTOR.half * engine.size + 6,
+  );
   d.design = updatePart(d.design, motor, { ...engine, at: round(Math.sign(place || -1) * clear, 1) });
   let arbors = [upright];
   if (way.pairs.length > 0) {
@@ -443,10 +537,11 @@ function withBevel(pairs: Pair[], bevel: Pair, task: Task): Design | null {
   const { load, output, input } = task;
   const up = bevel.driver > bevel.driven;
   const row = along(pairs, load, output);
-  const [before, after] = along([bevel], up ? (row[0] as Step).torque : load, up ? (row[0] as Step).rpm : output) as [
-    Step,
-    Step,
-  ];
+  const [before, after] = along(
+    [bevel],
+    up ? (row[0] as Step).torque : load,
+    up ? (row[0] as Step).rpm : output,
+  ) as [Step, Step];
   const [low, high] = [Math.min(bevel.driver, bevel.driven), Math.max(bevel.driver, bevel.driven)];
   const [standing, lying] = up ? [after, before] : [before, after];
   const metals = materialsFor(Math.min(before.torque, after.torque));
@@ -460,7 +555,10 @@ function withBevel(pairs: Pair[], bevel: Pair, task: Task): Design | null {
   if (!module) return null;
   const width = round(6 * module, 1);
   const d = new Drawing('machine', '');
-  const base = d.take(addPlate(d.design, { type: 'rect', width: 1600, height: 1600 }, { x: up ? 500 : 0, y: 0 }), 'Base plate');
+  const base = d.take(
+    addPlate(d.design, { type: 'rect', width: 1600, height: 1600 }, { x: up ? 500 : 0, y: 0 }),
+    'Base plate',
+  );
   let arbors: string[];
   if (pairs.length > 0 && !up) {
     const made = laid(d, { gearing: 'spur', pairs }, before.torque, before.rpm);
@@ -483,14 +581,19 @@ function withBevel(pairs: Pair[], bevel: Pair, task: Task): Design | null {
   const engine = motorFor(input, (load * output) / 9.55 / 0.85);
   if (up) {
     // The motor on the lying shaft has to clear the plate under it.
-    const at = KIT.plate.thickness + KIT.gap + Math.max(MOTOR.radius * engine.size - pitchOf(high, module), width / 2);
+    const at =
+      KIT.plate.thickness + KIT.gap + Math.max(MOTOR.radius * engine.size - pitchOf(high, module), width / 2);
     d.design = updatePart(d.design, one.id, { at: Math.ceil(at + 2) });
   }
   thick(d, upright, standing.torque);
   // Away from the shaft before it.
   const [here, last] = [arborOf(d.design, upright), arbors.at(-2)];
   const from = last ? arborOf(d.design, last) : null;
-  const way = from ? Math.round((Math.atan2(here.y - from.y, here.x - from.x) * 2) / Math.PI) * 90 : up ? 180 : 0;
+  const way = from
+    ? Math.round((Math.atan2(here.y - from.y, here.x - from.x) * 2) / Math.PI) * 90
+    : up
+      ? 180
+      : 0;
   const two = d.beside(one.id, way, 'Flat bevel gear', high, { type: 'bevel', width, material: metals[1] });
   d.name(two.arbor, up ? 'Motor shaft' : 'Output shaft');
   thick(d, two.arbor, lying.torque);
@@ -536,8 +639,16 @@ function covered(d: Drawing, base: string, arbors: string[], flat: string, task:
   const under = boundsOf({ ...made, plates: made.plates.filter((p) => p.id !== base) });
   if (!under) return made;
   const up = (v: number) => Math.ceil(v / 10) * 10;
-  const shape = { type: 'rect' as const, width: up(under.right - under.left + 24), height: up(under.top - under.bottom + 24) };
-  return updatePlate(made, base, { shape, x: round((under.left + under.right) / 2), y: round((under.top + under.bottom) / 2) });
+  const shape = {
+    type: 'rect' as const,
+    width: up(under.right - under.left + 24),
+    height: up(under.top - under.bottom + 24),
+  };
+  return updatePlate(made, base, {
+    shape,
+    x: round((under.left + under.right) / 2),
+    y: round((under.top + under.bottom) / 2),
+  });
 }
 
 /** A motor that keeps its speed under a load, W at the output. Larger ones are drawn larger. */
@@ -627,13 +738,19 @@ function told(design: Design, { wish, output, misses }: Task) {
   if (!motor || !brake) return { facts, misses };
   const [fast, slow] = [train.steady(motor), train.steadyOf(brake.arborId)];
   const gearing = gearingOf(design);
-  facts.push(`The motor turns ${many(fast)} rpm and the output ${many(slow)} rpm, through ${METHOD[gearing]}.`);
+  facts.push(
+    `The motor turns ${many(fast)} rpm and the output ${many(slow)} rpm, through ${METHOD[gearing]}.`,
+  );
   const share = slow / output - 1;
   if (Math.abs(share) > 0.002)
-    misses.push(`The output turns ${many(slow)} rpm instead of ${many(output)}, which is ${percent(share)}. No whole numbers of teeth that fit come closer.`);
+    misses.push(
+      `The output turns ${many(slow)} rpm instead of ${many(output)}, which is ${percent(share)}. No whole numbers of teeth that fit come closer.`,
+    );
   const works = workOf(design, train);
   const safety = Math.min(
-    ...design.parts.filter(isGear).map((g) => toothLoad(g, g.type === 'worm' ? 0 : torqueOn(g, train, works)).safety),
+    ...design.parts
+      .filter(isGear)
+      .map((g) => toothLoad(g, g.type === 'worm' ? 0 : torqueOn(g, train, works)).safety),
   );
   facts.push(
     `It gives ${many(loadTorque(brake))} N·m at the output${wish.lift === undefined ? '' : `, enough to lift ${many(wish.lift)} kg on a drum of ${2 * DRUM} mm`}.${Number.isFinite(safety) ? ` The teeth could take ${many(Math.floor(safety * 10) / 10)} times that.` : ''}`,
@@ -641,11 +758,18 @@ function told(design: Design, { wish, output, misses }: Task) {
   if (wish.locks && train.contacts.some((c) => c.a.type === 'worm' && c.backward <= 0))
     facts.push('The worm holds the load when the motor stops.');
   const box = boundsOf({ ...design, plates: design.plates });
-  if (box) facts.push(`It is ${many(Math.round(box.right - box.left))} by ${many(Math.round(box.top - box.bottom))} mm.`);
+  if (box)
+    facts.push(
+      `It is ${many(Math.round(box.right - box.left))} by ${many(Math.round(box.top - box.bottom))} mm.`,
+    );
   if (gearing !== 'worm' && gearing !== 'bevel' && brake) {
     const same = train.ratio(brake.arborId) * train.ratio(motor.arborId) > 0;
     facts.push(`Motor and output turn ${same ? 'the same way' : 'in opposite ways'}.`);
-    if (wish.turning && same !== (wish.turning === 'same') && !misses.some((m) => m.startsWith('In one line')))
+    if (
+      wish.turning &&
+      same !== (wish.turning === 'same') &&
+      !misses.some((m) => m.startsWith('In one line'))
+    )
       misses.push(`The output turns the ${same ? 'same' : 'other'} way, because only that fits.`);
   }
   return { facts, misses };

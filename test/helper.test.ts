@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { find } from '../src/engine/design';
 import { answered, askClaude, promptFor } from '../src/engine/helper/ask';
 import { build, flaw } from '../src/engine/helper/build';
@@ -11,6 +11,9 @@ import { adviceFor } from '../src/engine/join';
 import { gainOf, Regulator, storesOf } from '../src/engine/regulator';
 import { reviewOf } from '../src/engine/review';
 import { Train } from '../src/engine/train';
+import * as helper from '../src/state/helper';
+import { useStore } from '../src/state/store';
+import { termFor } from '../src/ui/words/terms';
 
 /** What somebody could type, and what has to come out of it. */
 const SENTENCES: [string, Wish][] = [
@@ -38,7 +41,10 @@ const SENTENCES: [string, Wish][] = [
   ['an eight-day table clock with date', { what: 'table', hours: 192, date: true }],
   ['a mantel clock wound once a week', { what: 'table', hours: 168 }],
   ['a clock for my desk', { what: 'table' }],
-  ['the moon and the date on a small clock for the shelf', { what: 'table', moon: true, date: true, size: 150 }],
+  [
+    'the moon and the date on a small clock for the shelf',
+    { what: 'table', moon: true, date: true, size: 150 },
+  ],
   ['reduce 1500 rpm to 75 rpm with a worm', { what: 'gearbox', input: 1500, output: 75, gears: 'worm' }],
   ['1400 rpm motor, 20 rpm output, quiet', { what: 'gearbox', input: 1400, output: 20, quiet: true }],
   ['output 75 rpm, motor 1500 rpm', { what: 'gearbox', input: 1500, output: 75 }],
@@ -136,5 +142,179 @@ describe('a sentence', () => {
     expect(got).toEqual(wish);
     expect(sure).toBe(true);
     check(wish);
+  });
+});
+
+describe('reading', () => {
+  it('counts in words and puts units in order', () => {
+    const rest = (text: string) => new Sentence(text).rest.trim();
+    expect(rest('three thousand five hundred rpm')).toBe('3500 rpm');
+    expect(rest('3,000 to twenty-five')).toBe('3000 to 25');
+    expect(rest('1 1/2 hours')).toBe('1.5 hours');
+    expect(rest('30mm')).toBe('30 mm');
+    expect(rest('a dozen')).toBe('12');
+  });
+
+  it('puts typing errors right and leaves ordinary words alone', () => {
+    expect(lettersOff('wtach', 'watch', 2)).toBe(1);
+    expect(meant('gaerbox')).toBe('gearbox');
+    expect(meant('planatery')).toBe('planetary');
+    for (const word of ['match', 'good', 'mood', 'friend', 'how', 'watch']) expect(meant(word)).toBeNull();
+    expect(read('a wach').notes.join()).toContain('“wach” as “watch”');
+  });
+
+  it('tells a wish for something from a wish to go without it', () => {
+    expect(read('watch without date or moon').wish).toEqual({ what: 'watch', date: false, moon: false });
+    const mixed = { what: 'watch', date: false, seconds: true };
+    expect(read('watch with no date and a seconds hand').wish).toEqual(mixed);
+  });
+
+  it('tells how long it runs from how well it keeps time', () => {
+    expect(read('a watch that is accurate to 5 seconds a day').wish).toEqual({ what: 'watch' });
+    expect(read('power reserve of three days on a watch').wish).toEqual({ what: 'watch', hours: 72 });
+  });
+
+  it('never makes something of a sentence that it does not understand', () => {
+    for (const text of [
+      '',
+      'a purple elephant',
+      'how are you',
+      'a helicopter',
+      '???',
+      'reloj de pared',
+      '42',
+    ])
+      expect(read(text).wish, text).toBeNull();
+  });
+
+  it('points to the gallery for machines that it cannot make', () => {
+    expect(read('steam engine')).toMatchObject({ wish: null, example: 'steam-engine' });
+    expect(read('a clock for the church tower, a tower clock').example).toBe('tower-clock');
+    expect(read('a car gearbox').example).toBe('car');
+  });
+
+  it('says what it leaves out, and is not sure when a number is left over', () => {
+    expect(read('alarm clock').notes.join()).toMatch(/alarm/);
+    const odd = read('gearbox from 3000 rpm to 50 rpm with 7 whistles');
+    expect(odd.sure).toBe(false);
+    expect(odd.notes.join()).toContain('7 whistles');
+    expect(read('watch 200 mm')).toMatchObject({ wish: { what: 'watch', size: 80 } });
+    expect(read('watch 200 mm').notes.join()).toContain('took 80');
+  });
+});
+
+describe('a wish', () => {
+  it('keeps what was chosen apart from what was said', () => {
+    const lines = linesOf({ what: 'wall', hours: 192 });
+    expect(lines.find((l) => l.key === 'hours')).toMatchObject({ value: 8, unit: 'days', chosen: false });
+    expect(lines.find((l) => l.key === 'beats')).toMatchObject({ value: 7200, chosen: true });
+  });
+
+  it('explains its technical lines', () => {
+    for (const label of ['Beats per hour', 'Power reserve', 'Motor speed', 'Output speed', 'Output torque'])
+      expect(termFor(label), label).toBeDefined();
+  });
+
+  it('changes line by line', () => {
+    const half: Wish = { what: 'gearbox', ratio: 0.5 };
+    expect(changed(half, 'input', 900)).toEqual({ what: 'gearbox', ratio: 0.5, input: 900 });
+    expect(changed(half, 'output', 100)).toEqual({ what: 'gearbox', input: 1500, output: 100 });
+    expect(changed({ what: 'gearbox', power: 1000 }, 'load', 5)).toEqual({ what: 'gearbox', load: 5 });
+    expect(changed({ what: 'gearbox', gears: 'worm' }, 'gears', ANY)).toEqual({ what: 'gearbox' });
+    const clock = changed({ what: 'watch', date: true, size: 30, automatic: true }, 'what', 'wall');
+    expect(clock).toEqual({ what: 'wall', date: true });
+  });
+
+  it('comes as near as it can, and says where it falls short', () => {
+    const month = build({ what: 'watch', hours: 720 });
+    expect(month && flaw(month.design)).toBeNull();
+    expect(month?.misses.join(' ')).toMatch(/not 30 days/);
+    expect(build({ what: 'watch', size: 10 })?.misses.join(' ')).toMatch(/instead of 10/);
+    expect(build({ what: 'gearbox', input: 1500, output: 750, locks: true })?.misses.join(' ')).toMatch(
+      /worm/,
+    );
+    expect(build({ what: 'gearbox', input: 1000, output: 1e5, load: 200 })?.misses.join(' ')).toMatch(/load/);
+  });
+});
+
+describe('asking Claude', () => {
+  const sample = (answer: () => Promise<unknown>) => ({ json: answer });
+
+  it('sends the sentence and nothing else', async () => {
+    let sent: [string, unknown] | undefined;
+    const json = async (prompt: string, options: unknown) => {
+      sent = [prompt, options];
+      return { what: 'watch', date: true };
+    };
+    expect(await askClaude({ json }, 'say "hi"')).toEqual({ what: 'watch', date: true });
+    expect(sent).toEqual([promptFor('say "hi"'), { modelTier: 'default' }]);
+    expect(sent?.[0].endsWith('Sentence: "say \\"hi\\""')).toBe(true);
+  });
+
+  it('keeps only what makes sense of the answer', () => {
+    expect(
+      answered({
+        what: 'gearbox',
+        input: '3000',
+        output: 50,
+        load: -4,
+        gears: 'rubber',
+        quiet: 1,
+        evil: 'x',
+      }),
+    ).toEqual({ what: 'gearbox', output: 50 });
+    for (const bad of [null, 'watch', [], {}, { what: null }, { what: 'rocket' }, { what: 'constructor' }])
+      expect(checked(bad)).toBeNull();
+    expect(checked({ what: 'watch', hours: Number.POSITIVE_INFINITY, size: 1e9 })).toEqual({ what: 'watch' });
+  });
+
+  it('stays with what was read here when it fails', async () => {
+    expect(
+      await askClaude(
+        sample(() => Promise.reject({ code: 'rate_limited' })),
+        'x',
+      ),
+    ).toBeNull();
+    expect(
+      await askClaude(
+        sample(async () => 'no'),
+        'x',
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('making', () => {
+  it('opens a design of its own, and makes it again so that undo brings the first one back', async () => {
+    vi.stubGlobal('window', globalThis);
+    vi.useFakeTimers();
+    helper.type('a gearbox from 1500 to 300 rpm');
+    helper.make();
+    vi.runAllTimers();
+    const first = useStore.getState().design;
+    expect(first).toMatchObject({ kind: 'machine', name: 'Gearbox 1,500 to 300 rpm' });
+    expect(first.id).toBeDefined();
+    expect(helper.useHelper.getState()).toMatchObject({ text: '', shown: true, busy: false });
+
+    helper.changeNext('output', 100);
+    helper.makeAgain();
+    vi.runAllTimers();
+    const second = useStore.getState().design;
+    expect(second).toMatchObject({ id: first.id, name: 'Gearbox 1,500 to 100 rpm' });
+    expect(helper.madeAs(second)?.wish.output).toBe(100);
+
+    useStore.getState().undo();
+    expect(useStore.getState().design.name).toBe(first.name);
+    expect(helper.useHelper.getState().next?.output).toBe(300);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows first what it is not sure of', () => {
+    const before = useStore.getState().design;
+    helper.type('gearbox from 3000 rpm to 50 rpm with 7 whistles');
+    helper.make();
+    expect(helper.useHelper.getState()).toMatchObject({ looked: true, busy: false });
+    expect(useStore.getState().design).toBe(before);
   });
 });

@@ -12,7 +12,16 @@ export type Line = {
   /** Always worth showing. The others are only shown when somebody asked for them. */
   main: boolean;
 } & (
-  | { type: 'number'; value: number; unit: string; min: number; max: number; step: number; whole: boolean; scale: number }
+  | {
+      type: 'number';
+      value: number;
+      unit: string;
+      min: number;
+      max: number;
+      step: number;
+      whole: boolean;
+      scale: number;
+    }
   | { type: 'choice'; value: string; options: { value: string; label: string }[] }
   | { type: 'check'; value: boolean }
 );
@@ -28,18 +37,29 @@ const NAMES: Record<What, string> = {
 /** "a wall clock" */
 export const nameOf = (what: What) => NAMES[what].toLowerCase();
 
-const options = (names: Record<string, string>) => Object.entries(names).map(([value, label]) => ({ value, label }));
+const options = (names: Record<string, string>) =>
+  Object.entries(names).map(([value, label]) => ({ value, label }));
 const CHOICES: Partial<Record<Key, { label: string; options: { value: string; label: string }[] }>> = {
   gears: {
     label: 'Kind of gears',
     options: options({
-      ...{ [ANY]: 'What fits best', spur: 'Spur gears', helical: 'Helical gears', planetary: 'Planetary gears' },
+      ...{
+        [ANY]: 'What fits best',
+        spur: 'Spur gears',
+        helical: 'Helical gears',
+        planetary: 'Planetary gears',
+      },
       ...{ worm: 'A worm', bevel: 'Bevel gears' },
     }),
   },
   shafts: {
     label: 'The output is',
-    options: options({ [ANY]: 'Where it fits best', beside: 'Beside the motor', line: 'In line with the motor', corner: 'Around a corner' }),
+    options: options({
+      [ANY]: 'Where it fits best',
+      beside: 'Beside the motor',
+      line: 'In one line',
+      corner: 'Around a corner',
+    }),
   },
   turning: {
     label: 'The output turns',
@@ -55,28 +75,38 @@ const CHECKS: Partial<Record<Key, string>> = {
 const RARE: Key[] = ['gears', 'shafts', 'turning', 'quiet', 'compact', 'locks'];
 
 const ACROSS: Record<What, string> = {
-  ...{ watch: 'Size', wall: 'Size of the dial', table: 'Size of the dial', gearbox: '' },
-  ...{ watermill: 'Size of the wheel', windmill: 'Across the sails' },
+  ...{ watch: 'Size', wall: 'Dial size', table: 'Dial size', gearbox: '' },
+  ...{ watermill: 'Wheel size', windmill: 'Across the sails' },
 };
 
 /** Label, unit, how many of that unit make one of ours, and what the arrow keys add. */
-function measured(what: What, key: Key, value: number): [label: string, unit: string, scale: number, step: number] | null {
+function measured(
+  what: What,
+  key: Key,
+  value: number,
+): [label: string, unit: string, scale: number, step: number] | null {
   const speed = (label: string): [string, string, number, number] =>
     // Very slow shafts are easier to picture by the hour or by the day.
-    value < 0.02 ? [label, 'turns a day', 1440, 1] : value < 1 ? [label, 'turns an hour', 60, 1] : [label, 'rpm', 1, 1];
+    value < 0.02
+      ? [label, 'turns a day', 1440, 1]
+      : value < 1
+        ? [label, 'turns an hour', 60, 1]
+        : [label, 'rpm', 1, 1];
   switch (key) {
     case 'hours':
       return what === 'watch' ? ['Runs for', 'hours', 1, 1] : ['Runs for', 'days', 1 / 24, 1];
     case 'beats':
       return ['Beats per hour', '', 1, 1800];
     case 'size':
-      return what === 'watermill' || what === 'windmill' ? [ACROSS[what], 'm', 0.001, 0.5] : [ACROSS[what], 'mm', 1, what === 'watch' ? 1 : 10];
+      return what === 'watermill' || what === 'windmill'
+        ? [ACROSS[what], 'm', 0.001, 0.5]
+        : [ACROSS[what], 'mm', 1, what === 'watch' ? 1 : 10];
     case 'input':
-      return speed('Speed of the motor');
+      return speed('Motor speed');
     case 'output':
-      return speed('Speed of the output');
+      return speed('Output speed');
     case 'load':
-      return ['Torque at the output', 'N·m', 1, 1];
+      return ['Output torque', 'N·m', 1, 1];
     case 'lift':
       return ['Lifts', 'kg', 1, 1];
     case 'stones':
@@ -90,14 +120,25 @@ function measured(what: What, key: Key, value: number): [label: string, unit: st
 export function linesOf(asked: Wish): Line[] {
   const { wish, chosen } = settle(asked);
   const { what } = wish;
-  const lines: Line[] = [{ key: 'what', type: 'choice', label: 'Build', value: what, options: options(NAMES), chosen: false, main: true }];
+  const lines: Line[] = [
+    {
+      key: 'what',
+      type: 'choice',
+      label: 'Build',
+      value: what,
+      options: options(NAMES),
+      chosen: false,
+      main: true,
+    },
+  ];
   for (const key of LINES[what]) {
     const base = { key, chosen: chosen.has(key), main: !RARE.includes(key) || asked[key] !== undefined };
     const value = wish[key];
     const check = CHECKS[key];
     const choice = CHOICES[key];
     if (check) lines.push({ ...base, type: 'check', label: check, value: value === true });
-    else if (choice) lines.push({ ...base, ...choice, type: 'choice', value: typeof value === 'string' ? value : ANY });
+    else if (choice)
+      lines.push({ ...base, ...choice, type: 'choice', value: typeof value === 'string' ? value : ANY });
     else if (typeof value === 'number') {
       // What hangs on a cord says how hard it is to turn.
       if (key === 'load' && wish.lift !== undefined) continue;
@@ -105,7 +146,18 @@ export function linesOf(asked: Wish): Line[] {
       const [least, most] = RANGES[what][key] ?? [0, 1e6];
       if (!own) continue;
       const [label, unit, scale, step] = own;
-      lines.push({ ...base, type: 'number', label, value: value * scale, unit, scale, step, min: least * scale, max: most * scale, whole: key === 'stones' || key === 'beats' });
+      lines.push({
+        ...base,
+        type: 'number',
+        label,
+        value: value * scale,
+        unit,
+        scale,
+        step,
+        min: least * scale,
+        max: most * scale,
+        whole: key === 'stones' || key === 'beats',
+      });
     }
   }
   return lines;
@@ -119,7 +171,9 @@ export function changed(wish: Wish, key: Line['key'], value: number | string | b
       if (!LINES[what].includes(k as Key)) return false;
       const range = RANGES[what][k as Key];
       // A size that suits a watch is no size for a mill.
-      return k !== 'size' && k !== 'beats' && (!range || (typeof v === 'number' && v >= range[0] && v <= range[1]));
+      return (
+        k !== 'size' && k !== 'beats' && (!range || (typeof v === 'number' && v >= range[0] && v <= range[1]))
+      );
     });
     return { ...(Object.fromEntries(kept) as Partial<Wish>), what };
   }

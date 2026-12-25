@@ -17,7 +17,8 @@ const makers: Record<What, (wish: Wish) => Made | null> = {
 const SHOWS: Partial<Record<Key, { what: string; is: (part: Part) => boolean }>> = {
   seconds: {
     what: 'a seconds hand',
-    is: (p) => (p.kind === 'hand' && p.shows === 'second') || (p.kind === 'escapement' && p.fixedTeeth !== undefined),
+    is: (p) =>
+      (p.kind === 'hand' && p.shows === 'second') || (p.kind === 'escapement' && p.fixedTeeth !== undefined),
   },
   date: { what: 'the date', is: (p) => p.kind === 'date' },
   moon: { what: 'the moon', is: (p) => p.kind === 'moon' },
@@ -46,7 +47,13 @@ export function flaw(design: Design): string | null {
 export function titleOf(wish: Wish): string {
   switch (wish.what) {
     case 'watch':
-      return wish.tourbillon ? 'Tourbillon' : wish.automatic ? 'Automatic watch' : wish.moon ? 'Moon watch' : 'Hand watch';
+      return wish.tourbillon
+        ? 'Tourbillon'
+        : wish.automatic
+          ? 'Automatic watch'
+          : wish.moon
+            ? 'Moon watch'
+            : 'Hand watch';
     case 'wall':
       return 'Wall clock';
     case 'table':

@@ -14,6 +14,7 @@ import { TextField } from './Fields';
 import { Finder } from './Finder';
 import { duration } from './format';
 import { Graphs } from './Graphs';
+import { useWished, Wished } from './Helper';
 import { Note } from './Hint';
 import { Icon } from './Icon';
 import { Library } from './Library';
@@ -90,6 +91,7 @@ export function App() {
   useBrowserBack();
   const { start, view, set } = useStore();
   const { sheet, finder, graphs, sizes } = usePanels();
+  const wished = useWished();
   useEffect(() => {
     void connect();
     return simulation.start();
@@ -146,7 +148,7 @@ export function App() {
         </div>
         {graphs && <Graphs />}
         {graphs && <Splitter edge="graphs" label="Height of the graphs" />}
-        {finder ? <Finder /> : <Properties />}
+        {finder ? <Finder /> : wished ? <Wished /> : <Properties />}
         {sheet === 'library' && <Library />}
         {sheet === 'search' && <Search />}
         {sheet === 'new' && <NewDesign />}

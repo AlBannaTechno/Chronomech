@@ -66,6 +66,7 @@ import { Fix } from './Advice';
 import { millimetres } from './Dimension';
 import { Check, Fact, More, NumberField, SelectField, TextField } from './Fields';
 import { duration, fixed, ratio, signed, significant, torque } from './format';
+import { BackToWish } from './Helper';
 import { Explained } from './Hint';
 import { Icon, type IconName } from './Icon';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
@@ -193,6 +194,7 @@ function Overview({ design }: { design: Design }) {
   const empty = design.plates.length + design.arbors.length === 0;
   return (
     <>
+      <BackToWish id={design.id} />
       {next && (
         <Block title={empty ? 'Start here' : 'What is still missing'}>
           <ol className="steps">

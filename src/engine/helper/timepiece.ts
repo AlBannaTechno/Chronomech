@@ -17,8 +17,8 @@ import { dateRing } from '../parts/date';
 import { moonWorks } from '../parts/moon';
 import {
   escapementFor,
-  gainOf,
   GRAVITY,
+  gainOf,
   periodOf,
   Regulator,
   storesOf,
@@ -26,7 +26,7 @@ import {
   usualSwing,
 } from '../regulator';
 import { torqueOn, workOf } from '../strength';
-import { toothLoad, Train } from '../train';
+import { Train, toothLoad } from '../train';
 import { best, type Made, many, plainTime, round } from './made';
 import type { Wish } from './wish';
 
@@ -76,7 +76,11 @@ const SHORT = 111;
 /** Turns of a barrel or drum: few enough for a spring, and as many as a weight has way to fall. */
 const turnsFor = (hours: number, spring: boolean) =>
   // With two pairs before the hands, fewer turns let the first wheel grow past the barrel.
-  spring && hours > SHORT ? Math.min(9, hours / 21.3) : spring ? Math.min(9, Math.max(4, hours / 8)) : Math.min(18, Math.max(3, hours / 12));
+  spring && hours > SHORT
+    ? Math.min(9, hours / 21.3)
+    : spring
+      ? Math.min(9, Math.max(4, hours / 8))
+      : Math.min(18, Math.max(3, hours / 12));
 
 /** How often a list of trains is worked out before the best movement so far has to do. */
 const SEARCHES = 14;
@@ -100,28 +104,28 @@ function* trainsFor(
   // A pendulum of a second lets a wheel with thirty teeth turn once a minute.
   const direct = !watch && beats === 3600;
   const seconds = (wish.seconds || wish.tourbillon) === true && !direct;
-  const search = (escape: number, least: number, time: number): Plan[] => {
+  const search = (teeth: number, least: number, time: number): Plan[] => {
     if (left.searches-- <= 0) return [];
     return findMovements(
       {
-        ...{ beats, escape, seconds, turns, least, modules, shaft: SHAFT[kind] },
+        ...{ beats, escape: teeth, seconds, turns, least, modules, shaft: SHAFT[kind] },
         ...{ hours: time, most: watch ? 100 : 120 },
       },
       6,
     )
       .map(({ pairs, centre, fourth }) => ({
-        ...{ ...plan, pairs, centre, modules, escape, beats },
+        ...{ ...plan, pairs, centre, modules, escape: teeth, beats },
         minute: direct ? pairs.length : fourth,
       }))
       .filter((p) => wish.tourbillon || clears(p));
   };
   const usual = watch ? (beats >= 36000 ? 25 : beats >= 25200 ? 20 : 15) : 30;
   const wheels = [usual, ...[15, 16, 18, 20, 21, 24, 25, 28, 30, 32, 36, 40].filter((n) => n !== usual)];
-  for (const escape of wheels)
-    for (const least of escape === usual ? [8, 7, 10, 9] : [8]) {
-      if (!long || !watch) yield* search(escape, least, hours);
+  for (const teeth of wheels)
+    for (const least of teeth === usual ? [8, 7, 10, 9] : [8]) {
+      if (!long || !watch) yield* search(teeth, least, hours);
       if (starts.length === 0) continue;
-      const trains = search(escape, least, turns * 8);
+      const trains = search(teeth, least, turns * 8);
       for (const start of starts)
         for (const t of trains)
           yield {
@@ -129,7 +133,11 @@ function* trainsFor(
             pairs: [...start, ...t.pairs.slice(t.centre)],
             centre: 2,
             minute: t.minute === undefined ? t.minute : t.minute + 2 - t.centre,
-            modules: [modules[0], round((modules[0] as number) * (watch ? 0.875 : 1)), ...modules.slice(1)] as number[],
+            modules: [
+              modules[0],
+              round((modules[0] as number) * (watch ? 0.875 : 1)),
+              ...modules.slice(1),
+            ] as number[],
           };
     }
 }
@@ -157,7 +165,10 @@ const slowStart = (ratio: number, kind: Kind): Pair[][] =>
         [80, 10],
       ].map(([wheel, next]): Pair[] => {
         const second = { driver: wheel as number, driven: next as number };
-        return [{ driver: Math.round((pinion * ratio * second.driven) / second.driver), driven: pinion }, second];
+        return [
+          { driver: Math.round((pinion * ratio * second.driven) / second.driver), driven: pinion },
+          second,
+        ];
       }),
     )
     .filter(([first]) => (first?.driver ?? 0) <= 100);
@@ -247,8 +258,12 @@ function nameGears(d: Drawing, arbors: string[], names: string[]) {
 /** A ring with the days, no larger than the wheels behind the dial leave room for. */
 function dated(d: Drawing, pipe: string) {
   const dial = d.design.plates.find((p) => p.role === 'dial');
-  const small = Math.min(dial?.shape.type === 'round' ? dial.shape.radius : Infinity, DATED[d.design.kind as Kind]);
-  if (dial && small < Infinity) d.design = updatePlate(d.design, dial.id, { shape: { type: 'round', radius: small } });
+  const small = Math.min(
+    dial?.shape.type === 'round' ? dial.shape.radius : Infinity,
+    DATED[d.design.kind as Kind],
+  );
+  if (dial && small < Infinity)
+    d.design = updatePlate(d.design, dial.id, { shape: { type: 'round', radius: small } });
   d.part('date', pipe);
   if (dial) d.design = updatePlate(d.design, dial.id, { shape: dial.shape });
 }
@@ -267,7 +282,9 @@ function faced(d: Drawing, wish: Wish, centre: string) {
 function gauge(d: Drawing) {
   const dial = d.design.plates.find((p) => p.role === 'dial');
   // Its arbor turns in the main plate, which can be smaller than the dial.
-  const size = Math.min(...[dial, d.design.plates[0]].map((p) => (p?.shape.type === 'round' ? p.shape.radius : Infinity)));
+  const size = Math.min(
+    ...[dial, d.design.plates[0]].map((p) => (p?.shape.type === 'round' ? p.shape.radius : Infinity)),
+  );
   const busy: Point[] = d.design.parts.flatMap((p) => {
     const at = arborOf(d.design, p.arborId);
     if (p.kind === 'hand' && p.shows === 'second') return [at];
@@ -349,14 +366,15 @@ function strong(design: Design): Design {
 }
 
 /** Beats and running times to fall back on, the nearest first. */
-const nearest = (list: number[], to: number) =>
-  [...new Set([to, ...[...list].sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))])];
+const nearest = (list: number[], to: number) => [
+  ...new Set([to, ...[...list].sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))]),
+];
 
 /** A watch, or a clock for the wall or a shelf. */
 export function timepiece(wish: Wish): Made | null {
   const kind: Kind = wish.what === 'watch' ? 'watch' : 'clock';
   const size = wish.size as number;
-  const natural = (size / 2 / PLATE[kind]) * (kind === 'clock' ? 1 / 0.98 : 1);
+  const natural = (size / 2 / PLATE[kind]) * (kind === 'clock' ? 0.92 : 1);
   const scale = Math.min(SCALE[kind][1], Math.max(SCALE[kind][0], natural));
   const modules = MODULES[kind].map((m) => round(m * scale, kind === 'watch' ? 2 : 1));
   const long = (wish.hours as number) > 48;
@@ -390,11 +408,13 @@ function told(wish: Wish, design: Design, beats: number): { facts: string[]; mis
   facts.push(
     watch
       ? `The balance beats ${many(beats)} times an hour and swings ${Math.round(reading.amplitude)}° to each side.`
-      : `The pendulum is ${Math.round(e.pendulum)} mm long and ticks ${many(round(beats / 3600))} ${beats === 3600 ? 'time' : 'times'} a second.`,
+      : `The pendulum is ${Math.round(e.pendulum)} mm long and ticks ${beats === 3600 ? 'once' : `${many(round(beats / 3600))} times`} a second.`,
   );
   const hands = design.parts.filter((p): p is HandPart => p.kind === 'hand');
   const off = Math.max(...hands.map((h) => Math.abs(gainOf(design, train, h) ?? 0)));
-  facts.push(off < 1 ? 'The hands keep exact time.' : `The hands are within ${Math.ceil(off)} seconds a day.`);
+  facts.push(
+    off < 1 ? 'The hands keep exact time.' : `The hands are within ${Math.ceil(off)} seconds a day.`,
+  );
   if (hours < (wish.hours as number) * 0.99)
     misses.push(
       `It runs for ${plainTime(hours)}, not ${plainTime(wish.hours as number)}. A longer train did not fit in this size.`,
@@ -402,10 +422,14 @@ function told(wish: Wish, design: Design, beats: number): { facts: string[]; mis
   if (wish.what === 'table' && (wish.beats as number) < SHELF)
     misses.push('Its pendulum would be too long to stand on a table, so it beats faster.');
   else if (beats !== wish.beats)
-    misses.push(`No wheels beat exactly ${many(wish.beats as number)} times an hour, so it beats ${many(beats)}.`);
+    misses.push(
+      `No wheels beat exactly ${many(wish.beats as number)} times an hour, so it beats ${many(beats)}.`,
+    );
   const plate = design.plates[0]?.shape;
   const dial = design.plates.find((p) => p.role === 'dial')?.shape;
-  const across = 2 * ((watch ? plate : dial)?.type === 'round' ? ((watch ? plate : dial) as { radius: number }).radius : 0);
+  const across =
+    2 *
+    ((watch ? plate : dial)?.type === 'round' ? ((watch ? plate : dial) as { radius: number }).radius : 0);
   if (Math.abs(across - (wish.size as number)) > (wish.size as number) * 0.02)
     misses.push(
       `It is ${round(across, 1)} mm across instead of ${wish.size}, because ${across > (wish.size as number) ? 'smaller teeth would break or could not be cut' : 'a larger movement would only be heavier'}.`,
@@ -420,7 +444,8 @@ function told(wish: Wish, design: Design, beats: number): { facts: string[]; mis
   }
   const weight = find(design, 'weight');
   if (weight) facts.push(`A weight of ${weight.mass} kg drives it and sinks ${many(weight.drop)} mm.`);
-  if (wish.tourbillon && wish.seconds) facts.push('The cage of the tourbillon turns once a minute and shows the seconds.');
+  if (wish.tourbillon && wish.seconds)
+    facts.push('The cage of the tourbillon turns once a minute and shows the seconds.');
   if (escapementFor(design, train, e.arborId) && spring && storeTurns(spring) > 20)
     misses.push('The mainspring needs more turns than a real one has.');
   return { facts, misses };

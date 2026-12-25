@@ -62,7 +62,10 @@ function plansFor(ratio: number): Plan[] {
 function overshot(size: number, count: number, plan: Plan, across: number, flow: number): Design {
   const k = size / USUAL.watermill;
   const d = new Drawing('large', 'Water mill');
-  const floor = { type: 'rect' as const, width: tidy(2800 * k, 10), height: tidy(2200 * k, 10) };
+  // Two pairs of stones lie on either side of the great wheel, and the floor has to reach under both.
+  const out = (tidy(16 * k, 1) * (plan.spur + plan.nut)) / 2 + across * 500 + 60 * k;
+  const deep = Math.max(2200 * k, count === 1 ? 0 : 2 * out);
+  const floor = { type: 'rect' as const, width: tidy(2800 * k, 10), height: tidy(deep, 10) };
   d.take(addPlate(d.design, floor, { x: 0, y: 0 }), 'Ground floor');
   const module = tidy(20 * k, 1);
   const width = tidy(140 * k, 5);
@@ -70,15 +73,36 @@ function overshot(size: number, count: number, plan: Plan, across: number, flow:
   const small = d.on(upright, 'Wallower', plan.first[1], module, { type: 'bevel', width, ...IRON });
   const pit = d.beside(small.id, 180, 'Pit wheel', plan.first[0], { type: 'bevel', width, ...OAK });
   d.design = rename(d.design, pit.arbor, 'Water wheel shaft');
-  outward(d, d.part('waterwheel', pit.arbor), floor.width / 2, { radius: size / 2, width: tidy(800 * k, 10), flow });
-  const nuts = spindles(d, upright, plan, k, count === 1 ? [['', 0]] : [['North ', 90], ['South ', 270]]);
+  outward(d, d.part('waterwheel', pit.arbor), floor.width / 2, {
+    radius: size / 2,
+    width: tidy(800 * k, 10),
+    flow,
+  });
+  const nuts = spindles(
+    d,
+    upright,
+    plan,
+    k,
+    count === 1
+      ? [['', 0]]
+      : [
+          ['North ', 90],
+          ['South ', 270],
+        ],
+  );
   d.take(addPlate(d.design, floor, { x: 0, y: 0 }), 'Stone floor');
   for (const [arbor, name] of nuts) d.set(d.part('millstone', arbor, name), 'Diameter', across);
   return d.design;
 }
 
 /** The large wooden wheel, and a small iron one for each pair of stones. */
-function spindles(d: Drawing, upright: string, plan: Plan, k: number, places: [name: string, degrees: number][]) {
+function spindles(
+  d: Drawing,
+  upright: string,
+  plan: Plan,
+  k: number,
+  places: [name: string, degrees: number][],
+) {
   const width = tidy(120 * k, 5);
   const spur = d.on(upright, 'Great spur wheel', plan.spur, tidy(16 * k, 1), { width, ...OAK });
   return places.map(([name, degrees]) => {
@@ -119,7 +143,18 @@ function sailed(size: number, count: number, plan: Plan, across: number): Design
   const floor = { type: 'round' as const, radius: tidy(1400 * k, 10) };
   d.take(addPlate(d.design, floor, { x: 0, y: 0 }), 'Stone floor');
   const upright = d.arbor(0, 0, 'Upright shaft');
-  const nuts = spindles(d, upright, plan, k, count === 1 ? [['', 90]] : [['North ', 90], ['South ', 270]]);
+  const nuts = spindles(
+    d,
+    upright,
+    plan,
+    k,
+    count === 1
+      ? [['', 90]]
+      : [
+          ['North ', 90],
+          ['South ', 270],
+        ],
+  );
   for (const [arbor, name] of nuts) d.set(d.part('millstone', arbor, name), 'Diameter', across);
   liftGears(d, 20 * k);
   d.take(addPlate(d.design, floor, { x: 0, y: 0 }), 'Cap floor');
@@ -149,7 +184,10 @@ export function mill(wish: Wish): Made | null {
   const [size, count] = [wish.size as number, wish.stones as number];
   const water = wish.what === 'watermill';
   // Large wheels get no more water than their stones have work for.
-  const flow = Math.min(flowFor(size), tidy((count * MOST_STONE_WATTS) / (0.9 * 0.8 * 9.81 * (size / 1000)), 10));
+  const flow = Math.min(
+    flowFor(size),
+    tidy((count * MOST_STONE_WATTS) / (0.9 * 0.8 * 9.81 * (size / 1000)), 10),
+  );
   const draw = (plan: Plan, across: number) =>
     water ? overshot(size, count, plan, across, flow) : sailed(size, count, plan, across);
   const usual: Plan = { first: FIRST[0], spur: 92, nut: 24 };

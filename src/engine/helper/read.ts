@@ -1,6 +1,16 @@
 import { N, Sentence } from './sentence';
-import { KNOWN, EXTRAS, OTHERS, PLAIN } from './words';
-import { type Gearing, isFlag, type Key, LINES, POWER, RANGES, type Shafts, type What, type Wish } from './wish';
+import {
+  type Gearing,
+  isFlag,
+  type Key,
+  LINES,
+  POWER,
+  RANGES,
+  type Shafts,
+  type What,
+  type Wish,
+} from './wish';
+import { EXTRAS, KNOWN, OTHERS, PLAIN } from './words';
 
 export interface Reading {
   /** Null when the sentence says nothing that can be built. */
@@ -18,7 +28,15 @@ export interface Reading {
 }
 
 /** Seconds of a unit of time. */
-const TIME: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, month: 2592000, year: 31536000 };
+const TIME: Record<string, number> = {
+  second: 1,
+  minute: 60,
+  hour: 3600,
+  day: 86400,
+  week: 604800,
+  month: 2592000,
+  year: 31536000,
+};
 const SPAN = '(second|minute|hour|day|week|month|year)';
 const RPM: Record<string, number> = { rpm: 1, rph: 1 / 60, rps: 60, rpd: 1 / 1440, hz: 60 };
 const LENGTH: Record<string, number> = { mm: 1, cm: 10, m: 1000, inch: 25.4, feet: 304.8 };
@@ -40,32 +58,67 @@ function units(s: Sentence) {
   s.swap(/\bform (?=\d)/g, 'from ');
   s.swap(/(\d( rpm)?) too (?=\d)/g, '$1 to ');
   const each = '(?:per|an?|each|every|in an?|in 1|1)';
-  const letter = (unit: string) => (unit === 'second' ? 's' : unit === 'minute' ? 'm' : unit === 'hour' ? 'h' : 'd');
+  const letter = (unit: string) =>
+    unit === 'second' ? 's' : unit === 'minute' ? 'm' : unit === 'hour' ? 'h' : 'd';
   // "ticks twice a second", "2 beats per second", "18000 beats an hour"
-  s.swap(new RegExp(`\\b(ticks?|beats?|swings?)( [a-z]+)? ${N} times ${each} (second|minute|hour)\\b`, 'g'), (_, verb, __, n, unit) => `${verb} ${n} bp${letter(unit as string)}`);
-  s.swap(new RegExp(`\\b${N} (?:half )?(?:ticks?|beats?|swings?) ${each} (second|minute|hour)\\b`, 'g'), (_, n, unit) => `${n} bp${letter(unit as string)}`);
+  s.swap(
+    new RegExp(`\\b(ticks?|beats?|swings?)( [a-z]+)? ${N} times ${each} (second|minute|hour)\\b`, 'g'),
+    (_, verb, __, n, unit) => `${verb} ${n} bp${letter(unit as string)}`,
+  );
+  s.swap(
+    new RegExp(`\\b${N} (?:half )?(?:ticks?|beats?|swings?) ${each} (second|minute|hour)\\b`, 'g'),
+    (_, n, unit) => `${n} bp${letter(unit as string)}`,
+  );
   s.swap(new RegExp(`\\b${N} (?:ticks?|beats?|swings?)(?= [^s])`, 'g'), '$1 bph');
   s.swap(new RegExp(`\\bbeats? ${N} (?:times )?${each} hour\\b`, 'g'), '$1 bph');
   s.swap(/\bvph\b/g, 'bph');
   // "wound once a week"
-  s.swap(new RegExp(`\\b(wind(?:ing|s)?|wound)((?: [a-z]+){0,3}) ${N} times ${each} ${SPAN}\\b`, 'g'), (_, verb, between, n, unit) => `${verb}${between} every ${exact(1 / Number(n))} ${unit}s`);
-  s.swap(new RegExp(`\\b(wind(?:ing|s)?|wound)((?: [a-z]+){0,3}) (?:every|each) ${SPAN}\\b`, 'g'), '$1$2 every 1 $3');
+  s.swap(
+    new RegExp(`\\b(wind(?:ing|s)?|wound)((?: [a-z]+){0,3}) ${N} times ${each} ${SPAN}\\b`, 'g'),
+    (_, verb, between, n, unit) => `${verb}${between} every ${exact(1 / Number(n))} ${unit}s`,
+  );
+  s.swap(
+    new RegExp(`\\b(wind(?:ing|s)?|wound)((?: [a-z]+){0,3}) (?:every|each) ${SPAN}\\b`, 'g'),
+    '$1$2 every 1 $3',
+  );
   s.swap(/\bweekly\b/g, 'every 1 week');
   s.swap(/\bdaily\b/g, 'every 1 day');
   // "one turn every 10 seconds"
-  s.swap(new RegExp(`\\b(?:1 times|(?:an? |1 )?turns?(?: around| round)?(?: 1 times)?) (?:every|in|per|each) ${N} (second|minute|hour)s?\\b`, 'g'), (_, n, unit) => `${exact(60 / (Number(n) * (TIME[unit as string] as number)))} rpm`);
-  s.swap(new RegExp(`\\ban? turns? ${each} (second|minute|hour|day)\\b`, 'g'), (_, unit) => `1 rp${letter(unit as string)}`);
-  s.swap(new RegExp(`\\b${N} times ${each} (second|minute|hour|day)\\b`, 'g'), (_, n, unit) => `${n} rp${letter(unit as string)}`);
-  s.swap(new RegExp(`\\bturns?(?: around| round)? ${each} (second|minute|hour|day)\\b`, 'g'), (_, unit) => `rp${letter(unit as string)}`);
+  s.swap(
+    new RegExp(
+      `\\b(?:1 times|(?:an? |1 )?turns?(?: around| round)?(?: 1 times)?) (?:every|in|per|each) ${N} (second|minute|hour)s?\\b`,
+      'g',
+    ),
+    (_, n, unit) => `${exact(60 / (Number(n) * (TIME[unit as string] as number)))} rpm`,
+  );
+  s.swap(
+    new RegExp(`\\ban? turns? ${each} (second|minute|hour|day)\\b`, 'g'),
+    (_, unit) => `1 rp${letter(unit as string)}`,
+  );
+  s.swap(
+    new RegExp(`\\b${N} times ${each} (second|minute|hour|day)\\b`, 'g'),
+    (_, n, unit) => `${n} rp${letter(unit as string)}`,
+  );
+  s.swap(
+    new RegExp(`\\bturns?(?: around| round)? ${each} (second|minute|hour|day)\\b`, 'g'),
+    (_, unit) => `rp${letter(unit as string)}`,
+  );
   // "a week", "half a day", "half an hour"
   s.swap(new RegExp(`\\bhalf (?:an? )?${SPAN}\\b(?! pendulum)`, 'g'), '0.5 $1');
-  s.swap(new RegExp(`(?<!${N} seconds? )\\b(?:an?|one|whole|full|entire|1)( whole| full| entire)? (week|day|month|year|hour)\\b`, 'g'), (...m) => `1 ${m.find((p) => /^(week|day|month|year|hour)$/.test(p ?? ''))}`);
+  s.swap(
+    new RegExp(
+      `(?<!${N} seconds? )\\b(?:an?|one|whole|full|entire|1)( whole| full| entire)? (week|day|month|year|hour)\\b`,
+      'g',
+    ),
+    (...m) => `1 ${m.find((p) => /^(week|day|month|year|hour)$/.test(p ?? ''))}`,
+  );
 }
 
 /** Whether what stands just before a place says that it is not wanted. */
 const denied = (before: string) =>
-  /\b(no|not|never|without|dont|skip|minus|except|cannot|neither|nor)( (a|an|any|the|need|want|have|show|be|use|like|of|please))*( [a-z]+){0,2}( (or|nor)( [a-z]+){0,2})* $/.test(before) ||
-  /\bwithout( (a|an|any|the))?( [a-z]+){1,2} and( (a|an|any|the))? $/.test(before);
+  /\b(no|not|never|without|dont|skip|minus|except|cannot|neither|nor)( (a|an|any|the|need|want|have|show|be|use|like|of|please))*( [a-z]+){0,2}( (or|nor)( [a-z]+){0,2})* $/.test(
+    before,
+  ) || /\bwithout( (a|an|any|the))?( [a-z]+){1,2} and( (a|an|any|the))? $/.test(before);
 
 /** Whether something is wanted, not wanted, or not spoken of. */
 function flag(s: Sentence, pattern: RegExp): boolean | undefined {
@@ -74,7 +127,13 @@ function flag(s: Sentence, pattern: RegExp): boolean | undefined {
     const at = s.rest.search(pattern);
     if (at < 0) break;
     // "without a date" leaves nothing of the word behind, but the "without" may count for what follows.
-    said ??= !denied(` ${s.rest.slice(0, at).split(/[,·](?! or| and| nor)/).at(-1)?.trim()} `.replace(/^ {2}$/, ' '));
+    said ??= !denied(
+      ` ${s.rest
+        .slice(0, at)
+        .split(/[,·](?! or| and| nor)/)
+        .at(-1)
+        ?.trim()} `.replace(/^ {2}$/, ' '),
+    );
     s.take(pattern, 'it');
   }
   return said;
@@ -82,16 +141,29 @@ function flag(s: Sentence, pattern: RegExp): boolean | undefined {
 
 type Role = 'input' | 'output' | null;
 const IN = '(?:motor|engine|input|in|driven|from|source|drives|drive)';
-const OUT = '(?:output|out|to|into|drum|wheel|shaft|needs?|gives?|get|table|roller|load|mixer|wants?|down|at the end|result)';
+const OUT =
+  '(?:output|out|to|into|drum|wheel|shaft|needs?|gives?|get|table|roller|load|mixer|wants?|down|at the end|result)';
 
 /** Speeds, and which end of the gearbox each belongs to. */
 function speeds(s: Sentence, gears: boolean): { input?: number; output?: number } {
   const unit = '(rpm|rph|rps|rpd|hz)';
-  const other = '(?! ?(?:days?|hours?|weeks?|months?|years?|minutes?|seconds?|mm|cm|m|inch|feet|nm|ncm|kg|g|w|kw|hp|times|percent|bph|bps|degrees|to 1)\\b)';
+  const other =
+    '(?! ?(?:days?|hours?|weeks?|months?|years?|minutes?|seconds?|mm|cm|m|inch|feet|nm|ncm|kg|g|w|kw|hp|times|percent|bph|bps|degrees|to 1)\\b)';
   // "Input 100, output 25"
-  if (gears) s.swap(new RegExp(`\\b(input|output)((?: speed| of| is| at)*) ${N}(?![\\d.])(?= *(?:$|,|output|input|and |to ))`, 'g'), '$1$2 $3 rpm');
+  if (gears)
+    s.swap(
+      new RegExp(
+        `\\b(input|output)((?: speed| of| is| at)*) ${N}(?![\\d.])(?= *(?:$|,|output|input|and |to ))`,
+        'g',
+      ),
+      '$1$2 $3 rpm',
+    );
   s.take(/\b[2-9] shafts?\b/);
-  const pair = s.take(re(`(?:from |between )?N(?: ${unit})?(?: [a-z]+){0,2}?(?: down| up)? (?:to|into|and|gives|becomes|makes|out)(?: (?:about|only|around|just|an?|output|of|at|the))* N(?: ${unit}| (?=[a-z]*))${other}`));
+  const pair = s.take(
+    re(
+      `(?:from |between )?N(?: ${unit})?(?: [a-z]+){0,2}?(?: down| up)? (?:to|into|and|gives|becomes|makes|out)(?: (?:about|only|around|just|an?|output|of|at|the))* N(?: ${unit}| (?=[a-z]*))${other}`,
+    ),
+  );
   if (pair) {
     const [, a, first, b, second] = pair;
     const wide = Math.max(Number(a), Number(b)) / Math.min(Number(a), Number(b));
@@ -100,7 +172,9 @@ function speeds(s: Sentence, gears: boolean): { input?: number; output?: number 
       const [x, y] = [RPM[first ?? second ?? 'rpm'] as number, RPM[second ?? first ?? 'rpm'] as number];
       const [from, to] = [exact(Number(a) * x), exact(Number(b) * y)];
       // "output 50 rpm and input 3000 rpm"
-      const back = /\b(output|out|load)( [a-z]+){0,3} $/.test(s.rest.slice(0, pair.index + 1)) || /^·? ?(at the )?input\b/.test(s.rest.slice(pair.index + 3));
+      const back =
+        /\b(output|out|load)( [a-z]+){0,3} $/.test(s.rest.slice(0, pair.index + 1)) ||
+        /^·? ?(at the )?input\b/.test(s.rest.slice(pair.index + 3));
       return back ? { input: to, output: from } : { input: from, output: to };
     }
     // It was something else, such as "20 to 1".
@@ -108,7 +182,11 @@ function speeds(s: Sentence, gears: boolean): { input?: number; output?: number 
   }
   const found: { rpm: number; role: Role }[] = [];
   for (let i = 0; i < 4; i++) {
-    const m = s.take(new RegExp(`((?:[a-z]+ ){0,6})${N} ${unit}\\b((?: (?:at the |on the |of the |for the |a )?(?:in|input|motor|engine|out|output)\\b)?)`));
+    const m = s.take(
+      new RegExp(
+        `((?:[a-z]+ ){0,6})${N} ${unit}\\b((?: (?:at the |on the |of the |for the |a )?(?:in|input|motor|engine|out|output)\\b)?)`,
+      ),
+    );
     if (!m) break;
     const [, before = '', value, u, after = ''] = m;
     const words = before.trim().split(' ').reverse();
@@ -118,45 +196,79 @@ function speeds(s: Sentence, gears: boolean): { input?: number; output?: number 
     // What stands right next to the number counts before what stands further away.
     const word = near === 0 || !behind ? ahead : behind;
     // "Reduce 1500 rpm" speaks of what goes in.
-    const changed = /\b(slow\w*|reduc\w*|speed\w*|gear\w*|step\w*|increas\w*|turn)( up| down)?( the| a| an)? $/.test(before);
-    const role: Role = changed && !after ? 'input' : new RegExp(`^${IN}$`).test(word) ? 'input' : new RegExp(`^${OUT}$`).test(word) ? 'output' : null;
+    const changed =
+      /\b(slow\w*|reduc\w*|speed\w*|gear\w*|step\w*|increas\w*|turn)( up| down)?( the| a| an)? $/.test(
+        before,
+      );
+    const role: Role =
+      changed && !after
+        ? 'input'
+        : new RegExp(`^${IN}$`).test(word)
+          ? 'input'
+          : new RegExp(`^${OUT}$`).test(word)
+            ? 'output'
+            : null;
     found.push({ rpm: exact(Number(value) * (RPM[u as string] as number)), role });
     // Kept, because other rules read them as well.
-    s.rest = s.rest.replace('·', `${near >= 0 && near < 6 ? words.slice().reverse().join(' ') : before.trim()} ·`);
+    s.rest = s.rest.replace(
+      '·',
+      `${near >= 0 && near < 6 ? words.slice().reverse().join(' ') : before.trim()} ·`,
+    );
   }
   const [a, b] = found;
   if (!a) return {};
   if (!b) return { [a.role ?? 'output']: a.rpm };
   if (a.role === b.role) return { input: a.rpm, output: b.rpm };
-  return a.role === 'output' || b.role === 'input' ? { input: b.rpm, output: a.rpm } : { input: a.rpm, output: b.rpm };
+  return a.role === 'output' || b.role === 'input'
+    ? { input: b.rpm, output: a.rpm }
+    : { input: a.rpm, output: b.rpm };
 }
 
 /** Turns of the output for one of the input. */
 function ratio(s: Sentence): number | undefined {
   const parts: Record<string, number> = { half: 2, third: 3, quarter: 4, fifth: 5, tenth: 10, '0.5': 2 };
   const slows = s.has(/\b(reduc\w*|slow\w*|gear(ed)? down|step\w* down|less)\b/);
-  const colon = s.take(/(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)/) ?? s.take(re('N to 1(?= |$)(?! (?:rp|b))')) ?? s.take(/ (1) to (\d+(?:\.\d+)?)(?= )/);
+  const colon =
+    s.take(/(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)/) ??
+    s.take(re('N to 1(?= |$)(?! (?:rp|b))')) ??
+    s.take(/ (1) to (\d+(?:\.\d+)?)(?= )/);
   if (colon) {
     const [a, b] = [Number(colon[1]), Number(colon[2] ?? 1)];
     return slows && a < b ? a / b : b / a;
   }
   const speed = '(?: (?:the|of|its|that|input|motor|as))* ?(?:speed|fast|quick|rpm)?';
-  const part = s.take(new RegExp(`\\b(half|third|quarter|fifth|tenth|0\\.5)(?= (?:of the |the |of |as |its |motor |input )*(?:speed|fast|quick))${speed}`));
+  const part = s.take(
+    new RegExp(
+      `\\b(half|third|quarter|fifth|tenth|0\\.5)(?= (?:of the |the |of |as |its |motor |input )*(?:speed|fast|quick))${speed}`,
+    ),
+  );
   if (part) return 1 / (parts[part[1] as string] as number);
   const percent = s.take(re('N percent(?: of)?(?: the)? speed'));
   if (percent) return Number(percent[1]) / 100;
   s.swap(/\b(twice|double)\b/g, '2 times');
   s.swap(/\btriple\b/g, '3 times');
-  const less = s.take(re('N (?:times|x)(?: as)? (?:slower|slow|less|reduction)')) ?? s.take(re('(?:ratio|reduction)(?: of| is)? (?:about )?N(?: times)?(?! (?:rp|to))'));
+  const less =
+    s.take(re('N (?:times|x)(?: as)? (?:slower|slow|less|reduction)')) ??
+    s.take(re('(?:ratio|reduction)(?: of| is)? (?:about )?N(?: times)?(?! (?:rp|to))'));
   if (less) return 1 / Number(less[1]);
   const more = s.take(re('N (?:times|x)(?: as)? (?:the )?(?:faster|fast|quicker|quick|speed|rpm)'));
   if (more) return Number(more[1]);
-  const factor = s.take(re('\\bby (?:a factor (?:of )?)?N(?: times)?(?! ?(?:rp|to|mm|cm|m|kg|nm|w|kw|days?|hours?|hz)\\b)'));
+  const factor = s.take(
+    re('\\bby (?:a factor (?:of )?)?N(?: times)?(?! ?(?:rp|to|mm|cm|m|kg|nm|w|kw|days?|hours?|hz)\\b)'),
+  );
   if (factor) return slows ? 1 / Number(factor[1]) : Number(factor[1]);
-  const by = s.take(re('(slow\\w*|reduc\\w*|speeds?|increas\\w*|step\\w*)((?: [a-z]+){0,4}) (?:by )?(?:a factor (?:of )?)?N(?: times)?(?! ?(?:rp|to|mm|cm|m|kg|nm|w|kw|days?|hours?|hz)\\b)'));
-  if (by) return /^(slow|reduc)/.test(by[1] as string) || /\bdown\b/.test(by[2] as string) ? 1 / Number(by[3]) : Number(by[3]);
+  const by = s.take(
+    re(
+      '(slow\\w*|reduc\\w*|speeds?|increas\\w*|step\\w*)((?: [a-z]+){0,4}) (?:by )?(?:a factor (?:of )?)?N(?: times)?(?! ?(?:rp|to|mm|cm|m|kg|nm|w|kw|days?|hours?|hz)\\b)',
+    ),
+  );
+  if (by)
+    return /^(slow|reduc)/.test(by[1] as string) || /\bdown\b/.test(by[2] as string)
+      ? 1 / Number(by[3])
+      : Number(by[3]);
   const times = s.take(re('N times'));
-  if (times && (slows || s.has(/\b(speed\w*|increas\w*|up)\b/))) return slows ? 1 / Number(times[1]) : Number(times[1]);
+  if (times && (slows || s.has(/\b(speed\w*|increas\w*|up)\b/)))
+    return slows ? 1 / Number(times[1]) : Number(times[1]);
   if (s.take(/\b(at )?(the )?same speed\b/)) return 1;
   return undefined;
 }
@@ -177,19 +289,49 @@ const SHAFTS: [Shafts, RegExp][] = [
 function gearWish(s: Sentence, wish: Wish, gears: boolean) {
   for (const [type, pattern] of GEARS) if (flag(s, pattern)) wish.gears ??= type;
   for (const [shafts, pattern] of SHAFTS) if (flag(s, pattern)) wish.shafts ??= shafts;
-  if (flag(s, /\b((self|auto) ?locking|holds?( up)? (the|its|a)? ?(load|weight|position)|(turn|run|slip|fall|roll|drive|slide)s? back|stays? (put|where it is)|(non|not) reversible|irreversible|brakes? itself)\b/) !== undefined) wish.locks = true;
-  if (s.take(/\b((the |in |in the )*(opposite|other|reversed) (ways?|directions?|sense)|opposite|revers(e|es|ed|ing)( (the |its )?(direction|turn|sense))?|counter turning|backwards)\b/)) wish.turning = 'opposite';
+  if (
+    flag(
+      s,
+      /\b((self|auto) ?locking|holds?( up)? (the|its|a)? ?(load|weight|position)|(turn|run|slip|fall|roll|drive|slide)s? back|stays? (put|where it is)|(non|not) reversible|irreversible|brakes? itself)\b/,
+    ) !== undefined
+  )
+    wish.locks = true;
+  if (
+    s.take(
+      /\b((the |in |in the )*(opposite|other|reversed) (ways?|directions?|sense)|opposite|revers(e|es|ed|ing)( (the |its )?(direction|turn|sense))?|counter turning|backwards)\b/,
+    )
+  )
+    wish.turning = 'opposite';
   else if (s.take(/\b(the |in the )*same (way|direction|sense)\b/)) wish.turning = 'same';
-  if (flag(s, /\b(quiet(ly|er)?|silent(ly)?|silence|noiseless|low noise|(no|without|little|less) noise)\b/) !== undefined) wish.quiet = true;
+  if (
+    flag(s, /\b(quiet(ly|er)?|silent(ly)?|silence|noiseless|low noise|(no|without|little|less) noise)\b/) !==
+    undefined
+  )
+    wish.quiet = true;
 
   const torque = s.take(re('(?:torque (?:of )?)?N (nm|ncm|n cm|kg cm)(?: (?:of )?torque)?'));
-  if (torque) wish.load = exact(Number(torque[1]) * ({ nm: 1, ncm: 0.01, 'n cm': 0.01, 'kg cm': 0.0981 }[torque[2] as string] as number));
+  if (torque)
+    wish.load = exact(
+      Number(torque[1]) *
+        ({ nm: 1, ncm: 0.01, 'n cm': 0.01, 'kg cm': 0.0981 }[torque[2] as string] as number),
+    );
   const power = s.take(re('N (w|kw|hp)(?= |$)(?: (?:motor|engine|power))?'));
-  if (power) wish.power = exact(Number(power[1]) * ({ w: 1, kw: 1000, hp: 745.7 }[power[2] as string] as number));
-  const lift = s.take(re('(?:(?:lifts?|lifting|raises?|hoists?|winch|pulls?)(?: [a-z]+){0,3} )?N (kg|ton|lb|g)(?= |$)(?: (?:load|weight|bucket|box))?'));
+  if (power)
+    wish.power = exact(Number(power[1]) * ({ w: 1, kw: 1000, hp: 745.7 }[power[2] as string] as number));
+  const lift = s.take(
+    re(
+      '(?:(?:lifts?|lifting|raises?|hoists?|winch|pulls?)(?: [a-z]+){0,3} )?N (kg|ton|lb|g)(?= |$)(?: (?:load|weight|bucket|box))?',
+    ),
+  );
   if (lift) wish.lift = exact(Number(lift[1]) * (WEIGHT[lift[2] as string] as number));
-  if (s.take(/\b(heavy|high|hard|big|large|lots? of|a lot of) ?(loads?|duty|torque|power|work|weight|machine)?\b|\b(strong|powerful|sturdy)\b/)) wish.power ??= wish.load ?? wish.lift ? undefined : POWER.heavy;
-  if (s.take(/\b(light|low|tiny|small|little) (loads?|duty|torque|power|work|motor)\b|\b(toy|model)\b/)) wish.power ??= wish.load ?? wish.lift ? undefined : POWER.light;
+  if (
+    s.take(
+      /\b(heavy|high|hard|big|large|lots? of|a lot of) ?(loads?|duty|torque|power|work|weight|machine)?\b|\b(strong|powerful|sturdy)\b/,
+    )
+  )
+    wish.power ??= (wish.load ?? wish.lift) ? undefined : POWER.heavy;
+  if (s.take(/\b(light|low|tiny|small|little) (loads?|duty|torque|power|work|motor)\b|\b(toy|model)\b/))
+    wish.power ??= (wish.load ?? wish.lift) ? undefined : POWER.light;
 
   const { input, output } = speeds(s, gears);
   if (input !== undefined) wish.input = input;
@@ -204,45 +346,77 @@ function gearWish(s: Sentence, wish: Wish, gears: boolean) {
 /** A pendulum of a length, mm, in beats an hour. A common one is taken when it is that near. */
 function beatsOf(length: number): number {
   const beats = 3600 / (Math.PI * Math.sqrt(length / 9810));
-  return [3600, 5400, 7200, 9000, 10800, 14400].find((b) => Math.abs(b / beats - 1) < 0.02) ?? Math.round(beats);
+  return (
+    [3600, 5400, 7200, 9000, 10800, 14400].find((b) => Math.abs(b / beats - 1) < 0.02) ?? Math.round(beats)
+  );
 }
 
 function timeWish(s: Sentence, wish: Wish, extras: string[]) {
   const watch = wish.what === 'watch';
   // How well it keeps time is not how long it runs.
-  if (s.take(re('(?:accurate|exact|precise|within|loses?|gains?|error)(?: [a-z]+){0,3} N (?:seconds?|minutes?)(?: (?:per|an?|1|in 1|each|every) ?(?:day|week|month))?'))) void 0;
+  if (
+    s.take(
+      re(
+        '(?:accurate|exact|precise|within|loses?|gains?|error)(?: [a-z]+){0,3} N (?:seconds?|minutes?)(?: (?:per|an?|1|in 1|each|every) ?(?:day|week|month))?',
+      ),
+    )
+  )
+    void 0;
   s.take(re('N seconds? (?:per|an?|1|each|every) ?(?:day|week|month)'));
   if (s.has(/\bpendulum\b/)) {
-    const long = s.take(re('pendulum(?: (?:of|that|is|about|a|with|long|length))* N (mm|cm|m|inch|feet)(?: long)?')) ?? s.take(re('N (mm|cm|m|inch|feet)(?: long)? pendulum'));
+    const long =
+      s.take(re('pendulum(?: (?:of|that|is|about|a|with|long|length))* N (mm|cm|m|inch|feet)(?: long)?')) ??
+      s.take(re('N (mm|cm|m|inch|feet)(?: long)? pendulum'));
     if (long) wish.beats = beatsOf(Number(long[1]) * (LENGTH[long[2] as string] as number));
     if (s.take(/\bhalf seconds? pendulum\b/)) wish.beats = 7200;
     else if (s.take(/\b((1|one|a) seconds?|seconds) pendulum\b/)) wish.beats = 3600;
   }
-  const beats = s.take(re('(?:(?:ticks?|beats?|swings?|balance|frequency|at)(?: [a-z]+)? )?N (bph|bps|bpm|hz)(?= |$)'));
-  if (beats) wish.beats ??= Math.round(Number(beats[1]) * ({ bph: 1, bps: 3600, bpm: 60, hz: 7200 }[beats[2] as string] as number));
+  const beats = s.take(
+    re('(?:(?:ticks?|beats?|swings?|balance|frequency|at)(?: [a-z]+)? )?N (bph|bps|bpm|hz)(?= |$)'),
+  );
+  if (beats)
+    wish.beats ??= Math.round(
+      Number(beats[1]) * ({ bph: 1, bps: 3600, bpm: 60, hz: 7200 }[beats[2] as string] as number),
+    );
   const bare = watch && s.take(/\b(14400|18000|19800|21600|25200|28800|36000)\b/);
   if (bare) wish.beats ??= Number(bare[1]);
 
   // "a power reserve of 72 hours" is how long it runs, and "a power reserve" is a hand.
-  const run = s.take(re(`(?:(?:power |running )?reserve(?: (?:of|is|for|about|at|least))* |(?:running|run) time(?: of)? |(?:runs?|running|goes|going|lasts?|works?|wind(?:ing|s)?|wound|every)(?: [a-z]+){0,3} )?N ${SPAN}s?(?= |$)(?: (?:power |running )?(?:reserve|run|running time))?`));
+  const run = s.take(
+    re(
+      `(?:(?:power |running )?reserve(?: (?:of|is|for|about|at|least))* |(?:running|run) time(?: of)? |(?:runs?|running|goes|going|lasts?|works?|wind(?:ing|s)?|wound|every)(?: [a-z]+){0,3} )?N ${SPAN}s?(?= |$)(?: (?:power |running )?(?:reserve|run|running time))?`,
+    ),
+  );
   if (run) wish.hours = exact((Number(run[1]) * (TIME[run[2] as string] as number)) / 3600);
 
-  if (s.take(/\b(only|just) (hours?|1 hour) and minutes?\b|\bhours? and minutes? only\b/)) wish.seconds = false;
-  const all = s.take(/\b(with )?(all|every|full of|lots of|many) (the |possible )?(complications?|displays?|extras|functions|features)\b|\bwith everything\b|\b(very )?complicated\b/);
+  if (s.take(/\b(only|just) (hours?|1 hour) and minutes?\b|\bhours? and minutes? only\b/))
+    wish.seconds = false;
+  const all = s.take(
+    /\b(with )?(all|every|full of|lots of|many) (the |possible )?(complications?|displays?|extras|functions|features)\b|\bwith everything\b|\b(very )?complicated\b/,
+  );
   const flags: [Key, RegExp][] = [
     ['date', /\b((big |large |small )?date( window| display)?|calendar|day of 1 month)\b/],
     ['moon', /\b(phases? of (the )?)?moon( ?phases?| display| hand)?\b/],
-    ['reserve', /\b((power|running) reserve|reserve|how long (it|the watch|the clock) (still |will )?(runs?|goes|lasts?|has left))( (hand|display|indicator|gauge))?\b/],
+    [
+      'reserve',
+      /\b((power|running) reserve|reserve|how long (it|the watch|the clock) (still |will )?(runs?|goes|lasts?|has left))( (hand|display|indicator|gauge))?\b/,
+    ],
     ['tourbillon', /\b(tourbillon|(turning|rotating) cage)\b/],
   ];
   for (const [key, pattern] of flags) {
     const said = flag(s, pattern);
-    if (said !== undefined || (all && key !== 'tourbillon')) (wish as unknown as Record<string, boolean>)[key] = said ?? true;
+    if (said !== undefined || (all && key !== 'tourbillon'))
+      (wish as unknown as Record<string, boolean>)[key] = said ?? true;
   }
   if (all) wish.seconds = true;
-  const seconds = flag(s, /\b(small |centre |center |central |sweep |running |sub |big )?seconds?( (hand|dial|pointer))?\b/);
+  const seconds = flag(
+    s,
+    /\b(small |centre |center |central |sweep |running |sub |big )?seconds?( (hand|dial|pointer))?\b/,
+  );
   if (seconds !== undefined) wish.seconds = seconds;
-  const wound = s.take(/\b(hand|hands|manual(ly)?|manually) (wound|wind|winding|winds?)\b|\b(wind|wound|winding|wind it) (by hand|manually|myself|with a crown)\b|\bmanual\b/);
+  const wound = s.take(
+    /\b(hand|hands|manual(ly)?|manually) (wound|wind|winding|winds?)\b|\b(wind|wound|winding|wind it) (by hand|manually|myself|with a crown)\b|\bmanual\b/,
+  );
   const self = flag(s, /\b(automatic(ally)?|self ?winding|winds? itself|rotor)( (winding|watch(?= )))?\b/);
   if (self !== undefined || wound) wish.automatic = self ?? false;
   if (wish.automatic && !watch) {
@@ -266,7 +440,11 @@ function sizeWish(s: Sentence, wish: Wish) {
   if (!sizes) return;
   // The height of a case, or how thick a watch is, is not what the helper sizes.
   s.take(re('N (?:mm|cm|m|inch|feet) (?:tall|high|thick|deep)'));
-  const long = s.take(re('(?:diameter(?: of)? |size(?: of)? )?N (mm|cm|m|inch|feet)(?= |$)(?: (?:x|by|times) N(?: (?:mm|cm|m|inch|feet))?)?(?: (?:across|wide|diameter|in diameter|large|big|dial|wheel|sails))*'));
+  const long = s.take(
+    re(
+      '(?:diameter(?: of)? |size(?: of)? )?N (mm|cm|m|inch|feet)(?= |$)(?: (?:x|by|times) N(?: (?:mm|cm|m|inch|feet))?)?(?: (?:across|wide|diameter|in diameter|large|big|dial|wheel|sails))*',
+    ),
+  );
   if (long) wish.size = exact(Number(long[1]) * (LENGTH[long[2] as string] as number));
   if (s.take(/\bpocket\b/)) wish.size ??= 44;
   if (s.take(/\b(small(er)?|tiny|little(?! bit)|mini|ladies|compact|thin|slim)\b/)) wish.size ??= sizes[0];
@@ -276,17 +454,35 @@ function sizeWish(s: Sentence, wish: Wish) {
 /** The noun that says what is wanted. The first one counts: a gearbox for a windmill is a gearbox. */
 const KINDS: [What, RegExp][] = [
   ['windmill', /\b(windmill|wind mill|mill( [a-z]+){0,4} (wind|sails)|(wind|sails?)( [a-z]+){0,3} mill)\b/],
-  ['watermill', /\b(watermill|water mill|water wheel|mill( [a-z]+){0,4} (water|river|stream)|(water|river|stream)( [a-z]+){0,3} mill)\b/],
-  ['table', /\b(table|mantel|mantle|desk|shelf|bedside|carriage|bracket|small table) (clock|timepiece)\b|\bclock( [a-z]+){0,4} (table|desk|shelf|mantel|mantle|fireplace)\b/],
-  ['wall', /\b((wall|grandfather|grandmother|longcase|long case|regulator|cuckoo|pendulum|hanging|kitchen) )?clock( [a-z]+){0,4} wall\b|\b(wall|grandfather|grandmother|longcase|long case|regulator|cuckoo|pendulum|hanging|kitchen) clock\b|\bregulator\b/],
+  [
+    'watermill',
+    /\b(watermill|water mill|water wheel|mill( [a-z]+){0,4} (water|river|stream)|(water|river|stream)( [a-z]+){0,3} mill)\b/,
+  ],
+  [
+    'table',
+    /\b(table|mantel|mantle|desk|shelf|bedside|carriage|bracket|small table) (clock|timepiece)\b|\bclock( [a-z]+){0,4} (table|desk|shelf|mantel|mantle|fireplace)\b/,
+  ],
+  [
+    'wall',
+    /\b((wall|grandfather|grandmother|longcase|long case|regulator|cuckoo|pendulum|hanging|kitchen) )?clock( [a-z]+){0,4} wall\b|\b(wall|grandfather|grandmother|longcase|long case|regulator|cuckoo|pendulum|hanging|kitchen) clock\b|\bregulator\b/,
+  ],
   ['watch', /\b((pocket|wrist|hand|dress|diver?s?) )?watch\b|\btourbillon\b/],
   ['wall', /\bclock\b/],
-  ['gearbox', /\b(gear ?box|gear (reducer|drive|train|unit)|gearing|(speed )?reducer|transmission|winch|hoist|gear motor|angle drive)\b/],
+  [
+    'gearbox',
+    /\b(gear ?box|gear (reducer|drive|train|unit)|gearing|(speed )?reducer|transmission|winch|hoist|gear motor|angle drive)\b/,
+  ],
 ];
 /** Words that only fit one kind, when no noun is there. */
 const HINTS: [What, RegExp][] = [
-  ['gearbox', /\b(gears?|rpm|rph|rps|rpd|motor|input|output|ratio|torque|nm|worm|planetary|bevel|helical|kw|hp|lifts?)\b|\d:\d|\b(times|twice|half|double|triple|same|slower|faster)\b.*\b(fast|slow|slower|faster|quick|speed)\b|\bspeed\b.*\b(factor|by) /],
-  ['windmill', /\b(wind|sails?)\b.*\b(grind\w*|flour|grain|corn|wheat)\b|\b(grind\w*|flour|grain|corn|wheat)\b.*\b(wind|sails?)\b/],
+  [
+    'gearbox',
+    /\b(gears?|rpm|rph|rps|rpd|motor|input|output|ratio|torque|nm|worm|planetary|bevel|helical|kw|hp|lifts?)\b|\d:\d|\b(times|twice|half|double|triple|same|slower|faster)\b.*\b(fast|slow|slower|faster|quick|speed)\b|\bspeed\b.*\b(factor|by) /,
+  ],
+  [
+    'windmill',
+    /\b(wind|sails?)\b.*\b(grind\w*|flour|grain|corn|wheat)\b|\b(grind\w*|flour|grain|corn|wheat)\b.*\b(wind|sails?)\b/,
+  ],
   ['watermill', /\b(grind\w*|flour|grain|corn|wheat|millstones?|mill)\b/],
   ['watch', /\b(wrist|automatic|self winding|chronograph|stop ?watch)\b/],
   ['wall', /\b(pendulum|tells? the time|timepiece|(shows?|display) (me )?the time)\b/],
@@ -303,7 +499,18 @@ function kindOf(s: Sentence): { what: What; guessed: boolean } | null {
   if (first) {
     const found = first.pattern.exec(s.rest)?.[0] ?? '';
     // Words between the two halves of a name stay, because they can say something else.
-    s.take(first.pattern, `· ${found.split(' ').filter((w) => !/^(clock|watch|wall|table|mill|wind|water|river|stream|sails?|desk|shelf|mantel|mantle|watermill|windmill|grandfather|grandmother|longcase|gear|box|gearbox|winch|hoist|tourbillon|pendulum|kitchen|hanging|regulator)$/.test(w)).join(' ')}`);
+    s.take(
+      first.pattern,
+      `· ${found
+        .split(' ')
+        .filter(
+          (w) =>
+            !/^(clock|watch|wall|table|mill|wind|water|river|stream|sails?|desk|shelf|mantel|mantle|watermill|windmill|grandfather|grandmother|longcase|gear|box|gearbox|winch|hoist|tourbillon|pendulum|kitchen|hanging|regulator)$/.test(
+              w,
+            ),
+        )
+        .join(' ')}`,
+    );
     if (/tourbillon/.test(found)) s.rest += 'tourbillon ';
     if (/winch|hoist/.test(found)) s.rest += 'hoist ';
     if (/pocket/.test(found) && !/\bpocket\b/.test(s.rest)) s.rest += 'pocket ';
@@ -335,8 +542,12 @@ function within(wish: Wish, notes: string[]) {
     const near = v < range[0] ? range[0] : range[1];
     if (v > 0) (wish as unknown as Record<string, number>)[key] = near;
     else delete wish[key];
-    const [a, b, taken] = [...range, near].map((n) => n.toLocaleString('en', { maximumFractionDigits: 6 })) as [string, string, string];
-    notes.push(`${LIMITS[key]?.(a, b) ?? 'That number does not fit'}, so I ${v > 0 ? `took ${taken}` : 'left it out'}.`);
+    const [a, b, taken] = [...range, near].map((n) =>
+      n.toLocaleString('en', { maximumFractionDigits: 6 }),
+    ) as [string, string, string];
+    notes.push(
+      `${LIMITS[key]?.(a, b) ?? 'That number does not fit'}, so I ${v > 0 ? `took ${taken}` : 'left it out'}.`,
+    );
   }
 }
 
@@ -345,16 +556,32 @@ export function read(text: string): Reading {
   const s = new Sentence(text);
   const notes = s.fixed.map(([wrong, right]) => `I read “${wrong}” as “${right}”.`);
   // Looking at something is not wearing it.
-  s.swap(/\b(to|can|could|and|we|i|you) watch (?=(it|the|a|how|them|its|my|every|gears|while)\b)/g, '$1 see ');
+  s.swap(
+    /\b(to|can|could|and|we|i|you) watch (?=(it|the|a|how|them|its|my|every|gears|while)\b)/g,
+    '$1 see ',
+  );
   units(s);
 
   const measured = s.has(/\d (rpm|rph|rps|rpd|nm|kw|w|kg)\b|\d:\d|\d times (faster|slower)|\bratio\b/);
   const before = s.rest;
   const kind = kindOf(s);
   const other = OTHERS.find((o) => o.is.test(before));
-  if (other && !(measured && (!kind || kind.what === 'gearbox')) && (other.example || !kind || kind.guessed)) {
-    const near = other.example ? 'There is one in the gallery that you can open and change.' : 'It is not one of the machines that I know.';
-    return { wish: null, guessed: false, sure: false, unused: [], notes: [`I cannot make ${other.text} from a sentence. ${near}`], example: other.example };
+  if (
+    other &&
+    !(measured && (!kind || kind.what === 'gearbox')) &&
+    (other.example || !kind || kind.guessed)
+  ) {
+    const near = other.example
+      ? 'There is one in the gallery that you can open and change.'
+      : 'It is not one of the machines that I know.';
+    return {
+      wish: null,
+      guessed: false,
+      sure: false,
+      unused: [],
+      notes: [`I cannot make ${other.text} from a sentence. ${near}`],
+      example: other.example,
+    };
   }
   if (!kind) return { wish: null, guessed: false, sure: false, notes, unused: [] };
 
@@ -370,7 +597,9 @@ export function read(text: string): Reading {
   }
   if (kind.what === 'gearbox') gearWish(s, wish, true);
   else if (kind.what === 'watermill' || kind.what === 'windmill') {
-    const stones = s.take(re('N (?:pairs? of )?(?:mill)?(?:stones?|pairs?)(?: of stones)?')) ?? s.take(/\b(a|single|double) pair of stones\b/);
+    const stones =
+      s.take(re('N (?:pairs? of )?(?:mill)?(?:stones?|pairs?)(?: of stones)?')) ??
+      s.take(/\b(a|single|double) pair of stones\b/);
     if (stones) wish.stones = Number(stones[1]) || (stones[1] === 'double' ? 2 : 1);
   } else timeWish(s, wish, extras);
   sizeWish(s, wish);
@@ -381,8 +610,12 @@ export function read(text: string): Reading {
   const { words, numbers } = leftOver(s, wish.what);
   const unused = [...numbers, ...words];
   if (unused.length > 0) extras.push(`I did nothing with ${quoted(unused)}.`);
-  const said = Object.keys(wish).filter((k) => k !== 'what' && (!isFlag(k as Key) || wish[k as Key] !== undefined)).length;
-  const sure = !kind.guessed ? numbers.length === 0 && words.length <= 2 : (said > 0 || /mill/.test(kind.what)) && numbers.length === 0 && unused.length <= 1;
+  const said = Object.keys(wish).filter(
+    (k) => k !== 'what' && (!isFlag(k as Key) || wish[k as Key] !== undefined),
+  ).length;
+  const sure = !kind.guessed
+    ? numbers.length === 0 && words.length <= 2
+    : (said > 0 || /mill/.test(kind.what)) && numbers.length === 0 && unused.length <= 1;
   return { wish, guessed: kind.guessed, sure, notes: [...notes, ...extras], unused };
 }
 
@@ -394,12 +627,17 @@ const quoted = (words: string[]) => {
 
 /** Words of a kind that only repeat what it is. */
 const OWN: Record<What, RegExp> = {
-  watch: /^(watch|pocket|wrist|hand|hands|hours?|minutes?|balance|spring|mainspring|winding|wound|beats?|gears?|wear|dress|divers?|diver|size|across|it)$/,
+  watch:
+    /^(watch|pocket|wrist|hand|hands|hours?|minutes?|balance|spring|mainspring|winding|wound|beats?|gears?|wear|dress|divers?|diver|size|across|it)$/,
   wall: /^(clock|wall|pendulum|weight|weights|hands?|hours?|minutes?|driven|beats?|ticks?|ticking|swings?|winding|wound|gears?|size|across|dial|it)$/,
-  table: /^(clock|table|pendulum|spring|mainspring|hands?|hours?|minutes?|beats?|ticks?|winding|wound|gears?|size|across|dial|it)$/,
-  gearbox: /^(hand|crank|electric|steady|gears?|gearbox|motor|engine|shafts?|rpm|turns?|input|output|ratio|reduction|reducer|speed|speeds|torque|power|load|drum|hoist|winch|lifts?|raises?|faster|slower|reduces?|reducing|slows?|teeth|direction|it|angle|across)$/,
-  watermill: /^(mills?|overshot|water|river|stream|wheel|grinds?|grinding|grain|flour|corn|wheat|stones?|millstones?|gears?|bread|across|it)$/,
-  windmill: /^(mills?|wind|sails?|grinds?|grinding|grain|flour|corn|wheat|stones?|millstones?|gears?|bread|dutch|across|it)$/,
+  table:
+    /^(clock|table|pendulum|spring|mainspring|hands?|hours?|minutes?|beats?|ticks?|winding|wound|gears?|size|across|dial|it)$/,
+  gearbox:
+    /^(hand|crank|electric|steady|gears?|gearbox|motor|engine|shafts?|rpm|turns?|input|output|ratio|reduction|reducer|speed|speeds|torque|power|load|drum|hoist|winch|lifts?|raises?|faster|slower|reduces?|reducing|slows?|teeth|direction|it|angle|across)$/,
+  watermill:
+    /^(mills?|overshot|water|river|stream|wheel|grinds?|grinding|grain|flour|corn|wheat|stones?|millstones?|gears?|bread|across|it)$/,
+  windmill:
+    /^(mills?|wind|sails?|grinds?|grinding|grain|flour|corn|wheat|stones?|millstones?|gears?|bread|dutch|across|it)$/,
 };
 
 /** What nobody has read: numbers first, because they always mean something. */
@@ -410,6 +648,13 @@ function leftOver(s: Sentence, what: What) {
     const next = rest[i + 1] ?? '';
     return [/^[a-z]/.test(next) && !PLAIN.has(next) ? `${w} ${next}` : w];
   });
-  const words = rest.filter((w, i) => /^[a-z]{3,}/.test(w) && !OWN[what].test(w) && w !== 'without' && (!PLAIN.has(w) || (KNOWN.has(w) && w.length > 5)) && !/^\d/.test(rest[i - 1] ?? ''));
+  const words = rest.filter(
+    (w, i) =>
+      /^[a-z]{3,}/.test(w) &&
+      !OWN[what].test(w) &&
+      w !== 'without' &&
+      (!PLAIN.has(w) || (KNOWN.has(w) && w.length > 5)) &&
+      !/^\d/.test(rest[i - 1] ?? ''),
+  );
   return { numbers, words: [...new Set(words)] };
 }

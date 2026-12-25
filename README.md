@@ -11,6 +11,7 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Large machines**: water wheels, windmill sails, wind rotors, steam engines and millstones, each with a real curve of torque over speed.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
+- **Say what you want**: type a sentence such as "a wall clock that runs 8 days" and get a complete design that runs, to change like any other. It shows what it understood, what it chose by itself and how the result performs, and makes it again after a change.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
 - **Files** (Ctrl or Cmd E): the design itself as a file that opens again, a drawing sheet with title block to print or keep as a PDF, a parts list, DXF outlines, STL bodies, an SVG plan and a picture.
 
@@ -50,6 +51,8 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `housing.ts` makes the walls around a main plate.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
+- `helper/` turns a sentence into a design, without any service. `read.ts` makes a `Wish` out of plain English, with the words in `words.ts` and numbers and typing errors in `sentence.ts`. `wish.ts` fills in what was left open. `build.ts` hands it to `timepiece.ts`, `gearbox.ts` or `mill.ts`, which try one plan after the other until the review finds nothing to correct, and gives up single wishes when nothing fits. It never hands out a design with an error or one that stands still. `lines.ts` lists a wish as fields.
+- `src/state/helper.ts` opens what was made. Where the page runs on claude.ai with the `sample` capability, a button can hand a sentence that was not understood to Claude (`helper/ask.ts`). Only the sentence is sent, and the answer is checked like any data from outside.
 - `KITS` in `design.ts` holds the usual sizes for a watch, a clock, a gearbox and a large machine.
 - `joint.ts` and `dynamics.ts` hold the physics of everything that turns: rules between speeds (`Joint`), some of which slip or let go, and torques that depend on speed and angle (`Effort`).
 - `files/` writes a design out. All drawings are one list of marks in millimetres (`drawing.ts`), which becomes SVG, DXF or PDF, so they always agree. `sheet.ts` lays out the paper, `file.ts` saves a design and checks a file before it is opened. The closed bodies for STL are in `src/scene/print.ts`. A new kind of part is drawn and printed from its `discs`, or from `bodies` if its entry gives them (`shape.ts`).
@@ -75,6 +78,8 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 
 ## Limits of the model
 
+- The helper makes watches, wall and table clocks, gearboxes, water mills and windmills, and reads English only. Gearboxes have one input, one output and one speed. Tower clocks, steam engines and the other machines are in the gallery.
+- A watch that is asked to run very long gets a mainspring stronger than a real one of that size. The helper says so, and how much wider its barrel would have to be.
 - One escapement in a train. Several motors can share one.
 - Bevel gears meet at a right angle, and worms cross at one.
 - Tooth strength is bending only, by the Lewis formula with handbook values. It is a first check, not a certificate.

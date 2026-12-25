@@ -51,7 +51,20 @@ export const LINES: Record<What, Key[]> = {
   watch: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve', 'automatic', 'tourbillon'],
   wall: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve'],
   table: ['hours', 'beats', 'size', 'seconds', 'date', 'moon', 'reserve'],
-  gearbox: ['input', 'output', 'ratio', 'load', 'power', 'lift', 'gears', 'shafts', 'turning', 'quiet', 'compact', 'locks'],
+  gearbox: [
+    'input',
+    'output',
+    'ratio',
+    'load',
+    'power',
+    'lift',
+    'gears',
+    'shafts',
+    'turning',
+    'quiet',
+    'compact',
+    'locks',
+  ],
   watermill: ['size', 'stones'],
   windmill: ['size', 'stones'],
 };
@@ -108,7 +121,12 @@ const usual = (w: Wish): Omit<Wish, 'what'> => {
   switch (w.what) {
     case 'watch':
       // A cage and its small balance are made for one beat.
-      return { hours: 42, beats: w.tourbillon ? 28800 : w.automatic ? 28800 : 21600, size: 30, seconds: true };
+      return {
+        hours: 42,
+        beats: w.tourbillon ? 28800 : w.automatic ? 28800 : 21600,
+        size: 30,
+        seconds: true,
+      };
     case 'wall':
       return { hours: 192, beats: 7200, size: 240, seconds: w.beats === 3600 };
     case 'table':
@@ -130,7 +148,9 @@ const usual = (w: Wish): Omit<Wish, 'what'> => {
 /** Fills in what was left open. */
 export function settle(wish: Wish): Settled {
   const own = Object.fromEntries(
-    Object.entries(wish).filter(([k, v]) => k === 'what' || (v !== undefined && LINES[wish.what].includes(k as Key))),
+    Object.entries(wish).filter(
+      ([k, v]) => k === 'what' || (v !== undefined && LINES[wish.what].includes(k as Key)),
+    ),
   ) as unknown as Wish;
   const filled = { ...usual(own), ...own };
   // A lift says how hard it is to turn, whatever else was said.

@@ -231,6 +231,12 @@ export const TERMS: Term[] = [
     'watt kilowatt energy',
   ),
   term(
+    'Power reserve',
+    'How long a watch or clock still runs before it has to be wound. A small hand on the dial can show it.',
+    [],
+    'autonomy indicator wind left',
+  ),
+  term(
     'Pressure between teeth',
     'How hard two teeth press on the thin line where they touch. Too much of it wears small pits into the metal.',
     [],
@@ -258,7 +264,16 @@ export const TERMS: Term[] = [
     'Rpm',
     'Turns in one minute. The hand for the seconds makes one, an electric motor often 1,500 or 3,000.',
     [
-      ...['Speed', 'Its speed', 'Speed of *', '* speed under load', 'Speed under load', 'Speed it keeps'],
+      ...[
+        'Speed',
+        'Its speed',
+        'Speed of *',
+        '* speed under load',
+        'Speed under load',
+        'Speed it keeps',
+        'Motor speed',
+        'Output speed',
+      ],
       ...['*, speed', 'Grinds best at'],
     ],
     'speed revolutions per minute turns fast',
@@ -347,7 +362,7 @@ export const TERMS: Term[] = [
     'Torque',
     'How hard something turns, as speed is how fast. Think of the push on a spanner: a longer handle gives more torque. N·m stands for newton metre.',
     [
-      ...['Torque on it', 'Torque it needs', 'Torque at that speed', 'Torque when wound'],
+      ...['Torque on it', 'Torque it needs', 'Output torque', 'Torque at that speed', 'Torque when wound'],
       ...['Torque left at the end', 'The hand can do'],
     ],
     'moment twist newton metre strength turning force how hard strong',
@@ -357,6 +372,12 @@ export const TERMS: Term[] = [
     'The most the motor can do: how hard it pushes when something keeps it from turning.',
     [],
     'stall motor maximum',
+  ),
+  term(
+    'Tourbillon',
+    'A cage that turns the balance and escapement of a watch around once a minute, so that no position of the watch makes it gain or lose.',
+    [],
+    'cage turning balance',
   ),
   term(
     'Train',
