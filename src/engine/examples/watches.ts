@@ -64,8 +64,13 @@ function going(name: string, { barrel: at, way }: Layout, module = 0.1) {
   return { d, centre, barrel: barrel.arbor, third: third.arbor, fourth: fourth.arbor };
 }
 
-/** The same with an escape wheel, a balance and the bridges, and a small seconds hand. */
-function movement(name: string, layout: Layout, pace: { wheel: number; beats: number; torque: number }) {
+/** The same with an escape wheel, a balance and the bridges, and a small seconds hand unless it is in the way. */
+export function movement(
+  name: string,
+  layout: Layout,
+  pace: { wheel: number; beats: number; torque: number },
+  seconds = true,
+) {
   const { d, centre, barrel, third, fourth } = going(name, layout);
   const wheel = d.on(fourth, 'Fourth wheel', pace.wheel, pace.wheel > 90 ? 0.08 : 0.09);
   const last = d.beside(wheel.id, layout.way[2], 'Escape pinion', 8);
@@ -80,7 +85,7 @@ function movement(name: string, layout: Layout, pace: { wheel: number; beats: nu
   d.bridge('Lever bridge', [d.staff('Lever')]);
   d.bridge('Balance cock', [d.staff('Balance')]);
   d.take(addMotionWork(d.design, centre));
-  d.take(addHand(d.design, fourth, 'second'));
+  if (seconds) d.take(addHand(d.design, fourth, 'second'));
   return { d, centre, barrel, fourth, pipe: d.idOf('Hour pipe') };
 }
 

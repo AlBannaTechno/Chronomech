@@ -15,6 +15,8 @@ const NAMED: Record<string, string> = {
   ...{ teeth: 'teeth', torque: 'torque', rpm: 'speed', module: 'module', width: 'width' },
   ...{ radius: 'radius', size: 'size', thickness: 'thickness', diameter: 'diameter', length: 'length' },
   ...{ material: 'material', spokes: 'spokes', beat: 'beat', planets: 'planets', stroke: 'stroke' },
+  ...{ hour: 'hour', minute: 'minute', year: 'year', month: 'month', day: 'day', counts: 'counting' },
+  ...{ quarters: 'quarters', rings: 'ringing' },
 };
 /** What follows from another change more often than not. */
 const FOLLOWS = ['mateTeeth', 'profile', 'helix', 'facing', 'balanceAt', 'mass'];

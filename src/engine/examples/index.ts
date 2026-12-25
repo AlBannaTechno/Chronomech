@@ -1,5 +1,6 @@
 import type { Design } from '../design';
 import { tableClock, wallClock } from './clocks';
+import { alarmClock, calendarWatch, chimingClock, chronographWatch } from './complications';
 import { angleDrive, gearbox, planetary } from './gearboxes';
 import { steamEngine, towerClock, waterMill, windmill, windTurbine } from './large';
 import { bicycle, carAxle, carGearbox, packingPress, pillarDrill } from './machines';
@@ -31,8 +32,12 @@ export const EXAMPLES: Example[] = [
   example('automatic', 'A rotor winds it, and the date jumps at midnight', automatic),
   example('moon', 'Moon, small seconds and power reserve', moonWatch),
   example('tourbillon', 'The balance turns around once a minute', tourbillon),
+  example('chronograph', 'A stopwatch with two buttons, over the wheels', chronographWatch),
+  example('calendar', 'It knows how long every month is. Turn it over to read it', calendarWatch),
   example('clock', 'A falling weight and a one-second pendulum', wallClock),
   example('table', 'A mainspring, a short pendulum, the moon and the date', tableClock),
+  example('chimes', 'Five bells play the quarters, then it strikes', chimingClock),
+  example('alarm', 'Two bells ring when the red hand is reached', alarmClock),
   example('gearbox', 'Two helical stages, 11 to 1', gearbox),
   example('angle', 'Two ways to turn a corner', angleDrive),
   example('planetary', 'Two stages on one line', planetary),

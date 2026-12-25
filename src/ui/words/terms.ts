@@ -78,6 +78,12 @@ export const TERMS: Term[] = [
     'pawl catch winding',
   ),
   term(
+    'Count wheel',
+    'A wheel with notches further and further apart. A lever rides on its edge, and the hammer strikes until it falls into the next notch. It does not look at the hands, so it can get out of step with them.',
+    ['Counts with'],
+    'locking plate strike hours notch',
+  ),
+  term(
     'Crown',
     'The knob on the side of a watch. Pushed in, it winds the mainspring. Pulled out by a small step, it lets go of the spring and turns the hands instead.',
     ['The crown is'],
@@ -139,6 +145,12 @@ export const TERMS: Term[] = [
     'The row of wheels from the mainspring to the escapement. Each pair makes the turning faster, from a few turns a day to several a minute.',
     ['Wheels to it', 'Wheels in between'],
     'wheels chain movement clock',
+  ),
+  term(
+    'Heart cam',
+    'A cam in the shape of a heart. Wherever a hammer hits it, it turns the same way home. A stopwatch goes back to zero with it.',
+    [],
+    'chronograph reset zero stopwatch',
   ),
   term(
     'Height',
@@ -241,6 +253,12 @@ export const TERMS: Term[] = [
     'How hard two teeth press on the thin line where they touch. Too much of it wears small pits into the metal.',
     [],
     'contact stress hertz wear pitting',
+  ),
+  term(
+    'Rack and snail',
+    'The snail is a cam with steps that turns with a hand. The rack is an arm that falls onto it: the lower the step, the more teeth have to be gathered up again, and each one is a blow of the hammer.',
+    [],
+    'strike repeater count hours hammer',
   ),
   term(
     'Ratio',

@@ -51,6 +51,7 @@ import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
 import { CogInk } from './parts/inner';
+import { frontOf } from './parts/works';
 import { adderOf, apply, arborFor, put } from './place';
 
 type Gesture =
@@ -77,21 +78,36 @@ const byHeight = (design: Design, flipped: boolean) => {
       plate: p,
       part: null,
       inner: null,
+      layer: undefined,
     })),
     ...design.parts.map((p) => {
       const lying = design.arbors.find((a) => a.id === p.arborId)?.lying;
       const [low, high] = lying
         ? [lying.z - reach(p), lying.z + reach(p)]
         : [p.at - halfHeight(p), p.at + halfHeight(p)];
-      return { id: p.id, z: flipped ? -low : high, plate: null, part: p, inner: null };
+      return {
+        id: p.id,
+        z: flipped ? -low : high,
+        plate: null,
+        part: p,
+        inner: null,
+        layer: 'back' as const,
+      };
     }),
     // Wheels inside of a part have levels of their own.
     ...[...innerTrains(design)].flatMap(([id, train]) =>
       train.cogs.map((cog) => {
         const z = flipped ? cog.width / 2 - cog.at : cog.at + cog.width / 2;
-        return { id, z, plate: null, part: null, inner: { train, cog } };
+        return { id, z, plate: null, part: null, inner: { train, cog }, layer: undefined };
       }),
     ),
+    // What a part shows in front of the dial.
+    ...design.parts.flatMap((p) => {
+      const z = frontOf(p, design);
+      return z === null
+        ? []
+        : [{ id: p.id, z: flipped ? -z : z, plate: null, part: p, inner: null, layer: 'front' as const }];
+    }),
   ];
   return items.sort((a, b) => a.z - b.z);
 };
@@ -450,7 +466,7 @@ export function Plan({ children }: { children?: ReactNode }) {
       >
         <Grid pane={pane} step={kit.grid} mirror={flipped} />
         <g transform={pane.transform} className="ink" ref={ink}>
-          {items.map(({ id, plate, part, inner }) => {
+          {items.map(({ id, plate, part, inner, layer }) => {
             if (hidden(id)) return null;
             if (inner)
               return (
@@ -474,8 +490,8 @@ export function Plan({ children }: { children?: ReactNode }) {
               );
             }
             return (
-              <g key={id} className={`part ${part?.kind} ${state(id)}`}>
-                <PartInk design={design} part={part} bare />
+              <g key={`${id} ${layer}`} className={`part ${part?.kind} ${state(id)}`}>
+                <PartInk design={design} part={part} bare layer={layer} />
               </g>
             );
           })}

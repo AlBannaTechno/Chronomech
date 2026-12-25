@@ -27,6 +27,7 @@ import { turbine } from './turbine';
 import { waterwheel } from './waterwheel';
 import { weight } from './weight';
 import { crown, rotor } from './winding';
+import { alarm, chronograph, perpetual, repeater, strike } from './works';
 
 /** How each kind of part is built as a solid. */
 export const BUILDERS: { [K in Part['kind']]: Builder<Extract<Part, { kind: K }>> } = {
@@ -35,6 +36,7 @@ export const BUILDERS: { [K in Part['kind']]: Builder<Extract<Part, { kind: K }>
   ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
   ...{ crown, rotor, date, moon, reserve },
+  ...{ chronograph, alarm, strike, repeater, perpetual },
 };
 export const builderOf = (part: Part) => BUILDERS[part.kind] as unknown as Builder<Part>;
 export type { Bench, Builder };

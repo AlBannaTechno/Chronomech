@@ -79,10 +79,13 @@ export const PartInk = memo(function PartInk({
   design,
   part,
   bare = false,
+  layer,
 }: {
   design: Design;
   part: Part;
   bare?: boolean;
+  /** Only what is behind the dial, or in front of it. */
+  layer?: 'back' | 'front' | undefined;
 }) {
   const arbor = design.arbors.find((a) => a.id === part.arborId);
   if (!arbor) return null;
@@ -91,7 +94,7 @@ export const PartInk = memo(function PartInk({
     <>
       {!bare && <InnerInk design={design} part={part} />}
       <g transform={`translate(${arbor.x} ${arbor.y})`}>
-        <PlanOf design={design} part={part} />
+        <PlanOf design={design} part={part} {...(layer ? { layer } : {})} />
       </g>
     </>
   );
@@ -118,6 +121,7 @@ function slide(e: SVGElement, from: Simulation) {
 }
 /** Turns everything on a drawing to where a simulation has it: the open design, unless another one is given. */
 export function pose(root: Element, from: Simulation = simulation) {
+  // Asked for once for each part, which may have many pieces.
   const moves = new Map<string, Record<string, number>>();
   const motion = (id: string) => {
     const found = moves.get(id) ?? from.motionOf(id);
@@ -161,6 +165,11 @@ export function pose(root: Element, from: Simulation = simulation) {
     const [id = '', name = ''] = (e.dataset.motion ?? '').split(' ');
     const angle = motion(id)[name];
     if (angle !== undefined) turn(e, angle);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-slide]')) {
+    const [id = '', name = '', x, y] = (e.dataset.slide ?? '').split(' ');
+    const by = motion(id)[name] ?? 0;
+    e.setAttribute('transform', `translate(${by * Number(x)} ${by * Number(y)})`);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hairspring]')) {
     const [id = '', arborId = '', radius] = (e.dataset.hairspring ?? '').split(' ');

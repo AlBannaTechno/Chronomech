@@ -7,6 +7,7 @@ import type { Issue } from '../review';
 import type { Solid } from '../solids';
 import type { Train } from '../train';
 import type { InnerTrain, Room } from './inner';
+import type { Flat } from './works';
 
 export interface OnArbor {
   id: string;
@@ -126,10 +127,51 @@ export interface Now {
   /** How far the crown has been turned since the start, rad, and how far it is pulled out, from 0 to 1. */
   stem: number;
   out: number;
+  /** What the part itself remembers while it runs. */
+  memory?: Memory;
+  /** How far its arbor has come since the start, clockwise as it is read, rad. */
+  turned?: number;
+  design?: Design;
 }
 /** Hands stand at nine past ten when a design is opened, as every maker shows a watch. */
 export const SET_AT = 36540;
 export const AT_START: Now = { days: SET_AT / 86400, left: 1, wound: 0, swing: -0.6, stem: 0, out: 0 };
+
+/** What a part remembers while the design runs, such as whether a stopwatch is started. Never saved. */
+export type Memory = Readonly<Record<string, number>>;
+
+/** One step of a part that is started, goes off or strikes. */
+export interface Moment {
+  design: Design;
+  /** As in `Now`. */
+  days: number;
+  turned: number;
+  /** Seconds that pass for the person who watches, and how many of the machine go into each. */
+  dt: number;
+  pace: number;
+  /** Makes a sound, if sounds are switched on. */
+  sound: (note: Note) => void;
+}
+/** Which bell, gong or tone sounds, from low to high, and how loud, 0 to 1. */
+export interface Note {
+  on: 'bell' | 'gong' | 'alarm';
+  /** Steps of half a tone from the lowest one. */
+  tone: number;
+  loud?: number;
+}
+
+export interface Act<P> {
+  /** As it is when a design is opened. */
+  start: (part: P, moment: Moment) => Memory;
+  step: (part: P, memory: Memory, moment: Moment) => Memory;
+  /** Buttons in its panel. They are pressed while it runs, so they are no change of the design. */
+  buttons?: (part: P, memory: Memory) => { key: string; label: string; off?: boolean }[];
+  push?: (part: P, memory: Memory, key: string, moment: Moment) => Memory;
+  /** The button that a click on the part itself presses. */
+  click?: (part: P, memory: Memory) => string | null;
+  /** What it shows right now, in words. */
+  reads?: (part: P, now: Now) => { label: string; text: string; bad?: boolean }[];
+}
 
 /** Everything the engine knows about one kind of part. Sizes in mm, angles in degrees unless noted. */
 export interface PartSpec<P> {
@@ -197,6 +239,12 @@ export interface PartSpec<P> {
    * Null when there is no room for them. They are counted then, but not drawn.
    */
   inner?: { turn: number; train: (part: P, design: Design, room: Room) => InnerTrain | null };
+  /** What it does by itself or at the press of a button while the design runs. */
+  act?: Act<P>;
+  /** The pieces it is made of, when all drawings of it are made from them. */
+  flats?: (part: P, design: Design) => Flat[];
+  /** Seconds in which its arbor has to go round, to offer the right one when it is on another. */
+  every?: number;
   /** Openings in the dial through which it is seen, as read, in mm from the axis of its arbor. */
   windows?: (part: P) => Vec2[][];
   /** What a click does to it while the design runs, such as moving a gear lever. */

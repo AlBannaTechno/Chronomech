@@ -33,7 +33,10 @@ Fastest moment|Grain|Inside of the cylinder|Kind|Length|Length of the rod|Lifts 
 Material|Moves the rod|Now|Planets|Radius|Ring radius|Sails|Short months|Shows the wind of|
 Smallest radius|Stands still for|Steam pressure|Steepest push|Steps in one turn|Steps, to change speed|
 The watch is|Thickness|Turned at|Turns in a cage (tourbillon)|Turns in a day|Turns the other way|Water|
-Way of the piston|While it runs|Width|Wind|Wheels to the hand|Window at|Winds the spring|Works|Across the sails|Across the blades|Goes round in|Drawn as wide as|Its arbor turns`
+Way of the piston|While it runs|Width|Wind|Wheels to the hand|Window at|Winds the spring|Works|Across the sails|Across the blades|Goes round in|Drawn as wide as|Its arbor turns|
+Counter goes to|Way to the counter|Distance to the counter|Length of the long hand|Shaft of the long hand|Set to day|
+Set to month|Set to year|Leap years|Room behind the dial|It strikes|Quarters|Way to the bells|Driven by|The alarm is|
+Goes off at, hour|Goes off at, minute|How often|Rings for|Way to the hammer|Low gong|Both gongs|High gong|Turned by`
     .replace(/\n/g, ' ')
     .split('|')
     .map((s) => s.trim());

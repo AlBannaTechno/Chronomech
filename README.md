@@ -10,6 +10,7 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, tourbillon, hands with their motion work, dial, date, moon phase, power reserve, winding crown and automatic rotor.
 - **Winding and setting**: the crown turns both ways in its panel. Pushed in, it winds the mainspring. Pulled out, it moves the hands and the date while the movement keeps running. Any watch or clock with hands can also be set by typing a time.
 - **Wheels inside of parts**: the wheels between the crown and the hands, below a rotor, before a power reserve hand and before a moon disc are real wheels in every view and in the files. They find a free place by themselves.
+- **More watch and clock functions**: a chronograph with start, stop and reset, an alarm with a hand to set, striking works that sound the hours and quarters on up to five bells, a minute repeater that tells the time when it is asked, and a perpetual calendar that is right until 2100. Each sits on the arbor that turns at the right speed, says so when it does not, and offers to move there.
 - **Large machines**: water wheels, windmill sails, wind rotors, steam engines and millstones, each with a real curve of torque over speed.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
@@ -48,6 +49,7 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `compose.ts` holds every way to change a design. Each function returns a new one, which is what makes undo simple. The examples are drawn with the same functions, step by step.
 - `contact.ts` finds gears that meet and says why they cannot run together. `train.ts` follows the contacts from the power source, and works out ratio, tooth alignment, torque and speed.
 - `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design. `join.ts` says why something stands still, and joins it to what turns.
+- `parts/works.ts` holds what a mechanism of many flat pieces is made of (`Flat`). A part that gives its `flats` is drawn in the plan and the section, built in 3D, printed and checked for clashes from that one list.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
 - `inner.ts` holds the wheels inside of parts. They are not saved: they follow from the design, one part after the other, each in the room that is left (`parts/inner.ts` finds it, `keyless.ts`, `winder.ts`, `gauge.ts` and `moon.ts` lay them out). `discsOf` leaves them out, so nothing makes room for them, and `allDiscs` counts them in, for clashes and the pointer. `setting.ts` knows which wheels slip and which go along when the hands are set.
 - `housing.ts` makes the walls around a main plate.
@@ -70,6 +72,8 @@ Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which 
 
 A part that needs wheels of its own gives them with `inner` in its entry. The drawings, the 3D model, the check and the files then know them.
 
+A part that is started, goes off or strikes has an `act` in its entry. What it remembers while it runs lives in the simulation (`src/state/acts.ts`), so pressing its buttons is no step in the history and nothing of it is saved. Everything else about it follows from how far its arbor has come, which keeps it right at every playback speed.
+
 The list of all tools, the search, undo, files, the parts list, DXF and STL then know it. The types and the test of the words name any step that is left out.
 
 ### Examples
@@ -90,4 +94,8 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - One side of the differential before a power reserve hand turns against the winding. The wheel that turns it round is not drawn.
 - The sliding pinion of a crown is pulled out with the stem. In a real watch a lever and a yoke, which are not drawn, push it the other way. Setting the hands never stops the balance, and the seconds hand goes on as it was.
 - The governor of a steam engine is a range of speeds, not a mechanism. The stone under a mill is drawn by itself and is not a part.
+- A chronograph, an alarm, striking works, a repeater and a perpetual calendar take no torque from the movement. The springs that drive hammers and repeaters are counted as always wound, and most of them are not drawn.
+- Striking takes as long as it does in life, however fast the playback is. When there is no time for all blows, they come faster and some are not heard, but the count stays right. Two blows closer together than 0.06 seconds are heard as one.
+- An alarm rings twice a day, because a dial with 12 hours cannot tell morning from evening. A count wheel counts on by itself, so it can get out of step with the hands, as a real one does. A button brings it back.
+- The perpetual calendar follows a wheel with 48 months, so it takes 2100 for a leap year. It jumps within two seconds after midnight. Setting it moves all discs at once, where a real one has a button for each.
 - The pull of a belt or chain does not bend its arbors yet.

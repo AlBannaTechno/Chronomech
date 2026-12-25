@@ -413,6 +413,41 @@ const DRAWINGS = {
       <circle cx="12" cy="13" r="1.3" />
     </>
   ),
+  chronograph: (
+    <>
+      <circle cx="12" cy="13.5" r="8" />
+      <path d="M12 13.5V7.8M12 5.5v-3M9.8 2.5h4.4M18.4 7.2l1.6-1.6" />
+      <circle cx="12" cy="17.2" r="1.7" />
+    </>
+  ),
+  alarm: (
+    <>
+      <circle cx="12" cy="13.5" r="7.2" />
+      <path d="M12 9.5v4l2.6 1.8M6.6 18.8 5 21M17.4 18.8 19 21" />
+      <path d="M3.6 8.2a3.2 3.2 0 0 1 4.6-4.4M20.4 8.2a3.2 3.2 0 0 0-4.6-4.4" />
+    </>
+  ),
+  strike: (
+    <>
+      <path d="M4 16h13M5.5 16c.8-1.4.8-3 .8-5a4.2 4.2 0 0 1 8.4 0c0 2 0 3.6.8 5" />
+      <path d="M10.5 6.8V4.6M9 18.8a1.6 1.6 0 0 0 3 0M21 5l-4.4 5.2" />
+      <circle cx="16.6" cy="10.6" r="1.4" />
+    </>
+  ),
+  repeater: (
+    <>
+      <path d="M12 3a9 9 0 1 0 9 9M12 6.4a5.6 5.6 0 1 0 5.6 5.6" />
+      <path d="M12 12 17.4 5.6" />
+      <circle cx="18.2" cy="4.7" r="1.5" />
+    </>
+  ),
+  perpetual: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.8 7.4h5v3.2h-5zM13.2 7.4h5v3.2h-5zM9.8 16.2h4.4v3H9.8z" />
+      <path d="M12 13.4v-1.8" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 type Own = keyof typeof DRAWINGS;

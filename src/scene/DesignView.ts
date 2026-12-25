@@ -28,6 +28,7 @@ import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
 import { innerOf } from '../engine/inner';
 import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
+import { specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
 import { axisOf } from '../engine/space';
 import type { Analysis } from '../state/analysis';
@@ -181,6 +182,17 @@ export class DesignView {
       if (this.design.kind === 'watch') {
         const small = this.design.parts.flatMap((p) => {
           const arbor = this.design.arbors.find((a) => a.id === p.arborId);
+          const scales = arbor
+            ? (specOf(p).flats?.(p, this.design) ?? []).filter((f) => f.front && f.print)
+            : [];
+          if (arbor && scales.length > 0)
+            return scales.map((f) => ({
+              ...{
+                x: (side * (arbor.x - plate.x) + (f.x ?? 0)) * k,
+                y: (arbor.y - plate.y + (f.y ?? 0)) * k,
+              },
+              r: Math.max(...(f.loops()[0] ?? []).map(([x, y]) => Math.hypot(x, y))) * k,
+            }));
           if (!arbor || !(p.kind === 'reserve' || (p.kind === 'hand' && offCentre(this.design, p))))
             return [];
           return [{ x: side * (arbor.x - plate.x) * k, y: (arbor.y - plate.y) * k, r: p.length * 1.16 * k }];

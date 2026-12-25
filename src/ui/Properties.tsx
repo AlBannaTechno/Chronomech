@@ -68,6 +68,7 @@ import { Check, Fact, More, NumberField, SelectField, TextField } from './Fields
 import { duration, fixed, ratio, signed, significant, torque } from './format';
 import { Explained } from './Hint';
 import { Icon, type IconName } from './Icon';
+import { Acts } from './parts/Acts';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
 import { Controls, PartFields } from './parts/fields';
 import { Setting } from './parts/setting';
@@ -838,6 +839,7 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
         <GearFields {...{ design, gear: part, change, height, seat }} />
       ) : (
         <Block title="Settings">
+          <Acts design={design} part={part} />
           <PartFields design={design} part={part} />
           {height}
           {seat}

@@ -13,9 +13,13 @@ import {
 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
 import { circle as round } from '../engine/outline';
+import type { Print } from '../engine/parts/works';
 import { awake } from './awake';
 import { shared } from './shared';
 import { extrude, merged } from './solids';
+
+type Ticks = NonNullable<Print['ticks']>[number];
+type Word = NonNullable<Print['words']>[number];
 
 const ENAMEL = '#f3ece0';
 const INK = '#33291f';
@@ -105,6 +109,24 @@ export function dayRing(inner: number, outer: number, middle: number, days: numb
       g.translate(middle * mm, 0);
       g.rotate((at * TAU) / 360);
       g.fillText(String(i + 1), 0, 0);
+      g.restore();
+    }
+  });
+}
+
+/** A disc with marks and words printed on it, given in millimetres before they are made `k` times as large. */
+export function printedDisc(radius: number, k: number, marks: Ticks[], words: Word[]) {
+  return printed(0, radius, words.length > 12 ? 1024 : 512, (g, mm) => {
+    const px = mm * k;
+    if (marks.length > 0) circle(g, radius * 0.985 * mm, 0.012 * radius * mm);
+    for (const t of marks) ticks(g, t.count, t.from * px, t.to * px, (t.wide ? 0.024 : 0.012) * radius * mm);
+    for (const w of words) {
+      g.save();
+      // The canvas counts down the page, so angles go the other way.
+      g.translate(w.x * px, -w.y * px);
+      g.rotate(-(w.turn ?? 0));
+      g.font = `500 ${w.size * px}px ${FONT}`;
+      g.fillText(w.text, 0, w.size * px * 0.06);
       g.restore();
     }
   });

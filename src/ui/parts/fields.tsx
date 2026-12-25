@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import { updatePart } from '../../engine/compose';
 import type { Design, Part } from '../../engine/design';
 import { specOf } from '../../engine/parts';
 import type { Change, Field } from '../../engine/parts/types';
 import { useStore } from '../../state/store';
 import { Check, Fact, NumberField, SelectField } from '../Fields';
+import { ActButtons, ActControls, ActName } from './Acts';
 
 type Line = Field<Part>;
 const isSwitch = (f: Line) => f.type === 'choice' && f.switch === true;
@@ -60,8 +62,8 @@ function Lines({ design, part, lines }: { design: Design; part: Part; lines: Lin
 }
 
 /** Buttons side by side, for something that is switched while the design runs. */
-function Switch(props: { design: Design; part: Part; field: Line; name: string }) {
-  const { design, part, field, name } = props;
+function Switch(props: { design: Design; part: Part; field: Line; name: ReactNode; children?: ReactNode }) {
+  const { design, part, field, name, children } = props;
   const { edit, selection } = useStore();
   if (field.type !== 'choice') return null;
   return (
@@ -84,6 +86,7 @@ function Switch(props: { design: Design; part: Part; field: Line; name: string }
           </button>
         ))}
       </div>
+      {children}
     </fieldset>
   );
 }
@@ -93,14 +96,17 @@ export function Controls({ design }: { design: Design }) {
   const found = design.parts.flatMap((part) =>
     (specOf(part).fields?.(part, design) ?? []).filter(isSwitch).map((field) => ({ part, field })),
   );
-  if (found.length === 0) return null;
+  if (found.length === 0 && !design.parts.some((p) => specOf(p).act?.buttons)) return null;
   // A click on the crown winds or sets, so it cannot also pull it out.
   const crown = found.some(({ part }) => part.kind === 'crown');
   return (
     <section>
       <h2>Controls</h2>
+      <ActControls parts={design.parts.filter((p) => !found.some((f) => f.part === p))} />
       {found.map(({ part, field }) => (
-        <Switch key={`${part.id} ${field.label}`} {...{ design, part, field }} name={part.name} />
+        <Switch key={`${part.id} ${field.label}`} {...{ design, part, field }} name={<ActName part={part} />}>
+          <ActButtons part={part} />
+        </Switch>
       ))}
       <p className="none">
         {!crown
