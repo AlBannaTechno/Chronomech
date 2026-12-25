@@ -15,9 +15,9 @@ export const PAPER: Record<Paper, { width: number; height: number; columns: numb
   A3: { width: 420, height: 297, columns: 8, rows: 6 },
   A4: { width: 297, height: 210, columns: 6, rows: 4 },
 };
-/** The scales of ISO 5455. */
-const SCALES = [50, 20, 10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200];
-export const scaleName = (s: number) => (s >= 1 ? `${s}:1` : `1:${Math.round(1 / s)}`);
+/** The scales of ISO 5455, with the step of 2.5 that workshops use between them. */
+const SCALES = [50, 20, 10, 5, 2.5, 2, 1, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200];
+export const scaleName = (s: number) => (s >= 1 ? `${s}:1` : `1:${Number((1 / s).toFixed(1))}`);
 
 export interface SheetOptions {
   paper: Paper;
@@ -36,6 +36,8 @@ export interface Sheets {
 
 /** Lines of a drawing: thin, and thick for edges and frames. */
 const [THIN, FINE, THICK] = [0.13, 0.18, 0.6];
+/** Lines of a table move closer together when that saves a sheet. */
+const LINE_HEIGHTS = [4.3, 4, 3.7] as const;
 const TITLE = { width: 180, height: 28 };
 const BALLOON = 3;
 const EDGE = { left: 20, other: 10 };
@@ -44,21 +46,19 @@ export function sheetsOf(design: Design, train: Train, staffs: Staff[], options:
   const paper = PAPER[options.paper];
   const rows = partsList(design);
   const wide = options.paper === 'A3';
-  const [right, high] = [paper.width - EDGE.other, paper.height - EDGE.other];
+  const [right, ceiling] = [paper.width - EDGE.other, paper.height - EDGE.other];
   const region = wide
-    ? { left: EDGE.left, right: right - TITLE.width, bottom: EDGE.other, top: high }
-    : { left: EDGE.left, right, bottom: EDGE.other + TITLE.height, top: high };
+    ? { left: EDGE.left, right: right - TITLE.width, bottom: EDGE.other, top: ceiling }
+    : { left: EDGE.left, right, bottom: EDGE.other + TITLE.height, top: ceiling };
   const views = viewsOf(design, train, staffs, rows, region, options);
 
-  const pages: Mark[][] = [views.marks];
   const slots = wide
-    ? [{ page: 0, left: right - TITLE.width, right, top: high, bottom: EDGE.other + TITLE.height + 4 }]
+    ? [{ page: 0, left: right - TITLE.width, right, top: ceiling, bottom: EDGE.other + TITLE.height + 4 }]
     : [];
-  tablesOf(
-    design,
-    staffs,
-    rows,
-    (index) => {
+  const ways = LINE_HEIGHTS.flatMap((high) => [true, false].map((whole) => ({ high, whole })));
+  const tried = ways.map(({ high, whole }) => {
+    const pages: Mark[][] = [[...views.marks]];
+    const slotAt = (index: number) => {
       const known = slots[index];
       if (known) return known;
       // More sheets, each with two columns side by side.
@@ -68,11 +68,13 @@ export function sheetsOf(design: Design, train: Train, staffs: Staff[], options:
       const middle = (EDGE.left + right) / 2;
       const bottom = EDGE.other + TITLE.height + 4;
       return later % 2 === 0
-        ? { page, left: EDGE.left, right: middle, top: high, bottom }
-        : { page, left: middle, right, top: high, bottom };
-    },
-    pages,
-  );
+        ? { page, left: EDGE.left, right: middle - 3, top: ceiling, bottom }
+        : { page, left: middle + 3, right, top: ceiling, bottom };
+    };
+    tablesOf(design, staffs, rows, slotAt, pages, high, whole);
+    return pages;
+  });
+  const pages = tried.reduce((best, p) => (p.length < best.length ? p : best));
 
   return {
     ...{ scale: views.scale, scales: views.scales },
@@ -156,7 +158,8 @@ function frame(name: Paper): Mark[] {
 }
 
 const LABELS = { watch: 'Watch movement', clock: 'Clock movement', machine: 'Gearbox' } as const;
-const weighed = (grams: number) =>
+/** A mass in grams with its unit. */
+export const weighed = (grams: number) =>
   grams >= 1000 ? `${Number((grams / 1000).toPrecision(3))} kg` : `${Number(grams.toPrecision(3))} g`;
 
 function titleBlock(
@@ -255,11 +258,11 @@ function viewsOf(
   // The section may be one or two steps smaller than the plan, when it is much longer.
   const tried = SCALES.map((s) => {
     const own = SCALES.filter((t) => t <= s);
-    const near = own.slice(0, 2).map((t) => fits(s, t));
+    const near = own.slice(0, 3).map((t) => fits(s, t));
     return (
       near.find((f) => f) ??
       own
-        .slice(2)
+        .slice(3)
         .map((t) => fits(s, t))
         .find((f) => f) ??
       null
@@ -317,7 +320,7 @@ function viewsOf(
       cx,
       planTop - 6,
       3.2,
-      `Seen from ${design.kind === 'machine' ? '' : 'the '}${seen?.[flipped ? 1 : 0] ?? 'above'}  ${scaleName(s)}`,
+      `Seen from ${design.kind === 'machine' ? '' : 'the '}${seen?.[flipped ? 1 : 0] ?? 'above'}, ${scaleName(s)}`,
       {
         ...{ align: 'middle', strong: true },
       },
@@ -359,7 +362,7 @@ function viewsOf(
   const drawn = sectionMarks(design, train, staffs, { weight: THIN, filled: true }, 1.5 / t);
   marks.push(...placed(drawn.marks, { ...foot, scale: t }));
   marks.push(
-    text(sx, partTop - 6, 3.2, `Section along the train  ${scaleName(t)}`, { align: 'middle', strong: true }),
+    text(sx, partTop - 6, 3.2, `Section along the train, ${scaleName(t)}`, { align: 'middle', strong: true }),
   );
   const under = foot.y + cut.bottom * t;
   const x = (v: number) => foot.x + v * t;
@@ -373,19 +376,26 @@ function viewsOf(
     ends[row] = x(stand.x) + half;
     marks.push(text(x(stand.x), under - 4 - row * 3.2, 2.2, name, { align: 'middle', ink: QUIET }));
   }
+  for (const beam of drawn.sheet.beams) {
+    const middle = beam.x + (beam.from + beam.to) / 2;
+    marks.push(text(x(middle), under - 4, 2.2, beam.arbor.name, { align: 'middle', ink: QUIET }));
+  }
   // Distances between neighbours, where the way in the section is the true one.
-  let level = 0;
-  let until = Number.NEGATIVE_INFINITY;
+  const until = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
   stands.slice(1).forEach((b, i) => {
     const a = stands[i] as (typeof stands)[number];
     const distance = Math.hypot(a.staff.x - b.staff.x, a.staff.y - b.staff.y);
     if (Math.abs(b.x - a.x - distance) > 1e-3) return;
     const words = plain(distance);
     const half = textWidth(words, 2.5) / 2 + 0.6;
-    const middle = (x(a.x) + x(b.x)) / 2;
-    level = middle - half < until ? 1 - level : 0;
-    until = Math.max(until, middle + half);
-    marks.push(...sideways(x(a.x), x(b.x), under - 9, under - 14 - level * 5, words));
+    const [from, to] = [x(a.x), x(b.x)];
+    // One line lower where the number is wider than its length, or meets the one before.
+    const tight = to - from < half * 2;
+    const ends = tight ? [to + 5, from - 5] : [to, from];
+    const wanted = tight ? 1 : 0;
+    const level = (ends[1] as number) < (until[wanted] as number) - 1e-6 ? 1 - wanted : wanted;
+    until[level] = ends[0] as number;
+    marks.push(...sideways(from, to, under - 9, under - 14 - level * 5, words));
   });
   const solid = solidPlates(design);
   if (solid.length > 0) {
@@ -394,7 +404,7 @@ function viewsOf(
     const at = foot.x + (beam ? cut.left : cut.right) * t;
     marks.push(...upward(foot.y + low * t, foot.y + up * t, at, at + (beam ? -7 : 7), plain(up - low)));
   }
-  return { marks, scale: s, scales: good.map((f) => f.s) };
+  return { marks, scale: s, scales: good.slice(0, 6).map((f) => f.s) };
 }
 
 // ---------------------------------------------------------------- numbers beside the plan
@@ -450,18 +460,33 @@ function balloons(stacks: Stack[], edge: Region, limits: { left: number; right: 
     const y = (above ? edge.top : edge.bottom) + (above ? 1 : -1) * (6 + Math.floor(i / 2) * (step + 1.5));
     const sorted = [...list].sort((a, b) => a.at[0] - b.at[0]);
     const spots = sorted.map((s) => s.at[0]);
-    // Pushed apart from left to right, then back from the right edge.
-    let left = limits.left;
-    sorted.forEach((s, k) => {
-      spots[k] = Math.max(spots[k] as number, left + wide(s) / 2);
-      left = (spots[k] as number) + wide(s) / 2;
-    });
-    let right = limits.right;
-    for (let k = sorted.length - 1; k >= 0; k--) {
-      const w = wide(sorted[k] as Stack);
-      spots[k] = Math.min(spots[k] as number, right - w / 2);
-      right = (spots[k] as number) - w / 2;
+    // Those that touch move apart evenly to both sides, like people on a bench.
+    const benches: { from: number; wide: number; count: number }[] = [];
+    for (const s of sorted) {
+      const w = wide(s);
+      benches.push({ from: s.at[0] - w / 2, wide: w, count: 1 });
+      for (let b = benches.at(-1), a = benches.at(-2); a && b && a.from + a.wide > b.from; ) {
+        const shared = a.wide + b.wide;
+        // Each keeps its weight in where the bench stands.
+        a.from = (a.from * a.count + (b.from - a.wide) * b.count) / (a.count + b.count);
+        a.count += b.count;
+        a.wide = shared;
+        benches.pop();
+        [b, a] = [benches.at(-1), benches.at(-2)];
+      }
     }
+    let k = 0;
+    let least = limits.left;
+    const rest = benches.map((_, i) => benches.slice(i + 1).reduce((sum, q) => sum + q.wide, 0));
+    benches.forEach((bench, i) => {
+      let x = Math.max(least, Math.min(bench.from, limits.right - (rest[i] as number) - bench.wide));
+      least = x + bench.wide;
+      for (const end = k + bench.count; k < end; k++) {
+        const w = wide(sorted[k] as Stack);
+        spots[k] = x + w / 2;
+        x += w;
+      }
+    });
     sorted.forEach((s, k) => {
       const x = spots[k] as number;
       const near = y + (above ? -BALLOON : BALLOON);
@@ -593,6 +618,10 @@ function tablesOf(
   rows: Row[],
   slotAt: (i: number) => Slot,
   pages: Mark[][],
+  /** Height of a line, mm. */
+  high: number,
+  /** Starts a table in the next column when all of it fits there, but not here. */
+  whole: boolean,
 ) {
   let index = 0;
   let slot = slotAt(0);
@@ -603,9 +632,10 @@ function tablesOf(
   };
   const table = (title: string, columns: Column[], lines: string[][]) => {
     if (lines.length === 0) return;
-    const high = 4.3;
     const sum = columns.reduce((s, c) => s + c.wide, 0);
     let row = 0;
+    const all = 6.5 + high * (1 + lines.length);
+    if (whole && y < slot.top && all > y - slot.bottom && all <= slot.top - slot.bottom) next();
     while (row < lines.length) {
       const least = 6.5 + high * (1 + Math.min(3, lines.length - row));
       if (y - slot.bottom < least) next();
@@ -623,10 +653,10 @@ function tablesOf(
         cells.forEach((cell, i) => {
           const column = columns[i] as Column;
           const [a, b] = [edges[i] as number, edges[i + 1] as number];
-          const size = strong ? 2.1 : 2.35;
+          const size = ((strong ? 2.1 : 2.35) * high) / LINE_HEIGHTS[0];
           const words = fitted(cell, size, b - a - 2);
           marks.push(
-            text(column.number ? b - 1.2 : a + 1.2, y - high + 1.35, size, words, {
+            text(column.number ? b - 1.2 : a + 1.2, y - high * 0.69, size, words, {
               ...{ align: column.number ? 'end' : 'start' },
               ...(strong ? { ink: QUIET } : {}),
             }),
@@ -670,13 +700,13 @@ function tablesOf(
             THIN,
           ),
         );
-      if (slot.left > EDGE.left)
+      for (const e of [slot.left, slot.right])
         marks.push(
           line(
             'NOTES',
             [
-              [slot.left, start],
-              [slot.left, y],
+              [e, start],
+              [e, y],
             ],
             THIN,
           ),
@@ -691,7 +721,7 @@ function tablesOf(
     [
       ...[
         { head: 'No.', wide: 9, number: true },
-        { head: 'Count', wide: 10, number: true },
+        { head: 'Count', wide: 12, number: true },
       ],
       ...[
         { head: 'Name', wide: 52 },
@@ -713,7 +743,7 @@ function tablesOf(
     [
       ...[
         { head: 'No.', wide: 9, number: true },
-        { head: 'Name', wide: 46 },
+        { head: 'Name', wide: 40 },
       ],
       ...[
         { head: 'Kind', wide: 24 },
@@ -727,7 +757,7 @@ function tablesOf(
         { head: 'Outside Ø', wide: 18, number: true },
         { head: 'Width', wide: 13, number: true },
       ],
-      { head: 'Tooth shape', wide: 28 },
+      { head: 'Tooth shape', wide: 35 },
     ],
     rows
       .filter((r) => r.module !== undefined)

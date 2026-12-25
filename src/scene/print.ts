@@ -11,7 +11,7 @@ import {
 import { escapeWheelOutline, wheelAngle } from '../engine/escapement';
 import { boreOf } from '../engine/face';
 import { bodyOf, coneOf } from '../engine/files/body';
-import { holesOf, planetsOf } from '../engine/files/plan';
+import { holesOf, planetPin, planetsOf } from '../engine/files/plan';
 import { type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
 import { circle, plateOutline } from '../engine/outline';
@@ -253,7 +253,7 @@ export function designSolid(design: Design, train: Train): Solid {
       place(part.arborId, part.at, wheelAngle(spec, 0, way), wheel);
     } else if (part.kind === 'planetary') {
       const { sun, ring, planets, orbit, out } = planetsOf(train, part);
-      const pin = part.module * part.planet * 0.14;
+      const pin = planetPin(part);
       const wheel = (teeth: number, type: GearPart['type'], hole: number) =>
         gearSolid(
           {

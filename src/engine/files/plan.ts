@@ -271,9 +271,15 @@ function partMarks(design: Design, train: Train, part: Part, at: Point, pen: Pen
           set(ringOutline(tooth(ringOfPlanetary(part))), at.x, at.y, ring),
         ),
         area('GEARS', set(gearOutline(tooth(part.sun)), at.x, at.y, sun)),
-        ...planets.map((p) =>
-          area('GEARS', set(gearOutline(tooth(part.planet)), at.x + p.x, at.y + p.y, p.turn)),
-        ),
+        { type: 'circle', layer: 'GEARS', x: at.x, y: at.y, r: boreOf(design, part.arborId), weight },
+        ...planets.flatMap((p): Mark[] => {
+          const place = { x: at.x + p.x, y: at.y + p.y };
+          return [
+            area('GEARS', set(gearOutline(tooth(part.planet)), place.x, place.y, p.turn)),
+            { type: 'circle', layer: 'GEARS', ...place, r: planetPin(part), weight },
+            cross(place, planetPin(part) * 1.6, weight * 0.7),
+          ];
+        }),
       ];
     }
     case 'escapement': {
@@ -362,6 +368,9 @@ function handMarks(hand: Extract<Part, { kind: 'hand' }>, at: Point, pen: Pen): 
     },
   ];
 }
+
+/** Radius of the pins on which the planets turn. */
+export const planetPin = (p: { module: number; planet: number }) => p.module * p.planet * 0.14;
 
 /** How the wheels of a planetary gear stand, so that every tooth meets a gap. */
 export function planetsOf(train: Train, p: Extract<Part, { kind: 'planetary' }>) {

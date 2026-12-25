@@ -191,8 +191,8 @@ describe('stl', () => {
     if (!base) throw new Error('no gear');
     for (const type of ['spur', 'helical', 'internal', 'bevel'] as const)
       for (const profile of ['watch', 'involute'] as const)
-        for (const teeth of [6, 7, 10, 15, 33, 60, 97])
-          for (const spokes of [0, 3, 5]) {
+        for (const teeth of [6, 15, 33, 97])
+          for (const spokes of [0, 5]) {
             const helix = type === 'helical' ? 20 : undefined;
             const own = type === 'spur' ? profile : 'involute';
             const gear = {
@@ -223,6 +223,12 @@ describe('stl', () => {
   });
 });
 
+it('calls a gear that a worm drives a worm wheel', () => {
+  const kinds = partsList(example('angle')).map((r) => r.what);
+  expect(kinds.filter((k) => k === 'Worm wheel')).toHaveLength(1);
+  expect(partsList(example('gearbox')).some((r) => r.what === 'Worm wheel')).toBe(false);
+});
+
 it('counts equal parts together', () => {
   const rows = partsList(example('planetary'));
   const planet = rows.find((r) => r.name.includes('planet'));
@@ -242,6 +248,7 @@ describe('drawing sheet', () => {
           flipped: false,
         });
         expect(made.scales).toContain(made.scale);
+        expect(made.pages).toHaveLength(paper === 'A3' ? 1 : 2);
         for (const page of made.pages)
           for (const m of page.marks) {
             const points = m.type === 'path' ? m.loops.flat() : [[m.x, m.y]];

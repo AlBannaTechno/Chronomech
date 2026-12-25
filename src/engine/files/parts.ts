@@ -18,7 +18,7 @@ import { pitchRadius, STANDARD_PRESSURE_ANGLE } from '../gear';
 import { plateOutline } from '../outline';
 import { escapementSpec } from '../regulator';
 import { areaOf, volumeOf } from './body';
-import { holesOf } from './plan';
+import { holesOf, planetPin } from './plan';
 
 /** A line of the parts list. Equal parts share one. */
 export interface Row {
@@ -103,14 +103,28 @@ function plateItem(p: Plate, staffs: Staff[]): Item {
   };
 }
 
-function gearItem(gear: GearPart, bore: number): Item {
+/** Whether a gear is turned by a worm, whose axis then passes it at the right distance. */
+function onWorm(design: Design, gear: GearPart): boolean {
+  const own = design.arbors.find((a) => a.id === gear.arborId);
+  if (!own || own.lying || (gear.type !== 'spur' && gear.type !== 'helical')) return false;
+  return design.parts.some((w) => {
+    if (w.kind !== 'gear' || w.type !== 'worm' || w.module !== gear.module) return false;
+    const arbor = design.arbors.find((a) => a.id === w.arborId);
+    if (!arbor?.lying) return false;
+    const angle = (arbor.lying.angle * Math.PI) / 180;
+    const across = Math.abs((own.y - arbor.y) * Math.cos(angle) - (own.x - arbor.x) * Math.sin(angle));
+    return Math.abs(across - wormRadius(w) - pitchRadius(gear)) < gear.module / 2;
+  });
+}
+
+function gearItem(gear: GearPart, bore: number, wormWheel = false): Item {
   const worm = gear.type === 'worm';
   const pitch = 2 * (worm ? wormRadius(gear) : pitchRadius(gear));
   const material = MATERIALS[gear.material];
   return {
     ...{ id: gear.id, name: gear.name, material: material.name },
     key: JSON.stringify({ ...gear, id: 0, name: 0, arborId: 0, at: 0, bore }),
-    what: worm ? 'Worm' : `${GEAR_TYPES[gear.type].name} gear`,
+    what: worm ? 'Worm' : wormWheel ? 'Worm wheel' : `${GEAR_TYPES[gear.type].name} gear`,
     size: `Ø ${plain(2 * outerRadius(gear))} × ${plain(gear.width)}`,
     ...{ teeth: gear.teeth, module: gear.module, width: gear.width, pitch, outside: 2 * outerRadius(gear) },
     ...(gear.type === 'helical' ? { helix: gear.helix ?? 0 } : {}),
@@ -125,7 +139,7 @@ function partItems(design: Design, part: Part): Item[] {
   ];
   switch (part.kind) {
     case 'gear':
-      return [gearItem(part, bore)];
+      return [gearItem(part, bore, onWorm(design, part))];
     case 'planetary': {
       const wheel = (name: string, teeth: number, material: MaterialId, ring = false) =>
         gearItem(
@@ -134,7 +148,7 @@ function partItems(design: Design, part: Part): Item[] {
             ...{ type: ring ? 'internal' : 'spur', module: part.module, width: part.width },
             ...{ name: `${part.name}, ${name}`, pressureAngle: STANDARD_PRESSURE_ANGLE },
           },
-          name === 'planet' ? part.module * part.planet * 0.14 : bore,
+          name === 'planet' ? planetPin(part) : bore,
         );
       return [
         wheel('sun', part.sun, 'steel'),

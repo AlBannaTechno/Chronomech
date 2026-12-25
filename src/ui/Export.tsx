@@ -1,0 +1,407 @@
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type Design, isGear } from '../engine/design';
+import { boreOf } from '../engine/face';
+import { placed, toSvg } from '../engine/files/drawing';
+import { toDxf } from '../engine/files/dxf';
+import { EXTENSION, fileName, toFile } from '../engine/files/file';
+import { partsList, plain, toCsv } from '../engine/files/parts';
+import { gearMarks, isFlat, planMarks, plateMarks } from '../engine/files/plan';
+import { weighed } from '../engine/files/sheet';
+import { designSolid, gearSolid, plateSolid, toStl } from '../scene/print';
+import { analyse } from '../state/analysis';
+import {
+  camera,
+  chooseFile,
+  deliver,
+  openFile,
+  prepareDownloads,
+  show,
+  tell,
+  useFiles,
+} from '../state/files';
+import { useStore } from '../state/store';
+import { FileFrame } from './FileFrame';
+import { Icon } from './Icon';
+import { Sheet } from './Sheet';
+
+/** Lines of a drawing at real size, mm. A watch needs finer ones than a gearbox. */
+const LINES = { watch: 0.03, clock: 0.12, machine: 0.15 } as const;
+
+export const saveDesignFile = (design: Design) =>
+  deliver(`${fileName(design.name)}${EXTENSION}`, toFile(design), 'application/json');
+
+function saveDxf(design: Design, what: string, flipped: boolean) {
+  const { train, staffs } = analyse(design);
+  const pen = { weight: LINES[design.kind], filled: false };
+  const gear = design.parts.filter(isFlat).find((g) => g.id === what);
+  const plate = design.plates.find((p) => p.id === what);
+  const marks = gear
+    ? gearMarks(gear, boreOf(design, gear.arborId), { x: 0, y: 0 }, 0, pen)
+    : plate
+      ? plateMarks({ ...plate }, staffs, pen)
+      : placed(planMarks(design, train, pen, flipped), { x: 0, y: 0, scale: 1, mirror: flipped });
+  const name = [design.name, (gear ?? plate)?.name].filter(Boolean).join(', ');
+  return deliver(`${fileName(name)}.dxf`, toDxf(marks), 'application/dxf');
+}
+
+function saveSvg(design: Design, flipped: boolean) {
+  const { train } = analyse(design);
+  const pen = { weight: LINES[design.kind], filled: false };
+  const marks = placed(planMarks(design, train, pen, flipped), { x: 0, y: 0, scale: 1, mirror: flipped });
+  return deliver(`${fileName(design.name)}.svg`, toSvg(marks, design.name), 'image/svg+xml');
+}
+
+function saveStl(design: Design, what: string) {
+  const { train, staffs } = analyse(design);
+  const gear = design.parts.filter(isGear).find((g) => g.id === what);
+  const plate = design.plates.find((p) => p.id === what);
+  const solid = gear
+    ? gearSolid(gear, boreOf(design, gear.arborId))
+    : plate
+      ? plateSolid(plate, staffs)
+      : designSolid(design, train);
+  const name = [design.name, (gear ?? plate)?.name].filter(Boolean).join(', ');
+  return deliver(`${fileName(name)}.stl`, toStl(solid, name), 'model/stl');
+}
+
+async function savePicture(design: Design) {
+  const picture = await camera.take?.().catch(() => null);
+  if (!picture) return tell('There is no picture, because the 3D view is not running.', true);
+  return deliver(`${fileName(design.name)}.png`, picture, 'image/png');
+}
+
+/** Everything about files that can show above the rest of the app, and the keys that lead there. */
+export function Files() {
+  const { window: open, notice, shown } = useFiles();
+  const [over, setOver] = useState(false);
+
+  useEffect(() => {
+    prepareDownloads();
+    const cleanup = new AbortController();
+    const { signal } = cleanup;
+    // Before the drawing hears of it, so that no key changes a design behind a window.
+    window.addEventListener('keydown', onKey, { signal, capture: true });
+    const carries = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+    window.addEventListener(
+      'dragover',
+      (e) => {
+        if (!carries(e)) return;
+        e.preventDefault();
+        setOver(true);
+      },
+      { signal },
+    );
+    window.addEventListener('dragleave', (e) => e.relatedTarget === null && setOver(false), { signal });
+    window.addEventListener(
+      'drop',
+      (e) => {
+        setOver(false);
+        if (!carries(e)) return;
+        e.preventDefault();
+        const file = e.dataTransfer?.files[0];
+        if (file) void openFile(file);
+      },
+      { signal },
+    );
+    return () => cleanup.abort();
+  }, []);
+
+  return (
+    <>
+      {open === 'files' && <Choices />}
+      {open === 'parts' && <PartsList />}
+      {open === 'sheet' && <Sheet />}
+      {shown && <ByHand key={shown.name} {...shown} />}
+      {over && (
+        <div className="drop">
+          <p>Drop the design to open it</p>
+        </div>
+      )}
+      {notice && (
+        <p className="toast" role="status" data-bad={notice.bad}>
+          <Icon name={notice.bad ? 'alert' : 'check'} />
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            className="round"
+            aria-label="Close this message"
+            onClick={() => useFiles.setState({ notice: null })}
+          >
+            <Icon name="close" />
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+function onKey(e: KeyboardEvent) {
+  const { window: open, shown } = useFiles.getState();
+  const { start, design } = useStore.getState();
+  const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+  const action = command
+    ? {
+        KeyO: chooseFile,
+        ...(start
+          ? {}
+          : {
+              KeyS: () => void saveDesignFile(design),
+              KeyE: () => show('files'),
+              KeyP: () => show('sheet'),
+            }),
+      }[e.code]
+    : undefined;
+  if (action) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) action();
+  } else if (open || shown) {
+    if (e.code === 'Escape') {
+      if (shown) useFiles.setState({ shown: null });
+      else show(null);
+    }
+    // Behind the window there is nothing to select.
+    else if (command && e.code === 'KeyA' && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
+function Choices() {
+  const { design, flipped } = useStore();
+  const [flat, setFlat] = useState('');
+  const [solid, setSolid] = useState('');
+  const gears = design.parts.filter(isGear);
+  return (
+    <FileFrame title="Files">
+      <div className="scroll">
+        <div className="choices">
+          <h2>The design</h2>
+          <ul>
+            <Choice
+              name="Save the design"
+              text="A file that opens here again, on any computer. Good for sending and for keeping."
+              act="Save"
+              title="Ctrl or Cmd S"
+              onAct={() => void saveDesignFile(design)}
+            />
+            <Choice
+              name="Open a design"
+              text="A file that was saved this way. You can also drop it anywhere on the page."
+              act="Open…"
+              title="Ctrl or Cmd O"
+              onAct={chooseFile}
+            />
+          </ul>
+          <h2>On paper</h2>
+          <ul>
+            <Choice
+              name="Drawing sheet"
+              text="Plan, section, gear data and title block at a standard scale, to print or keep as a PDF."
+              act="Show"
+              title="Ctrl or Cmd P"
+              onAct={() => show('sheet')}
+            />
+            <Choice
+              name="Parts list"
+              text="Every part with its size, material and mass, equal ones counted. Also for a spreadsheet."
+              act="Show"
+              onAct={() => show('parts')}
+            />
+            <Choice
+              name="Picture"
+              text="The 3D view as it stands now, as a PNG with twice the dots."
+              act="Save"
+              onAct={() => void savePicture(design)}
+            />
+          </ul>
+          <h2>For other programs</h2>
+          <ul>
+            <Choice
+              name="DXF outline"
+              text="True tooth shapes in millimetres, for CAD, laser and wire cutting."
+              act="Save"
+              onAct={() => void saveDxf(design, flat, flipped)}
+            >
+              <What design={design} gears={gears.filter(isFlat)} value={flat} onChange={setFlat} />
+            </Choice>
+            <Choice
+              name="STL body"
+              text="A closed body in millimetres, for 3D printing. Springs, weights and hands are left out."
+              act="Save"
+              onAct={() => void saveStl(design, solid)}
+            >
+              <What design={design} gears={gears} value={solid} onChange={setSolid} />
+            </Choice>
+            <Choice
+              name="SVG plan"
+              text="The plan at its real size, for drawing programs."
+              act="Save"
+              onAct={() => void saveSvg(design, flipped)}
+            />
+          </ul>
+        </div>
+      </div>
+    </FileFrame>
+  );
+}
+
+function Choice(props: {
+  name: string;
+  text: string;
+  act: string;
+  title?: string;
+  onAct: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <li>
+      <p>
+        <b>{props.name}</b>
+        <span>{props.text}</span>
+      </p>
+      {props.children}
+      <button
+        type="button"
+        className="act"
+        title={props.title}
+        aria-label={`${props.name}: ${props.act}`}
+        onClick={props.onAct}
+      >
+        {props.act}
+      </button>
+    </li>
+  );
+}
+
+/** Which part a file is about. */
+function What(props: {
+  design: Design;
+  gears: { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <select aria-label="What" value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+      <option value="">Everything</option>
+      {props.gears.length > 0 && (
+        <optgroup label="One gear">
+          {props.gears.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {props.design.plates.length > 0 && (
+        <optgroup label="One plate">
+          {props.design.plates.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  );
+}
+
+const grams = (v: number | null) => (v === null ? '' : `${Number(v.toPrecision(3))}`);
+const size = (v: number | undefined) => (v === undefined ? '' : plain(v));
+
+function PartsList() {
+  const { design } = useStore();
+  const rows = useMemo(() => partsList(design), [design]);
+  const mass = rows.reduce((sum, r) => sum + (r.mass ?? 0) * r.count, 0);
+  const pieces = rows.reduce((sum, r) => sum + r.count, 0);
+  const save = () => void deliver(`${fileName(design.name)}, parts.csv`, toCsv(rows), 'text/csv');
+  return (
+    <FileFrame
+      title="Parts list"
+      tools={
+        <button type="button" className="main" disabled={rows.length === 0} onClick={save}>
+          Save for a spreadsheet
+        </button>
+      }
+    >
+      <div className="parts scroll">
+        {rows.length === 0 ? (
+          <p className="none">There are no parts yet.</p>
+        ) : (
+          <>
+            <p className="none">
+              {pieces} {pieces === 1 ? 'piece' : 'pieces'}. The made parts weigh {weighed(mass)} together.
+              Sizes are in millimetres.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  {['No.', 'Count', 'Name', 'Kind', 'Material', 'Size', 'Teeth', 'Module', 'Width'].map(
+                    (h) => (
+                      <th key={h}>{h}</th>
+                    ),
+                  )}
+                  <th>Pitch Ø</th>
+                  <th>Outside Ø</th>
+                  <th>Mass of one, g</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.no}>
+                    <td>{r.no}</td>
+                    <td>{r.count}</td>
+                    <td className="long">{r.name}</td>
+                    <td>{r.what}</td>
+                    <td>{r.material || 'Bought'}</td>
+                    <td>{r.size}</td>
+                    <td>{r.teeth}</td>
+                    <td>{size(r.module)}</td>
+                    <td>{size(r.width)}</td>
+                    <td>{size(r.pitch)}</td>
+                    <td>{size(r.outside)}</td>
+                    <td>{grams(r.mass)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+    </FileFrame>
+  );
+}
+
+/** Where the page may not save files, their text can still be copied. */
+function ByHand({ name, text }: { name: string; text: string }) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      area.current?.select();
+      if (!document.execCommand('copy')) return;
+    }
+    setCopied(true);
+  };
+  return (
+    <div className="by-hand">
+      <section aria-label={name}>
+        <h2>{name}</h2>
+        <p>
+          This page may not save files on your computer. Copy the text, paste it into an empty text file and
+          give that file the name above.
+        </p>
+        <textarea ref={area} readOnly value={text} aria-label="Content of the file" />
+        <p className="acts-line">
+          <button type="button" className="main" onClick={() => void copy()}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+          <button type="button" className="act" onClick={() => useFiles.setState({ shown: null })}>
+            Close
+          </button>
+        </p>
+      </section>
+    </div>
+  );
+}

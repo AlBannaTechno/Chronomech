@@ -77,7 +77,9 @@ export function svgBody(marks: Mark[]): string {
       if (m.type === 'text') {
         const turn = m.turn ? ` transform="rotate(${n(-m.turn)} ${n(m.x)} ${n(-m.y)})"` : '';
         const anchor = m.align && m.align !== 'start' ? ` text-anchor="${m.align}"` : '';
-        return `<text x="${n(m.x)}" y="${n(-m.y)}" font-size="${n(m.size)}"${anchor}${m.strong ? ' font-weight="600"' : ''} fill="${m.ink ?? INK}"${turn}>${escaped(m.text)}</text>`;
+        // As a style, because the page has rules of its own for words in drawings.
+        const style = `font-size:${n(m.size)}px;font-weight:${m.strong ? 500 : 400};fill:${m.ink ?? INK}`;
+        return `<text x="${n(m.x)}" y="${n(-m.y)}"${anchor}${turn} style="${style}">${escaped(m.text)}</text>`;
       }
       const look = [
         `fill="${m.fill ?? 'none'}"`,

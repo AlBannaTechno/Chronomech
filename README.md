@@ -8,6 +8,7 @@ A design tool for gearboxes, watch movements and clocks that runs in the browser
 - **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, hands with their motion work, dial.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
+- **Files** (Ctrl or Cmd E): the design itself as a file that opens again, a drawing sheet with title block to print or keep as a PDF, a parts list, DXF outlines, STL bodies, an SVG plan and a picture.
 
 Every change can be undone and is saved at once, in the browser. Published as an artifact on claude.ai, where a page has no storage, it keeps them privately for each person instead (`src/state/remote.ts`). An example is copied with its first change.
 
@@ -41,6 +42,8 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
+- `files/` writes a design out. All drawings are one list of marks in millimetres (`drawing.ts`), which becomes SVG, DXF or PDF, so they always agree. `sheet.ts` lays out the paper, `file.ts` saves a design and checks a file before it is opened. The closed bodies for STL are in `src/scene/print.ts`.
+- `src/state/files.ts` hands files over: as a download, through the `downloads` capability of a page on claude.ai (a DXF goes there in a ZIP), or as text to copy where neither is allowed.
 - `KITS` in `design.ts` holds the usual sizes for a watch, a clock and a gearbox.
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.

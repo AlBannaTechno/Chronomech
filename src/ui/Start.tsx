@@ -11,6 +11,7 @@ import {
   saveDesign,
   storeCurrent,
 } from '../state/designs';
+import { chooseFile } from '../state/files';
 import { useStore } from '../state/store';
 import { Icon } from './Icon';
 import { Sketch } from './Sketch';
@@ -63,6 +64,14 @@ export function Start() {
               <Icon name="back" /> Back to {design.name}
             </button>
           )}
+          <button
+            type="button"
+            className="plain"
+            title="Or drop it anywhere on this page"
+            onClick={chooseFile}
+          >
+            <Icon name="file" /> Open a file
+          </button>
         </header>
         <h2>New drawing</h2>
         <ul className="kinds">
