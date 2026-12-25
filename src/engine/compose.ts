@@ -1,7 +1,8 @@
-import { centreDistance, tolerance, unlike } from './contact';
+import { centreDistance, contactsOf, threadSlant, tolerance, unlike } from './contact';
 import {
   type Arbor,
   arborOf,
+  coneAngle,
   type Design,
   type EscapementPart,
   emptyDesign,
@@ -19,6 +20,7 @@ import {
   type Point,
   partsOn,
   reach,
+  sameSpot,
   wormRadius,
 } from './design';
 import {
@@ -28,6 +30,7 @@ import {
   discOf,
   discsOf,
   floorOf,
+  lyingSpan,
   mainPlate,
   overlap,
   solidPlates,
@@ -37,7 +40,11 @@ import {
 import { PINION, pitchRadius, STANDARD_PRESSURE_ANGLE } from './gear';
 import { plateDistance, plateReach } from './outline';
 import { escapementPoints } from './regulator';
-import { Train } from './train';
+import { cutsPlate, lyingDistance, type Solid, solidOf, solidsOf, solidsTouch } from './solids';
+import { add, along, axisOf, closest, dot, length, sub } from './space';
+import { type Link, type Node, Train } from './train';
+
+export { lyingSpan } from './frame';
 
 /**
  * Every way to change a design. Each function returns a new design and leaves the old one alone, which is
@@ -73,10 +80,18 @@ export function freeHeight(
     ...{ partId: '', staffId: staffId ?? '', x: spot.x, y: spot.y, gear: true },
     ...{ low, high: low + width, radius },
   });
-  const others = discsOf(design).filter((d) => cover(disc(0), d, gap / 2) || d.staffId === staffId);
+  const others: { low: number; high: number }[] = discsOf(design).filter(
+    (d) => cover(disc(0), d, gap / 2) || d.staffId === staffId,
+  );
+  if (design.arbors.some((a) => a.lying))
+    for (const s of solidsOf(design)) {
+      if (!s.lying || s.arborId === staffId || lyingDistance(s, spot.x, spot.y) > radius + gap / 2) continue;
+      const r = Math.max(...s.wide);
+      others.push({ low: s.axis.o[2] - r, high: s.axis.o[2] + r });
+    }
   const plates = solidPlates(design).filter((p) => plateDistance(p, spot) < radius);
   const staffs = staffsOf(design).filter(
-    (s) => s.id !== staffId && apart(s, spot) > 1e-6 && apart(s, spot) < radius + s.diameter / 2,
+    (s) => !s.empty && s.id !== staffId && !sameSpot(s, spot) && apart(s, spot) < radius + s.diameter / 2,
   );
   const { pinion, wheel, profile } = KITS[design.kind];
   // A thin wheel is met by a longer pinion, which needs room above the plate as well.
@@ -97,6 +112,191 @@ export function freeHeight(
   return tidy((free ?? steps.at(-1) ?? start) + width / 2);
 }
 
+/** Motors and loads stand on top of everything else, outside the plates. */
+const outsiders = (design: Design) =>
+  design.parts.filter(
+    (p) =>
+      (p.kind === 'motor' || p.kind === 'brake') &&
+      p.at > floorOf(design) &&
+      !arborOf(design, p.arborId).lying,
+  );
+
+/** The hands, and the wheels that turn the hour hand from the arbor of the minute hand. */
+export function motionWorkOf(design: Design): { parts: Set<string>; arbors: Set<string> } {
+  const hands = design.parts.filter((p) => p.kind === 'hand');
+  const parts = new Set(hands.filter((h) => h.kind === 'hand' && h.shows !== 'second').map((h) => h.id));
+  const arbors = new Set<string>();
+  const hour = hands.find((h) => h.kind === 'hand' && h.shows === 'hour');
+  const minute = hands.find((h) => h.kind === 'hand' && h.shows === 'minute');
+  const start = hour && arborOf(design, hour.arborId);
+  const host = minute?.arborId ?? start?.on;
+  if (!start || start.id === host || start.hold !== 'sleeve') return { parts, arbors };
+  const contacts = contactsOf(design);
+  arbors.add(start.id);
+  // A set takes in what is added while it is walked through.
+  for (const id of arbors)
+    for (const c of contacts) {
+      if (c.a.arborId !== id && c.b.arborId !== id) continue;
+      parts.add(c.a.id).add(c.b.id);
+      const next = c.a.arborId === id ? c.b.arborId : c.a.arborId;
+      if (next !== host) arbors.add(next);
+    }
+  return { parts, arbors };
+}
+
+/** What lies in front of the front plate: the dial, the hands and their wheels, when they are read from above. */
+function frontOfPlate(design: Design): Set<string> {
+  if (!design.parts.some((p) => p.kind === 'hand' && p.faces === 'up')) return new Set();
+  const { parts } = motionWorkOf(design);
+  for (const p of design.parts) if (p.kind === 'hand') parts.add(p.id);
+  return parts;
+}
+
+/** The design without anything that belongs outside of its plates. */
+function insideOf(design: Design): Design {
+  const out = new Set([...outsiders(design).map((p) => p.id), ...frontOfPlate(design)]);
+  return { ...design, parts: design.parts.filter((p) => !out.has(p.id)) };
+}
+
+/** Lifts everything from some height on with what meshes with it, apart from the parts that have to stay. */
+export function raise(design: Design, from: number, by: number, stay = new Set<string>()): Design {
+  const high = design.parts.filter(
+    (p) => !stay.has(p.id) && !arborOf(design, p.arborId).lying && p.at - halfHeight(p) >= from - 1e-6,
+  );
+  const lifted = meshing(
+    design,
+    high.map((p) => p.id),
+  );
+  const lies = new Set(design.parts.filter((p) => stay.has(p.id)).map((p) => p.arborId));
+  const up = (z: number) => (z >= from - 1e-6 ? tidy(z + by) : z);
+  return {
+    ...design,
+    plates: design.plates.map((p) => ({ ...p, z: up(p.z) })),
+    arbors: design.arbors.map((a) => ({
+      ...a,
+      ...(a.lying && a.lying.z >= from && !lies.has(a.id)
+        ? { lying: { ...a.lying, z: tidy(a.lying.z + by) } }
+        : {}),
+      ...(!a.lying && a.from !== undefined ? { from: up(a.from) } : {}),
+      ...(!a.lying && a.to !== undefined ? { to: up(a.to) } : {}),
+    })),
+    parts: design.parts.map((p) => {
+      if (stay.has(p.id) || arborOf(design, p.arborId).lying) return p;
+      const next = { ...p, at: lifted.has(p.id) ? tidy(p.at + by) : p.at };
+      if (next.kind === 'escapement' && next.balanceAt >= from) next.balanceAt = tidy(next.balanceAt + by);
+      return next;
+    }),
+  };
+}
+
+/** Height for something new between the plates. What is above gives way, see `makeRoom`. */
+function insideHeight(
+  design: Design,
+  spot: Point,
+  radius: number,
+  width: number,
+  staffId?: string,
+  least?: number,
+): number {
+  const inside = insideOf(design);
+  const floor = floorOf(design);
+  const open = { ...inside, plates: inside.plates.filter((p) => p.role === 'dial' || p.z < floor) };
+  return freeHeight(open, spot, radius, width, staffId, least);
+}
+
+/** Parts together with every gear they mesh with, which are all at one level. */
+function meshing(design: Design, ids: string[]): Set<string> {
+  const all = new Set(ids);
+  const meshes = contactsOf(design).filter((c) => !c.fault);
+  for (const id of all)
+    for (const c of meshes) if (c.a.id === id || c.b.id === id) all.add(c.a.id).add(c.b.id);
+  return all;
+}
+
+/** Plates above some bodies that they would cut into. `before` tells what was below them until now. */
+function coversIn(design: Design, ids: string[], before?: Design): { plate: Plate; need: number }[] {
+  const { gap } = KITS[design.kind];
+  const floor = floorOf(design);
+  const own = solidsOf(design).filter((s) => ids.includes(s.id) && !s.shaft);
+  const below = (id: string, plate: Plate, low: number, high: number) => {
+    const was = before && solidsOf(before).find((s) => s.id === id);
+    const old = before?.plates.find((p) => p.id === plate.id);
+    if (!was || was.lying || !old) return low <= plate.z + 1e-6 || low + high < plate.z + top(plate);
+    return was.low + was.high < old.z + top(old);
+  };
+  return solidPlates(design).flatMap((plate) => {
+    if (plate.z < floor) return [];
+    const need = Math.max(
+      ...own.map((s) => {
+        const r = Math.max(...s.wide);
+        const [low, high] = s.lying ? [s.axis.o[2] - r, s.axis.o[2] + r] : [s.low, s.high];
+        const hit = s.lying
+          ? cutsPlate(s, plate, -gap / 2)
+          : plateDistance(plate, { x: s.axis.o[0], y: s.axis.o[1] }) < r &&
+            overlap({ low, high: high + gap * 0.9 }, { low: plate.z, high: top(plate) }) > 0;
+        // Only what starts out below a plate can push it up.
+        return hit && below(s.id, plate, low, high) ? high + gap - plate.z : 0;
+      }),
+      0,
+    );
+    return need > 1e-6 ? [{ plate, need }] : [];
+  });
+}
+
+/** After something new is in: covers rise off it, and motors, loads, hands and the balance get out of its way. */
+export function makeRoom(design: Design, ids: string[], before?: Design): Design {
+  let next = design;
+  for (let i = 0; i < 20; i++) {
+    const [first] = coversIn(next, ids, before).sort((a, b) => a.plate.z - b.plate.z);
+    if (!first) break;
+    next = raise(next, first.plate.z, first.need, meshing(next, ids));
+  }
+  const front = frontOfPlate(next);
+  if (front.size > 0 && !ids.some((id) => front.has(id))) {
+    const { gap } = KITS[next.kind];
+    const discs = discsOf(next);
+    const faces = discs.filter((d) => front.has(d.partId) && d.low > floorOf(next));
+    const low = Math.min(...faces.map((d) => d.low));
+    const high = Math.max(
+      ...discs
+        .filter((d) => ids.includes(d.partId))
+        .filter((d) => faces.some((f) => cover(d, f, gap / 2) && overlap(d, f) > -gap * 0.9))
+        .map((d) => d.high + gap),
+    );
+    if (high > low + 1e-6) next = raise(next, low, high - low);
+  }
+  return settleOutside(settleBalance(next, ids));
+}
+
+/** Puts motors and loads that are in the way of something back on top. */
+function settleOutside(design: Design): Design {
+  let next = design;
+  for (const p of design.parts) {
+    const arbor = arborOf(next, p.arborId);
+    if ((p.kind !== 'motor' && p.kind !== 'brake') || arbor.lying) continue;
+    const disc = discOf(p, arbor);
+    const blocked =
+      solidPlates(next).some(
+        (q) =>
+          plateDistance(q, arbor) < disc.radius &&
+          disc.low < top(q) &&
+          (q.z > floorOf(next) - 1e-6 || disc.high > q.z),
+      ) ||
+      discsOf(next).some(
+        (d) => d.partId !== p.id && overlap(d, disc) > 0 && (d.staffId === p.arborId || cover(d, disc)),
+      );
+    if (!blocked) continue;
+    const at = outside(
+      without(next, (q) => q.id === p.id),
+      arbor,
+      reach(p),
+      halfHeight(p),
+    );
+    next = { ...next, parts: next.parts.map((q) => (q.id === p.id ? { ...q, at } : q)) };
+  }
+  return next;
+}
+
 // ---------------------------------------------------------------- frame
 
 export function addPlate(
@@ -108,28 +308,67 @@ export function addPlate(
   const kit = KITS[design.kind];
   const id = nextId(design, 'p');
   const first = !design.plates.some((p) => p.role === 'plate');
-  const { high } = staffsOf(design).reduce((r, s) => ({ high: Math.max(r.high, s.high) }), {
-    high: floorOf(design),
-  });
   const plate: Plate = {
-    id,
-    role,
-    shape,
+    ...{ id, role, shape, x: tidy(at.x), y: tidy(at.y), z: 0, thickness: kit.plate.thickness },
     name: role === 'dial' ? 'Dial' : first ? 'Main plate' : nextName(design, 'Plate'),
-    x: tidy(at.x),
-    y: tidy(at.y),
-    z: first && role === 'plate' ? 0 : tidy(high + kit.gap),
-    thickness: kit.plate.thickness,
     material: design.kind === 'machine' ? 'steel' : 'brass',
   };
+  const put = (base: Design): Made => ({ design: { ...base, plates: [...base.plates, plate] }, id });
   if (role === 'dial') {
     plate.thickness = design.kind === 'watch' ? 0.4 : 1;
     const { side, start } = frontOf(design);
     plate.z = tidy(side === 'down' ? start - plate.thickness : start);
+    return put(design);
   }
   // What was already there stood on the table. Now it stands on the plate.
-  const base = first && role === 'plate' ? lift(design, plate.thickness) : design;
-  return { design: { ...base, plates: [...base.plates, plate] }, id };
+  if (first) {
+    const made = put(lift(design, plate.thickness));
+    // The hands of a watch go to the other side of its plate, once there is one.
+    const minute = design.parts.find((p) => p.kind === 'hand' && p.shows === 'minute' && p.faces === 'up');
+    if (design.kind === 'watch' && minute)
+      return { ...made, design: addMotionWork(made.design, minute.arborId).design };
+    return { ...made, design: settleOutside(made.design) };
+  }
+  const inside = insideOf(design);
+  plate.z = tidy(overAll(inside, plate));
+  const made = put(liftFront(design, plate));
+  return { ...made, design: settleOutside(made.design) };
+}
+
+/** Height for a plate over everything that lies under it, or level with the main plate when nothing does. */
+function overAll(design: Design, plate: Plate): number {
+  const { gap } = KITS[design.kind];
+  const staffs = staffsOf(design).filter((s) => plateDistance(plate, s) < 0);
+  const used = staffs.some((s) => !s.empty) ? staffs.filter((s) => !s.empty) : staffs;
+  const under = [
+    ...used.map((s) => s.high),
+    ...solidsOf(design).flatMap((s) => {
+      const r = Math.max(...s.wide);
+      const [x, y, z] = s.axis.o;
+      if (!s.lying) return !s.shaft && plateDistance(plate, { x, y }) < r ? [s.high] : [];
+      return cutsPlate(s, { ...plate, z, thickness: 0 }) ? [z + r] : [];
+    }),
+  ];
+  const others = design.plates.filter((p) => p.role !== 'dial' && platesMeet(plate, p));
+  if (under.length === 0 && others.length === 0) return 0;
+  let z = Math.max(floorOf(design), ...under) + gap;
+  for (const p of others.sort((a, b) => a.z - b.z))
+    if (overlap({ low: z - gap * 0.9, high: z + plate.thickness }, { low: p.z, high: top(p) }) > 0)
+      z = top(p) + gap;
+  return z;
+}
+
+/** Hands and dial that are read from above stay in front of a new plate. */
+function liftFront(design: Design, plate: Plate): Design {
+  const front = frontOfPlate(design);
+  if (front.size === 0) return design;
+  const lows = discsOf(design).filter((d) => front.has(d.partId) && d.low > floorOf(design));
+  const low = Math.min(
+    ...lows.map((d) => d.low),
+    ...design.plates.flatMap((p) => (p.role === 'dial' ? [p.z] : [])),
+  );
+  const by = top(plate) + KITS[design.kind].gap - low;
+  return by > 0 ? raise(design, low, by) : design;
 }
 
 const lift = (design: Design, by: number): Design => ({
@@ -188,7 +427,7 @@ function feetFor(design: Design, points: Point[], z: number): Point[] {
   }
   spots.sort((a, b) => a.score - b.score);
   // Staffs that belong to another bridge have to stay beside this one.
-  const foreign = staffsOf(design).filter((s) => s.high > z && points.every((p) => apart(p, s) > 1e-6));
+  const foreign = staffsOf(design).filter((s) => s.high > z && points.every((p) => !sameSpot(p, s)));
   const clear = (list: Point[]) => {
     const trial = { x: 0, y: 0, shape: { type: 'bridge', points: list, radius: kit.bridge.radius } } as Plate;
     return foreign.every((s) => plateDistance(trial, s) > s.diameter);
@@ -208,11 +447,12 @@ function feetFor(design: Design, points: Point[], z: number): Point[] {
  */
 export function addBridge(design: Design, staffIds: string[], feet?: Point[]): Made | null {
   const kit = KITS[design.kind];
-  const held = staffsOf(design).filter((s) => staffIds.includes(s.id));
+  const inside = insideOf(design);
+  const held = staffsOf(inside).filter((s) => staffIds.includes(s.id));
   if (held.length === 0) return null;
   const spots = held.map(({ x, y }) => ({ x, y }));
   const start = Math.max(...held.map((s) => s.high)) + kit.gap;
-  const stand = feet && feet.length > 0 ? feet : feetFor(design, spots, start);
+  const stand = feet && feet.length > 0 ? feet : feetFor(inside, spots, start);
   const all = [...spots, ...stand];
   const [origin] = all as [Point];
   const id = nextId(design, 'p');
@@ -225,21 +465,90 @@ export function addBridge(design: Design, staffIds: string[], feet?: Point[]): M
     },
     ...{ z: tidy(z), thickness: kit.bridge.thickness, material: 'nickel' },
   });
-  // Up until it clears the wheels that pass under it.
+  const made = { ...make(start), z: tidy(bridgeHeight(inside, make(start), start)) };
+  const next = liftFront(design, made);
+  return { design: settleOutside({ ...next, plates: [...next.plates, made] }), id };
+}
+
+/** Up until a bridge clears the wheels that pass under it. */
+function bridgeHeight(design: Design, plate: Plate, start: number): number {
+  const { gap } = KITS[design.kind];
   const discs = discsOf(design);
+  const plates = design.plates.filter((p) => p.id !== plate.id);
   const blocks = (z: number) => {
-    const plate = make(z);
-    const own = { low: z - kit.gap * 0.9, high: top(plate) + kit.gap * 0.9 };
+    const own = { low: z - gap * 0.9, high: z + plate.thickness + gap * 0.9 };
     return (
       discs.some((d) => overlap(own, d) > 0 && plateDistance(plate, d) < d.radius) ||
-      design.plates.some((p) => overlap(own, { low: p.z, high: top(p) }) > 0 && platesMeet(plate, p))
+      plates.some((p) => overlap(own, { low: p.z, high: top(p) }) > 0 && platesMeet(plate, p))
     );
   };
-  const steps = [start, ...discs.map((d) => d.high + kit.gap), ...design.plates.map((p) => top(p) + kit.gap)]
+  const steps = [start, ...discs.map((d) => d.high + gap), ...plates.map((p) => top(p) + gap)]
     .filter((z) => z >= start - 1e-9)
     .sort((a, b) => a - b);
-  const z = steps.find((s) => !blocks(s)) ?? start;
-  return { design: { ...design, plates: [...design.plates, make(z)] }, id };
+  return steps.find((z) => !blocks(z)) ?? start;
+}
+
+/** What each point of a bridge is for: the arbors it holds, and the feet it stands on. */
+export function bridgePoints(design: Design, plate: Plate) {
+  if (plate.shape.type !== 'bridge') return [];
+  const staffs = staffsOf(design).filter((s) => s.hold !== 'sleeve');
+  return plate.shape.points.map((q, index) => {
+    const at = { x: plate.x + q.x, y: plate.y + q.y };
+    return { index, ...at, staff: staffs.find((s) => sameSpot(s, at)) };
+  });
+}
+
+/** Gives a bridge other points, and lifts it when it has to clear more than before. */
+function reshape(design: Design, plate: Plate, spots: Point[]): Design {
+  if (plate.shape.type !== 'bridge' || spots.length === 0) return design;
+  const points = spots.map((p) => ({ x: tidy(p.x - plate.x), y: tidy(p.y - plate.y) }));
+  const next: Plate = { ...plate, shape: { ...plate.shape, points } };
+  const inside = insideOf(design);
+  const held = staffsOf(inside).filter((s) => spots.some((p) => sameSpot(p, s)));
+  const start = Math.max(plate.z, ...held.map((s) => s.high + KITS[design.kind].gap));
+  next.z = tidy(bridgeHeight(inside, next, start));
+  return { ...design, plates: design.plates.map((p) => (p.id === plate.id ? next : p)) };
+}
+
+/** Lets a bridge hold one more arbor, or one less. */
+export function toggleHeld(design: Design, plateId: string, staffId: string): Design {
+  const plate = design.plates.find((p) => p.id === plateId);
+  const staff = staffsOf(design).find((s) => s.id === staffId);
+  if (!plate || !staff) return design;
+  const now = bridgePoints(design, plate);
+  const rest = now.filter((p) => !sameSpot(p, staff));
+  return reshape(design, plate, rest.length < now.length ? rest : [staff, ...now]);
+}
+
+export function moveFoot(design: Design, plateId: string, index: number, at: Point): Design {
+  const plate = design.plates.find((p) => p.id === plateId);
+  if (!plate) return design;
+  return reshape(
+    design,
+    plate,
+    bridgePoints(design, plate).map((p) => (p.index === index ? at : p)),
+  );
+}
+
+export function removeFoot(design: Design, plateId: string, index: number): Design {
+  const plate = design.plates.find((p) => p.id === plateId);
+  if (!plate) return design;
+  return reshape(
+    design,
+    plate,
+    bridgePoints(design, plate).filter((p) => p.index !== index),
+  );
+}
+
+/** One more foot, where there is room at the edge of the main plate. */
+export function addFoot(design: Design, plateId: string): Design {
+  const plate = design.plates.find((p) => p.id === plateId);
+  if (!plate) return design;
+  const now = bridgePoints(design, plate);
+  const size = KITS[design.kind].bridge.radius;
+  const free = feetFor(design, now, plate.z).find((f) => now.every((p) => apart(p, f) > size * 2));
+  const spot = free ?? { x: tidy(plate.x + size * 4), y: plate.y };
+  return reshape(design, plate, [...now, spot]);
 }
 
 export function platesMeet(a: Plate, b: Plate): boolean {
@@ -300,24 +609,44 @@ export function addArbor(design: Design, at: Point, patch: Partial<Arbor> = {}):
   return { design: { ...design, arbors: [...design.arbors, arbor] }, id };
 }
 
-/** The arbor under a point. Of those in line with each other, the first one. */
-export function arborAt(design: Design, at: Point, within: number): Arbor | null {
+/**
+ * Arbors under a point, the nearest first. An upright one goes before a lying one that passes over it, unless
+ * the point is plainly on the lying one.
+ */
+export function arborsAt(design: Design, at: Point, within: number): Arbor[] {
   const near = design.arbors
     .map((arbor) => ({ arbor, distance: arborDistance(design, arbor, at) }))
-    .filter((n) => n.distance < Math.max(within, n.arbor.diameter / 2))
-    .sort((a, b) => a.distance - b.distance)[0];
-  return near?.arbor ?? null;
+    .filter((n) => n.distance < Math.max(within, n.arbor.diameter / 2));
+  const upright = Math.min(...near.filter((n) => !n.arbor.lying).map((n) => n.distance));
+  const rank = (n: (typeof near)[number]) =>
+    n.arbor.lying && !(upright > within * 0.6 && n.distance < upright / 2)
+      ? n.distance + within * 9
+      : n.distance;
+  return near.sort((a, b) => rank(a) - rank(b)).map((n) => n.arbor);
 }
 
-/** Ends of a lying arbor, along itself. */
-export function lyingSpan(design: Design, arbor: Arbor): { from: number; to: number } {
-  const kit = KITS[design.kind];
-  const parts = partsOn(design, arbor.id);
-  const ends = parts.flatMap((p) => [p.at - halfHeight(p), p.at + halfHeight(p)]);
-  const extra = arbor.diameter * 1.5;
+export const arborAt = (design: Design, at: Point, within: number): Arbor | null =>
+  arborsAt(design, at, within)[0] ?? null;
+
+/** Turns an upright arbor on its side, with everything on it, or stands it up again. */
+export function layArbor(design: Design, id: string, lie: boolean): Design {
+  const arbor = arborOf(design, id);
+  if ((arbor.lying !== undefined) === lie) return design;
+  const parts = partsOn(design, id);
+  const middle = parts.length === 0 ? 0 : parts.reduce((sum, p) => sum + p.at / parts.length, 0);
+  const { lying, from: _from, to: _to, inLine: _inLine, ...rest } = arbor;
+  const radius = Math.max(arbor.diameter / 2, ...parts.map(reach));
+  const least = floorOf(design) + KITS[design.kind].gap;
+  const z = lying ? lying.z : tidy(Math.max(middle, least + radius));
+  const low = Math.min(...parts.map((p) => p.at - middle - halfHeight(p)));
+  const stand = parts.length === 0 ? 0 : tidy(Math.max(z, least - low) - middle);
+  const next: Arbor = lie ? { ...rest, hold: 'pivots', lying: { angle: 0, z } } : rest;
   return {
-    from: arbor.from ?? Math.min(...ends, parts.length === 0 ? -kit.pinion * 3 : 1 / 0) - extra,
-    to: arbor.to ?? Math.max(...ends, parts.length === 0 ? kit.pinion * 3 : -1 / 0) + extra,
+    ...design,
+    arbors: design.arbors.map((a) => (a.id === id ? next : a)),
+    parts: design.parts.map((p) =>
+      p.arborId === id ? { ...p, at: tidy(lie ? p.at - middle : p.at + stand) } : p,
+    ),
   };
 }
 
@@ -347,7 +676,12 @@ export const gearSettings = (design: Design, type: GearType = 'spur'): GearSetti
   const teeth = { spur: 60, helical: 40, internal: 80, bevel: 24, worm: 1 }[type];
   return {
     ...{ type, teeth, module: kit.module, match: true },
-    width: type === 'worm' ? tidy(kit.module * 14) : type === 'bevel' ? kit.wheel * 1.4 : kit.wheel,
+    width:
+      type === 'worm'
+        ? tidy(kit.module * 14)
+        : type === 'bevel'
+          ? Number((kit.wheel * 1.4).toPrecision(1))
+          : kit.wheel,
     material: defaultMaterial(design, type, teeth),
   };
 };
@@ -381,9 +715,13 @@ export interface GearSpot extends Point {
   gear: Omit<GearPart, 'id' | 'name' | 'arborId'>;
   /** The arbor it goes on. Without one, it gets its own. */
   arborId?: string;
+  /** Its own arbor stands in line with this one. */
+  inLine?: string;
   lying?: { angle: number; z: number };
   /** Gears it would mesh with. */
   mates: string[];
+  /** What has to change on those gears so that they can. */
+  cuts: Record<string, Partial<GearPart>>;
   /** Distance and direction from the first mate. */
   from?: { x: number; y: number; distance: number; angle: number };
   clash: boolean;
@@ -394,9 +732,15 @@ export interface Grip {
   reach: number;
   /** Grid to fall back on, or zero. */
   grid: number;
+  /** Leaves out the search for gears to mesh with. */
+  free?: boolean;
 }
 
+/** Asks for a new arbor in line with the one under the pointer. */
+export const NEW_ARBOR = 'new';
+
 const toGrid = (v: number, grid: number) => (grid > 0 ? Math.round(v / grid) * grid : v);
+const full = (degrees: number) => tidy(((degrees % 360) + 360) % 360);
 
 /** Turns a direction to a multiple of 15° when it is close to one. */
 const settleAngle = (degrees: number, grid: number) => {
@@ -405,101 +749,254 @@ const settleAngle = (degrees: number, grid: number) => {
   return grid > 0 ? Math.round(degrees) : degrees;
 };
 
-export function gearSpot(design: Design, settings: GearSettings, at: Point, grip: Grip): GearSpot {
-  const base = shapeGear(design, settings);
-  const near = arborAt(design, at, grip.reach * 0.7);
-  if (near && settings.type !== 'worm') {
-    const gear = { ...base, at: 0 };
-    if (near.lying) {
-      const [c, s] = [Math.cos(near.lying.angle * DEG), Math.sin(near.lying.angle * DEG)];
-      gear.at = tidy((at.x - near.x) * c + (at.y - near.y) * s);
-    } else gear.at = freeHeight(design, near, outerRadius({ ...gear } as GearPart), gear.width, near.id);
-    return { x: near.x, y: near.y, gear, arborId: near.id, mates: [], clash: false };
-  }
+/** Direction of a lying arbor, and the direction across it to the left. */
+const waysOf = (lying: { angle: number }) => {
+  const [c, s] = [Math.cos(lying.angle * DEG), Math.sin(lying.angle * DEG)];
+  return { along: { x: c, y: s }, across: { x: -s, y: c } };
+};
+const go = (from: Point, way: Point, by: number): Point => ({
+  x: from.x + way.x * by,
+  y: from.y + way.y * by,
+});
 
-  const candidates: { spot: GearSpot; off: number }[] = [];
-  for (const mate of design.parts.filter(isGear)) {
-    const home = arborOf(design, mate.arborId);
-    const gear = { ...base, at: 0 } as GearPart;
-    if (settings.match) gear.module = mate.module;
-    if (gear.type === 'spur') gear.profile = mate.profile;
-    if (gear.type === 'helical' && mate.type === 'helical') gear.helix = -(mate.helix ?? 0);
-    const heading = Math.atan2(at.y - home.y, at.x - home.x) / DEG;
-
-    if (gear.type === 'bevel') {
-      if (mate.type !== 'bevel' || home.lying) continue;
-      const angle = settleAngle(heading, grip.grid);
-      const far = pitchRadius(mate);
-      const off = Math.abs(apart(home, at) - far);
-      if (off > grip.reach + pitchRadius(gear)) continue;
-      const z = mate.at + (mate.facing ?? 1) * pitchRadius(gear);
-      Object.assign(gear, { at: far, facing: -1, mateTeeth: mate.teeth });
-      const spot: GearSpot = {
-        ...{ x: home.x, y: home.y, gear, mates: [mate.id], clash: false },
-        lying: { angle: ((angle % 360) + 360) % 360, z: tidy(z) },
-        from: { x: home.x, y: home.y, distance: far, angle },
-      };
-      candidates.push({ spot, off });
-      continue;
-    }
-    if (gear.type === 'worm') {
-      if (home.lying || (mate.type !== 'spur' && mate.type !== 'helical')) continue;
-      const distance = wormRadius(gear) + pitchRadius(mate);
-      const off = Math.abs(apart(home, at) - distance);
-      if (off > grip.reach * 1.5) continue;
-      const angle = settleAngle(heading, grip.grid);
-      gear.width = tidy(gear.module * 14);
-      const spot: GearSpot = {
-        ...polar(home, distance, angle),
-        ...{ gear, mates: [mate.id], clash: false },
-        lying: { angle: (((angle + 90) % 180) + 180) % 180, z: mate.at },
-        from: { x: home.x, y: home.y, distance, angle },
-      };
-      candidates.push({ spot, off });
-      continue;
-    }
-    if (mate.type === 'worm' && home.lying && (gear.type === 'spur' || gear.type === 'helical')) {
-      const [c, s] = [Math.cos(home.lying.angle * DEG), Math.sin(home.lying.angle * DEG)];
-      const side = (at.x - home.x) * -s + (at.y - home.y) * c >= 0 ? 1 : -1;
-      const distance = wormRadius(mate) + pitchRadius(gear);
-      const foot = { x: home.x + mate.at * c, y: home.y + mate.at * s };
-      const place = { x: foot.x - s * side * distance, y: foot.y + c * side * distance };
-      if (apart(place, at) > grip.reach * 2) continue;
-      gear.at = home.lying.z;
-      candidates.push({
-        spot: { ...place, gear, mates: [mate.id], clash: false },
-        off: apart(place, at),
-      });
-      continue;
-    }
-    if (home.lying || unlike(gear, mate)) continue;
-    const distance = centreDistance(gear, mate);
-    const off = Math.abs(apart(home, at) - distance);
-    if (distance < 1e-6 || off > grip.reach) continue;
-    gear.at = mate.at;
-    const angle = settleAngle(heading, grip.grid);
-    const spot: GearSpot = {
-      ...polar(home, distance, angle),
-      ...{ gear, mates: [mate.id], clash: false },
-      from: { x: home.x, y: home.y, distance, angle: ((angle % 360) + 360) % 360 },
-    };
-    candidates.push({ spot, off });
+/** Cuts a new gear so that it runs with another one, and the other one too when nothing else needs its teeth. */
+function cutFor(fresh: GearPart, mate: GearPart, match: boolean, alone: boolean) {
+  const gear = { ...fresh };
+  const cut: Partial<GearPart> = {};
+  if (match) gear.module = mate.module;
+  if (gear.type === 'spur' && mate.type !== 'helical' && mate.type !== 'worm') gear.profile = mate.profile;
+  if (gear.type === 'helical' && mate.type === 'helical') gear.helix = -(mate.helix ?? 0);
+  if (gear.type === 'internal' && (mate.type === 'helical' || mate.type === 'spur')) {
+    if (mate.helix) gear.helix = mate.helix;
+    if (mate.profile === 'watch' && alone) cut.profile = 'involute';
   }
-  candidates.sort((a, b) => a.off - b.off);
-  const [best, second] = candidates;
-  if (best) {
-    const both = second && meetBoth(design, best.spot, second.spot, at, grip.reach);
-    return withClash(design, both || best.spot);
+  if (gear.type === 'helical' && mate.type === 'internal') {
+    if (alone) cut.helix = gear.helix;
+    else gear.helix = mate.helix ?? 0;
   }
-
-  const gear = { ...base, at: 0 } as GearPart;
-  const spot = { x: tidy(toGrid(at.x, grip.grid)), y: tidy(toGrid(at.y, grip.grid)) };
+  if (gear.type === 'helical' && mate.type === 'worm') gear.helix = tidy(threadSlant(mate));
   if (gear.type === 'worm') {
-    const z = freeHeight(design, spot, outerRadius(gear), 2 * outerRadius(gear));
-    return { ...spot, gear, mates: [], clash: false, lying: { angle: 0, z } };
+    gear.width = tidy(gear.module * 14);
+    if (mate.type === 'helical') {
+      gear.helix = (Math.sign(mate.helix ?? 1) || 1) * Math.abs(gear.helix ?? 5);
+      if (alone) cut.helix = tidy(threadSlant(gear));
+    }
   }
-  gear.at = freeHeight(design, spot, outerRadius(gear), gear.width);
-  return { ...spot, gear, mates: [], clash: false };
+  if (gear.type === 'bevel' && mate.type === 'bevel') {
+    gear.mateTeeth = mate.teeth;
+    cut.mateTeeth = gear.teeth;
+  }
+  return unlike(gear, { ...mate, ...cut }) ? null : { gear, cut };
+}
+
+/** The height or place on an arbor at which a gear meets one that is already there on another arbor. */
+function fitOn(
+  design: Design,
+  arbor: Arbor,
+  gear: GearPart,
+  mate: GearPart,
+  at: Point,
+): Partial<GearPart> | null {
+  const home = arborOf(design, mate.arborId);
+  const [own, other] = [axisOf(arbor), axisOf(home)];
+  const near = closest(own, other);
+  if (!near) {
+    if (gear.type === 'bevel' || gear.type === 'worm' || mate.type === 'worm' || mate.type === 'bevel')
+      return null;
+    const shift = sub(along(other, mate.at), own.o);
+    const run = dot(shift, own.d);
+    const distance = length(add(shift, own.d, -run));
+    const off = Math.abs(distance - centreDistance(gear, mate));
+    return distance > 1e-6 && off <= tolerance(gear.module) ? { at: tidy(run) } : null;
+  }
+  if (gear.type === 'bevel' && mate.type === 'bevel') {
+    const tip = mate.at + (mate.facing ?? 1) * pitchRadius(gear);
+    if (near.distance > tolerance(gear.module) || Math.abs(near.onB - tip) > tolerance(gear.module) * 2)
+      return null;
+    const r = pitchRadius(mate);
+    const side = arbor.lying
+      ? Math.sign((at.x - arbor.x) * own.d[0] + (at.y - arbor.y) * own.d[1] - near.onA) || 1
+      : 1;
+    return { at: tidy(near.onA + side * r), facing: side > 0 ? -1 : 1 };
+  }
+  if ((gear.type === 'worm') === (mate.type === 'worm') || gear.type === 'bevel' || mate.type === 'bevel')
+    return null;
+  if (gear.type === 'internal' || mate.type === 'internal') return null;
+  const distance = pitchOf(gear) + pitchOf(mate);
+  if (Math.abs(near.distance - distance) > tolerance(gear.module)) return null;
+  if (Math.abs(near.onB - mate.at) > mate.width / 2) return null;
+  return { at: tidy(near.onA) };
+}
+const pitchOf = (g: GearPart) => (g.type === 'worm' ? wormRadius(g) : pitchRadius(g));
+
+export function gearSpot(
+  design: Design,
+  settings: GearSettings,
+  at: Point,
+  grip: Grip,
+  /** The arbor it has to go on, or `NEW_ARBOR`. */
+  want?: string,
+): GearSpot {
+  const fresh = { ...shapeGear(design, settings), id: '', name: '', arborId: '', at: 0 } as GearPart;
+  const contacts = design.parts.length > 0 ? contactsOf(design) : [];
+  const alone = (g: GearPart) => !contacts.some((c) => c.a.id === g.id || c.b.id === g.id);
+  const near = want && want !== NEW_ARBOR ? arborOf(design, want) : arborAt(design, at, grip.reach * 0.7);
+  const mates = design.parts.filter(isGear);
+  if (near && want !== NEW_ARBOR) {
+    const own = { ...fresh, arborId: near.id };
+    const spots = mates.flatMap((mate): GearSpot[] => {
+      const cut = mate.arborId === near.id ? null : cutFor(own, mate, settings.match, alone(mate));
+      const place = cut && fitOn(design, near, cut.gear, mate, at);
+      if (!cut || !place) return [];
+      const gear = { ...cut.gear, ...place };
+      const spot = { x: near.x, y: near.y, gear, arborId: near.id };
+      return [withClash(design, { ...spot, mates: [mate.id], cuts: { [mate.id]: cut.cut }, clash: false })];
+    });
+    const fits = spots.find((s) => !s.clash);
+    if (fits && !grip.free) return fits;
+    const gear = { ...own };
+    if (near.lying) {
+      const { along: way } = waysOf(near.lying);
+      gear.at = tidy((at.x - near.x) * way.x + (at.y - near.y) * way.y);
+      if (want && Math.hypot(at.x - near.x, at.y - near.y) < 1e-6) gear.at = endOf(design, near, gear.width);
+    } else {
+      const bare = partsOn(design, near.id).some(isGear)
+        ? design
+        : without(design, (p) => p.kind === 'spring' && p.arborId === near.id);
+      gear.at = insideHeight(bare, near, outerRadius(gear), gear.width, near.id);
+    }
+    return { x: near.x, y: near.y, gear, arborId: near.id, mates: [], cuts: {}, clash: false };
+  }
+
+  const inLine = want === NEW_ARBOR && near && !near.lying ? near : null;
+  const place = inLine ? { x: inLine.x, y: inLine.y } : at;
+  const candidates: Candidate[] = grip.free
+    ? []
+    : mates.flatMap((mate) => {
+        const cut = cutFor(fresh, mate, settings.match, alone(mate));
+        if (!cut) return [];
+        const found = besides(design, cut.gear, mate, place, grip);
+        return found ? [{ ...found, spot: { ...found.spot, cuts: { [mate.id]: cut.cut } } }] : [];
+      });
+  candidates.sort((a, b) => a.off - b.off);
+  if (inLine) {
+    const exact = candidates.find((c) => sameSpot(c.spot, inLine) && !c.spot.lying);
+    const gear = { ...fresh };
+    gear.at = insideHeight(design, inLine, outerRadius(gear), gear.width);
+    const alone: GearSpot = { ...place, gear, mates: [], cuts: {}, clash: false };
+    return withClash(design, { ...(exact?.spot ?? alone), ...place, inLine: inLine.id });
+  }
+  const [best] = candidates;
+  if (best) {
+    const [one, two] = candidates.filter((c) => c.centre < grip.reach);
+    const both = one && two && meetBoth(design, one.spot, two.spot, at, grip.reach);
+    return both || withClash(design, best.spot);
+  }
+
+  const gear = { ...fresh };
+  const spot = { x: tidy(toGrid(at.x, grip.grid)), y: tidy(toGrid(at.y, grip.grid)) };
+  const none = { mates: [], cuts: {}, clash: false };
+  if (gear.type === 'worm') {
+    const free = insideHeight(design, spot, outerRadius(gear), 2 * outerRadius(gear));
+    // High enough for the motor that will turn it.
+    const least = design.kind === 'machine' ? floorOf(design) + 33 + KITS.machine.gap : 0;
+    return { ...spot, gear, ...none, lying: { angle: 0, z: Math.max(free, least) } };
+  }
+  gear.at = insideHeight(design, spot, outerRadius(gear), gear.width);
+  return withClash(design, { ...spot, gear, ...none });
+}
+
+/** The far end of what a lying arbor carries, for a gear that is put on it by name. */
+function endOf(design: Design, arbor: Arbor, width: number): number {
+  const parts = partsOn(design, arbor.id);
+  if (parts.length === 0) return 0;
+  return tidy(Math.max(...parts.map((p) => p.at + halfHeight(p))) + KITS[design.kind].gap + width / 2);
+}
+
+interface Candidate {
+  spot: GearSpot;
+  /** How well the pointer fits it, and how far the pointer is from the new axis. */
+  off: number;
+  centre: number;
+}
+
+/** A gear beside another one, on an arbor of its own, in the direction of the pointer. */
+function besides(design: Design, fresh: GearPart, mate: GearPart, at: Point, grip: Grip): Candidate | null {
+  const home = arborOf(design, mate.arborId);
+  const gear = { ...fresh };
+  const rim = outerRadius(mate);
+  /** The rim of the mate counts, the new axis, and everything in between. */
+  const pull = (d: number, inner: number, outer: number) => {
+    if (d < Math.min(inner, outer) - grip.reach || d > Math.max(inner, outer) + grip.reach) return null;
+    return Math.min(Math.abs(d - outer), Math.abs(d - inner) + grip.reach * 0.3);
+  };
+  const make = (place: Point, off: number | null, more: Partial<GearSpot> = {}): Candidate | null =>
+    off === null
+      ? null
+      : {
+          spot: { ...place, gear, mates: [mate.id], cuts: {}, clash: false, ...more },
+          ...{ off, centre: apart(place, at) },
+        };
+  const worms = (gear.type === 'worm') !== (mate.type === 'worm');
+
+  if (!home.lying) {
+    const angle = settleAngle(Math.atan2(at.y - home.y, at.x - home.x) / DEG, grip.grid);
+    const d = apart(home, at);
+    const from = (distance: number) => ({ from: { x: home.x, y: home.y, distance, angle: full(angle) } });
+    if (gear.type === 'bevel') {
+      const far = pitchRadius(mate);
+      if (Math.abs(d - far) > grip.reach + pitchRadius(gear)) return null;
+      const z = tidy(mate.at + (mate.facing ?? 1) * pitchRadius(gear));
+      Object.assign(gear, { at: tidy(far), facing: -1 });
+      return make({ x: home.x, y: home.y }, Math.abs(d - far), {
+        lying: { angle: full(angle), z },
+        ...from(far),
+      });
+    }
+    if (worms) {
+      const distance =
+        wormRadius(gear.type === 'worm' ? gear : mate) + pitchRadius(gear.type === 'worm' ? mate : gear);
+      const lying = { angle: full(tidy(angle) + 90) % 180, z: mate.at };
+      return make(polar(home, distance, angle), pull(d, rim, distance), { lying, ...from(distance) });
+    }
+    const distance = centreDistance(gear, mate);
+    if (distance < 1e-6) return null;
+    gear.at = mate.at;
+    return make(polar(home, distance, angle), pull(d, rim, distance), from(distance));
+  }
+
+  const { along: way, across } = waysOf(home.lying);
+  const run = (at.x - home.x) * way.x + (at.y - home.y) * way.y;
+  const aside = (at.x - home.x) * across.x + (at.y - home.y) * across.y;
+  const side = aside >= 0 ? 1 : -1;
+  if (gear.type === 'bevel') {
+    const tip = go(home, way, mate.at + (mate.facing ?? 1) * pitchRadius(gear));
+    const off = apart(tip, at);
+    if (off > grip.reach + Math.max(pitchRadius(gear), pitchRadius(mate))) return null;
+    if (Math.abs(aside) > pitchRadius(mate) * 0.6) {
+      Object.assign(gear, { at: tidy(pitchRadius(mate)), facing: -1 });
+      const lying = { angle: full(home.lying.angle + 90 * side), z: home.lying.z };
+      return make(tip, off, { lying });
+    }
+    // Up when there is room, else down.
+    const up = { ...gear, at: tidy(home.lying.z + pitchRadius(mate)), facing: -1 as const };
+    const down = { ...gear, at: tidy(home.lying.z - pitchRadius(mate)), facing: 1 as const };
+    const free = (g: GearPart) =>
+      !withClash(design, { ...tip, gear: g, mates: [mate.id], cuts: {}, clash: false }).clash;
+    Object.assign(gear, free(up) || !free(down) ? up : down);
+    return make({ x: tidy(tip.x), y: tidy(tip.y) }, off);
+  }
+  if (gear.type === 'internal' || Math.abs(run - mate.at) > mate.width / 2 + grip.reach * 2) return null;
+  const foot = go(home, way, mate.at);
+  if (worms) {
+    const distance = pitchOf(gear) + pitchOf(mate);
+    gear.at = home.lying.z;
+    return make(go(foot, across, side * distance), pull(Math.abs(aside), rim, distance));
+  }
+  // Two arbors that lie side by side.
+  const distance = centreDistance(gear, mate);
+  const lying = { angle: home.lying.angle, z: home.lying.z };
+  return make(go(foot, across, side * distance), pull(Math.abs(aside), rim, distance), { lying });
 }
 
 /** The place where a gear reaches two others at once. */
@@ -507,11 +1004,13 @@ function meetBoth(design: Design, a: GearSpot, b: GearSpot, at: Point, within: n
   if (!a.from || !b.from || a.lying || b.lying) return null;
   if (Math.abs(a.gear.at - b.gear.at) > (a.gear.width + b.gear.width) / 2 || a.gear.module !== b.gear.module)
     return null;
+  if (a.gear.helix !== b.gear.helix) return null;
   const spot = crossing(a.from, a.from.distance, b.from, b.from.distance, at);
   if (!spot || apart(spot, at) > within * 1.5) return null;
   const heading = Math.atan2(spot.y - a.from.y, spot.x - a.from.x) / DEG;
   const from = { ...a.from, angle: (heading + 360) % 360 };
-  return withClash(design, { ...a, ...spot, mates: [...a.mates, ...b.mates], from });
+  const cuts = { ...a.cuts, ...b.cuts };
+  return withClash(design, { ...a, ...spot, mates: [...a.mates, ...b.mates], from, cuts });
 }
 
 /** Where two circles cross, on the side nearest to a point. */
@@ -528,22 +1027,48 @@ export function crossing(a: Point, ra: number, b: Point, rb: number, near: Point
   return apart(spots[0], near) < apart(spots[1], near) ? spots[0] : spots[1];
 }
 
+/** Marks a place where the gear would run into something that cannot give way. */
 function withClash(design: Design, spot: GearSpot): GearSpot {
-  if (spot.lying) return spot;
-  const disc = discOf({ ...spot.gear, id: '', name: '', arborId: '' } as GearPart, spot);
   const { gap } = KITS[design.kind];
+  const home: Arbor = spot.arborId
+    ? arborOf(design, spot.arborId)
+    : { id: '', name: '', diameter: 0, hold: 'pivots', ...{ x: spot.x, y: spot.y, lying: spot.lying } };
+  const body = solidOf({ ...spot.gear, id: '', name: '', arborId: home.id } as GearPart, home);
+  const inside = insideOf(design);
+  const passes = [
+    ...spot.mates,
+    ...design.parts.filter((p) => spot.mates.includes(p.id)).map((p) => p.arborId),
+    // Arbors in one line share the height between the plates, so the other one becomes shorter.
+    ...(spot.inLine ? design.arbors.filter((a) => !a.lying && sameSpot(a, spot)).map((a) => a.id) : []),
+  ];
+  const base = mainPlate(design);
   const clash =
-    discsOf(design).some(
-      (d) => !spot.mates.includes(d.partId) && overlap(d, disc) > gap * 0.02 && cover(d, disc),
-    ) ||
-    staffsOf(design).some(
+    solidsOf(inside).some(
       (s) =>
-        apart(s, spot) > 1e-6 &&
-        !spot.mates.some((m) => design.parts.find((p) => p.id === m)?.arborId === s.id) &&
-        apart(s, spot) < disc.radius + s.diameter / 2 &&
-        overlap(disc, { low: s.from, high: s.to }) > gap * 0.02,
-    );
+        !passes.includes(s.id) && !(s.shaft && s.arborId === home.id) && meet(s, body, gap * 0.02, spot.gear),
+    ) ||
+    (base !== undefined &&
+      (body.lying
+        ? cutsPlate(body, base, gap * 0.02)
+        : plateDistance(base, spot) < body.wide[0] &&
+          overlap(body, { low: base.z, high: top(base) }) > gap * 0.02));
   return { ...spot, clash };
+}
+
+/** Whether two bodies are in each other's way. Those that stand side by side are measured exactly. */
+export function meet(
+  a: Solid,
+  b: Solid,
+  slack: number,
+  gear?: Pick<GearPart, 'type' | 'teeth' | 'module'>,
+): boolean {
+  if (a.lying || b.lying) return solidsTouch(a, b, slack);
+  if (overlap(a, b) <= slack) return false;
+  const d = Math.hypot(a.axis.o[0] - b.axis.o[0], a.axis.o[1] - b.axis.o[1]);
+  if (gear?.type === 'internal' && d + a.wide[0] <= (gear.module * gear.teeth) / 2 - gear.module)
+    return false;
+  if (a.inner !== undefined && d + b.wide[0] <= a.inner) return false;
+  return d < a.wide[0] + b.wide[0] - slack;
 }
 
 export function gearName(design: Design, gear: Pick<GearPart, 'type' | 'teeth'>): string {
@@ -558,7 +1083,10 @@ export function placeGear(design: Design, spot: GearSpot): Made {
   let next = design;
   let { arborId } = spot;
   if (!arborId) {
-    const made = addArbor(next, spot, spot.lying ? { lying: spot.lying } : {});
+    const made = addArbor(next, spot, {
+      ...(spot.lying ? { lying: spot.lying } : {}),
+      ...(spot.inLine ? { inLine: spot.inLine } : {}),
+    });
     next = made.design;
     arborId = made.id;
   }
@@ -566,12 +1094,20 @@ export function placeGear(design: Design, spot: GearSpot): Made {
   const gear: GearPart = { ...spot.gear, id, arborId, name: gearName(next, spot.gear) };
   const barrel = gear.type !== 'worm' && next.parts.some((p) => p.kind === 'spring' && p.arborId === arborId);
   if (barrel) gear.spokes = 0;
-  // The cone of a bevel gear depends on its mate, so the mate is cut to match.
-  const parts = next.parts.map((p) =>
-    gear.type === 'bevel' && spot.mates.includes(p.id) ? { ...p, mateTeeth: gear.teeth } : p,
-  );
+  const parts = next.parts.map((p) => (spot.cuts[p.id] ? ({ ...p, ...spot.cuts[p.id] } as Part) : p));
   const made = { ...next, parts: [...parts, gear] };
-  return { design: barrel ? fitBarrel(made, gear) : made, id };
+  return { design: makeRoom(barrel ? seatBarrel(fitBarrel(made, gear), gear) : made, [id]), id };
+}
+
+/** The first wheel on the arbor of a mainspring goes under the drum. */
+function seatBarrel(design: Design, wheel: GearPart): Design {
+  if (partsOn(design, wheel.arborId).filter(isGear).length > 1) return design;
+  const parts = design.parts.map((p) =>
+    p.kind === 'spring' && p.arborId === wheel.arborId
+      ? { ...p, at: tidy(wheel.at + wheel.width / 2 + p.height / 2) }
+      : p,
+  );
+  return { ...design, parts };
 }
 
 /** Keeps a barrel just inside the teeth of its wheel, so that the pinion can reach them. */
@@ -607,11 +1143,38 @@ const without = (design: Design, drop: (p: Part) => boolean): Design => ({
 });
 const isSource = (p: Part) => p.kind === 'motor' || p.kind === 'spring' || p.kind === 'weight';
 
+/** Every arbor that turns together with this one, whatever drives it. */
+export function linkedTo(design: Design, arborId: string): Set<string> {
+  const found = new Set([arborId]);
+  const joints = [
+    ...contactsOf(design)
+      .filter((c) => !c.fault)
+      .map((c) => [c.a.arborId, c.b.arborId] as const),
+    ...design.parts.flatMap((p) => (p.kind === 'planetary' ? [[p.arborId, p.outId] as const] : [])),
+  ];
+  // A set takes in what is added while it is walked through.
+  for (const id of found) for (const [a, b] of joints) if (a === id || b === id) found.add(a).add(b);
+  return found;
+}
+
+/** Takes away the power source that already drives this train, because a new one replaces it. */
+function withoutSource(design: Design, arborId: string): Design {
+  const train = linkedTo(design, arborId);
+  return without(design, (p) => isSource(p) && train.has(p.arborId));
+}
+
 /** Height for something bulky: outside the plates, on the end of the arbor that no other one is in line with. */
 function outside(design: Design, arbor: Arbor, radius: number, half: number): number {
   const { gap } = KITS[design.kind];
-  const middle = (id: string) => partsOn(design, id).reduce((s, p, _, all) => s + p.at / all.length, 0);
-  const inline = design.arbors.filter((a) => a.id !== arbor.id && apart(a, arbor) < 1e-6);
+  // A planetary stage has its sun at the lower end and its carrier at the upper one.
+  const middle = (id: string) =>
+    partsOn(design, id).reduce(
+      (s, p, _, all) => s + (p.at + (p.kind !== 'planetary' ? 0 : p.arborId === id ? -1 : 1)) / all.length,
+      0,
+    );
+  const inline = design.arbors.filter(
+    (a) => a.id !== arbor.id && !a.lying && a.hold !== 'sleeve' && sameSpot(a, arbor),
+  );
   if (inline.some((a) => middle(a.id) > middle(arbor.id))) {
     const low = Math.min(floorOf(design), ...solidPlates(design).map((p) => p.z));
     return tidy(low - gap * 2 - half);
@@ -625,25 +1188,54 @@ function outside(design: Design, arbor: Arbor, radius: number, half: number): nu
 }
 
 export function addMotor(design: Design, arborId: string): Made {
-  const base = without(design, isSource);
-  const { lying } = arborOf(base, arborId);
-  const at = lying
-    ? tidy(lyingSpan(base, arborOf(base, arborId)).from - 34)
-    : outside(base, arborOf(base, arborId), 33, 31);
-  return addPart(base, 'Motor', arborId, { kind: 'motor', at, torque: 0.55, rpm: 3000 });
+  const base = withoutSource(design, arborId);
+  const arbor = arborOf(base, arborId);
+  const at = arbor.lying ? tidy(lyingSpan(base, arbor).from - 34) : outside(base, arbor, 33, 31);
+  const made = addPart(base, 'Motor', arborId, { kind: 'motor', at, torque: 0.55, rpm: 3000 });
+  return { ...made, design: offTheFloor(slideOut(made.design, made.id, -1), made.id) };
 }
 
 export function addBrake(design: Design, arborId: string): Made {
-  const { lying } = arborOf(design, arborId);
-  const at = lying
-    ? tidy(lyingSpan(design, arborOf(design, arborId)).to + 10)
-    : outside(design, arborOf(design, arborId), 50, 6);
-  return addPart(design, 'Load', arborId, { kind: 'brake', at, torque: 0.5 });
+  const arbor = arborOf(design, arborId);
+  const base = without(design, (p) => p.kind === 'brake' && p.arborId === arborId);
+  const at = arbor.lying ? tidy(lyingSpan(base, arbor).to + 10) : outside(base, arbor, 50, 6);
+  const made = addPart(base, 'Load', arborId, { kind: 'brake', at, torque: 0.5 });
+  return { ...made, design: offTheFloor(slideOut(made.design, made.id, 1), made.id) };
+}
+
+/** Moves a part along its lying arbor, away from the rest, until nothing beside the arbor is in its way. */
+function slideOut(design: Design, partId: string, way: 1 | -1): Design {
+  const part = design.parts.find((p) => p.id === partId);
+  const arbor = part && arborOf(design, part.arborId);
+  if (!part || !arbor?.lying) return design;
+  const others = solidsOf(design).filter((s) => s.arborId !== arbor.id);
+  const step = KITS[design.kind].gap;
+  for (let i = 0; i < 80; i++) {
+    const at = tidy(part.at + way * step * i);
+    const body = solidOf({ ...part, at }, arbor);
+    if (others.some((s) => meet(s, body, -step / 2))) continue;
+    return { ...design, parts: design.parts.map((p) => (p.id === partId ? { ...p, at } : p)) };
+  }
+  return design;
+}
+
+/** Lifts a lying arbor, and the gears it meshes with, until what it carries clears the main plate. */
+function offTheFloor(design: Design, partId: string): Design {
+  const part = design.parts.find((p) => p.id === partId);
+  const base = mainPlate(design);
+  const arbor = part && arborOf(design, part.arborId);
+  if (!part || !base || !arbor?.lying || !cutsPlate(solidOf(part, arbor), base)) return design;
+  const by = tidy(top(base) + KITS[design.kind].gap + reach(part) - arbor.lying.z);
+  const next = liftTogether(design, { arborId: arbor.id }, by);
+  return makeRoom(
+    next,
+    next.parts.filter((p) => arborOf(next, p.arborId).lying).map((p) => p.id),
+  );
 }
 
 /** A mainspring in its barrel. It sits on top of the wheel on its arbor, or waits for one. */
 export function addSpring(design: Design, arborId: string): Made {
-  const free = without(design, isSource);
+  const free = withoutSource(design, arborId);
   // The wheel of a barrel is a solid disc, the lid of the drum.
   const base = {
     ...free,
@@ -660,27 +1252,36 @@ export function addSpring(design: Design, arborId: string): Made {
     : large
       ? 30
       : 5;
-  const least = wheel ? wheel.at + wheel.width / 2 - KITS[design.kind].gap : floorOf(base);
   const at = wheel
     ? tidy(wheel.at + wheel.width / 2 + height / 2)
-    : freeHeight(base, arbor, radius, height, arborId, least);
-  return addPart(base, 'Mainspring', arborId, {
+    : insideHeight(base, arbor, radius, height, arborId);
+  const made = addPart(base, 'Mainspring', arborId, {
     ...{ kind: 'spring', at, height, radius, turns: 6, fade: 0.6, torque: large ? 0.12 : 0.006 },
   });
+  // It has to sit on its wheel, so wheels that are in the way go up.
+  const own = solidsOf(made.design).find((s) => s.id === made.id) as Solid;
+  const hits = solidsOf(made.design).filter(
+    (s) => !s.shaft && s.arborId !== arborId && s.high > own.low && solidsTouch(s, own),
+  );
+  if (!wheel || hits.length === 0) return { ...made, design: makeRoom(made.design, [made.id]) };
+  const from = Math.min(...hits.map((s) => s.low));
+  const by = own.high + KITS[design.kind].gap - from;
+  const raised = raise(made.design, from, by, meshing(made.design, [made.id, wheel.id]));
+  return { ...made, design: makeRoom(raised, [made.id]) };
 }
 
 export function addWeight(design: Design, arborId: string): Made {
-  const base = without(design, isSource);
+  const base = withoutSource(design, arborId);
   const [drum, height] = [18, 16];
-  const at = freeHeight(base, arborOf(base, arborId), drum + 3, height, arborId);
-  return addPart(base, 'Weight', arborId, { kind: 'weight', at, mass: 1.4, drum, drop: 400, height });
+  const at = insideHeight(base, arborOf(base, arborId), drum + 3, height, arborId);
+  const made = addPart(base, 'Weight', arborId, { kind: 'weight', at, mass: 1.4, drum, drop: 400, height });
+  return { ...made, design: makeRoom(made.design, [made.id]) };
 }
 
 /** Escape wheel, lever and balance, turned to where there is room for them. */
 export function addEscapement(design: Design, arborId: string): Made {
-  const base = without(design, (p) => p.kind === 'escapement');
-  const kit = KITS[design.kind];
-  const arbor = arborOf(base, arborId);
+  const train = linkedTo(design, arborId);
+  const base = without(design, (p) => p.kind === 'escapement' && train.has(p.arborId));
   const small = design.kind === 'watch';
   const width = small ? 0.25 : 2.5;
   const part: Fresh<'escapement'> = {
@@ -688,42 +1289,66 @@ export function addEscapement(design: Design, arborId: string): Made {
     ...{ teeth: small ? 15 : 30, radius: small ? 2.1 : 24, direction: 90, balanceDirection: 90 },
     ...{ hz: 2.5, balanceRadius: small ? 4.4 : 20, balanceAt: 0, pendulum: 248.2, bob: 26 },
   };
-  part.at = freeHeight(base, arbor, part.radius, width, arborId);
-  if (part.type === 'lever') {
-    const plate = mainPlate(base);
-    const discs = discsOf(base).filter((d) => d.staffId !== arborId);
-    let best = Number.NEGATIVE_INFINITY;
-    for (let direction = 0; direction < 360; direction += 10)
-      for (let turn = -90; turn <= 90; turn += 15) {
-        const trial = { ...part, direction, balanceDirection: direction + turn } as EscapementPart;
-        const { lever, balance } = escapementPoints(trial);
-        const l = { x: arbor.x + lever.x, y: arbor.y + lever.y };
-        const b = { x: arbor.x + balance.x, y: arbor.y + balance.y };
-        // The balance hangs over the wheels, but its staff and that of the lever have to pass beside them.
-        const room = (p: Point) => Math.min(kit.arbor * 2, ...discs.map((d) => apart(d, p) - d.radius));
-        const edge = plate ? -plateDistance(plate, b) - part.balanceRadius : 0;
-        const over = discs.reduce(
-          (sum, d) => sum + Math.max(0, d.radius + part.balanceRadius - apart(d, b)),
-          0,
-        );
-        const score =
-          20 * Math.min(0, room(l)) +
-          20 * Math.min(0, room(b)) +
-          10 * Math.min(0, edge - kit.gap) -
-          over -
-          Math.abs(turn) * 0.004 * part.radius;
-        if (score > best) {
-          best = score;
-          part.direction = direction;
-          part.balanceDirection = (((direction + turn) % 360) + 360) % 360;
-        }
-      }
-    const { balance } = escapementPoints(part as EscapementPart);
-    const rim = 0.16 * part.balanceRadius;
-    const spot = { x: arbor.x + balance.x, y: arbor.y + balance.y };
-    part.balanceAt = freeHeight(base, spot, part.balanceRadius * 1.05, rim, undefined, part.at + width);
+  part.at = insideHeight(base, arborOf(base, arborId), part.radius, width, arborId);
+  const made = addPart(base, 'Escapement', arborId, { ...part, ...seatOf(base, arborId, part) });
+  return { ...made, design: makeRoom(made.design, [made.id]) };
+}
+
+/** Where the lever and the balance have most room. */
+function seatOf(design: Design, arborId: string, part: Fresh<'escapement'>): Partial<EscapementPart> {
+  if (part.type !== 'lever') return {};
+  const kit = KITS[design.kind];
+  const arbor = arborOf(design, arborId);
+  const plate = mainPlate(design);
+  const discs = discsOf(design).filter((d) => d.staffId !== arborId);
+  let best = { score: Number.NEGATIVE_INFINITY, direction: 90, balanceDirection: 90 };
+  for (let direction = 0; direction < 360; direction += 10)
+    for (let turn = -90; turn <= 90; turn += 15) {
+      const trial = { ...part, direction, balanceDirection: direction + turn } as EscapementPart;
+      const { lever, balance } = escapementPoints(trial);
+      const l = { x: arbor.x + lever.x, y: arbor.y + lever.y };
+      const b = { x: arbor.x + balance.x, y: arbor.y + balance.y };
+      // The balance hangs over the wheels, but its staff and that of the lever have to pass beside them.
+      const room = (p: Point) => Math.min(kit.arbor * 2, ...discs.map((d) => apart(d, p) - d.radius));
+      const edge = plate ? -plateDistance(plate, b) - part.balanceRadius : 0;
+      const over = discs.reduce(
+        (sum, d) => sum + Math.max(0, d.radius + part.balanceRadius - apart(d, b)),
+        0,
+      );
+      const score =
+        20 * Math.min(0, room(l)) +
+        20 * Math.min(0, room(b)) +
+        10 * Math.min(0, edge - kit.gap) -
+        over -
+        Math.abs(turn) * 0.004 * part.radius;
+      if (score > best.score) best = { score, direction, balanceDirection: full(direction + turn) };
+    }
+  const { direction, balanceDirection } = best;
+  const { balance } = escapementPoints({ ...part, direction, balanceDirection } as EscapementPart);
+  const rim = 0.16 * part.balanceRadius;
+  const spot = { x: arbor.x + balance.x, y: arbor.y + balance.y };
+  const above = part.at + part.width;
+  const balanceAt = insideHeight(design, spot, part.balanceRadius * 1.05, rim, undefined, above);
+  return { direction, balanceDirection, balanceAt };
+}
+
+/** Turns a lever and its balance elsewhere when something new stands in their way. */
+function settleBalance(design: Design, ids: string[]): Design {
+  let next = design;
+  for (const e of design.parts) {
+    if (e.kind !== 'escapement' || e.type !== 'lever' || ids.includes(e.id)) continue;
+    const bodies = solidsOf(next);
+    const own = bodies.filter((s) => s.id === e.id && s.arborId !== e.arborId);
+    const fresh = bodies.filter((s) => ids.includes(s.id));
+    if (!own.some((a) => fresh.some((b) => meet(a, b, KITS[next.kind].gap * 0.02)))) continue;
+    const seat = seatOf(
+      without(next, (p) => p.id === e.id),
+      e.arborId,
+      e,
+    );
+    next = { ...next, parts: next.parts.map((p) => (p.id === e.id ? { ...e, ...seat } : p)) };
   }
-  return addPart(base, 'Escapement', arborId, part);
+  return next;
 }
 
 export function addPlanetary(design: Design, arborId: string): Made {
@@ -732,11 +1357,12 @@ export function addPlanetary(design: Design, arborId: string): Made {
   const out = addArbor(design, sun, { name: nextName(design, 'Carrier') });
   const shape = { sun: 18, planet: 18, planets: 3, module: kit.module };
   const radius = (shape.module * (18 + 36)) / 2 + 3.4 * shape.module;
-  const at = freeHeight(design, sun, radius, kit.wheel, arborId);
-  return addPart(out.design, 'Planetary', arborId, {
+  const at = insideHeight(design, sun, radius, kit.wheel, arborId);
+  const made = addPart(out.design, 'Planetary', arborId, {
     ...{ kind: 'planetary', at, width: kit.wheel, outId: out.id },
     ...shape,
   });
+  return { ...made, design: makeRoom(made.design, [made.id]) };
 }
 
 /** How far a hand can reach. */
@@ -754,8 +1380,10 @@ export function addHand(design: Design, arborId: string, shows: 'hour' | 'minute
   const label = { hour: 'Hour hand', minute: 'Minute hand', second: 'Seconds hand' }[shows];
   const dial = design.plates.find((p) => p.role === 'dial');
   const face = dial ? (side === 'down' ? dial.z : top(dial)) : start;
+  // Off the middle of the dial it has to be shorter, so that it stays on it.
+  const off = dial ? apart(dial, arborOf(design, arborId)) : 0;
   return addPart(base, label, arborId, {
-    ...{ kind: 'hand', shows, faces: side, length: tidy(dialRadius(design) * long) },
+    ...{ kind: 'hand', shows, faces: side, length: tidy((dialRadius(design) - off) * long) },
     at: tidy(side === 'down' ? face - step : face + step),
   });
 }
@@ -770,8 +1398,15 @@ export function addMotionWork(design: Design, arborId: string): Made {
   const module = small ? 0.14 : 1;
   const [thin, thick] = small ? [0.25, 0.4] : [2.5, 5];
   const centre = arborOf(design, arborId);
-  const dialless = { ...design, plates: design.plates.filter((p) => p.role !== 'dial') };
-  let next = without(dialless, (p) => p.kind === 'hand');
+  // Wheels, hands and dial from an earlier time make way.
+  const old = motionWorkOf(design);
+  const seconds = design.parts.find((p) => p.kind === 'hand' && p.shows === 'second');
+  const kept = without(design, (p) => p.kind === 'hand' || old.parts.has(p.id));
+  let next: Design = {
+    ...kept,
+    plates: kept.plates.filter((p) => p.role !== 'dial'),
+    arbors: kept.arbors.filter((a) => !old.arbors.has(a.id) || kept.parts.some((p) => p.arborId === a.id)),
+  };
   const { side, start } = frontOf(next);
   const sign = side === 'down' ? -1 : 1;
   const first = tidy(start + (sign * thick) / 2);
@@ -787,9 +1422,9 @@ export function addMotionWork(design: Design, arborId: string): Made {
     return id;
   };
   const spot = (() => {
-    const plate = mainPlate(design);
+    const plate = mainPlate(next);
     // Beside the centre, away from arbors that come through on this side.
-    const others = staffsOf(design).filter((s) => s.id !== arborId);
+    const others = staffsOf(next).filter((s) => s.id !== arborId);
     let best = { angle: 0, room: Number.NEGATIVE_INFINITY };
     for (let angle = 0; angle < 360; angle += 15) {
       const p = polar(centre, module * 20, angle);
@@ -813,6 +1448,7 @@ export function addMotionWork(design: Design, arborId: string): Made {
   next = addPlate(next, { type: 'round', radius: tidy(radius) }, centre, 'dial').design;
   next = addHand(next, pipe.id, 'hour').design;
   next = addHand(next, arborId, 'minute').design;
+  if (seconds) next = addHand(next, seconds.arborId, 'second').design;
   return { design: next, id };
 }
 
@@ -842,8 +1478,10 @@ export function inLine(design: Design, arbors: Set<string>): Set<string> {
       }
     };
     for (const a of design.arbors) {
-      if (a.on && all.has(a.on)) join(a.id);
-      if (a.on && all.has(a.id)) join(a.on);
+      for (const host of [a.on, a.inLine]) {
+        if (host && all.has(host)) join(a.id);
+        if (host && all.has(a.id)) join(host);
+      }
     }
     for (const p of design.parts) {
       if (p.kind !== 'planetary') continue;
@@ -870,12 +1508,9 @@ export const isLocked = (design: Design, id: string) => design.locked.includes(i
 
 /** What a drag of this selection takes along. With `follow`, that includes everything the arbors drive. */
 export function movedBy(design: Design, ids: string[], follow: boolean) {
-  const arbors = arborsOf(design, ids);
-  if (follow && arbors.size > 0) {
-    const train = new Train(design);
-    for (const id of [...arbors]) for (const d of train.downstream(id)) arbors.add(d);
-  }
-  const all = inLine(design, arbors);
+  let arbors = arborsOf(design, ids);
+  if (follow && arbors.size > 0) arbors = followers(design, arbors);
+  const all = follow ? arbors : inLine(design, arbors);
   const chosen = withGroups(design, ids);
   const plates = new Set(design.plates.filter((p) => chosen.has(p.id)).map((p) => p.id));
   for (const id of design.locked) {
@@ -885,12 +1520,49 @@ export function movedBy(design: Design, ids: string[], follow: boolean) {
   return { arbors: all, plates };
 }
 
+/** The arbors, what they drive, and what crosses them. An arbor that has to stay in line with one outside stays. */
+function followers(design: Design, start: Set<string>): Set<string> {
+  const train = new Train(design);
+  const all = new Set(start);
+  const pinned = (id: string) => {
+    const { inLine: host } = arborOf(design, id);
+    return (
+      (host !== undefined && !all.has(host)) || design.arbors.some((a) => a.inLine === id && !all.has(a.id))
+    );
+  };
+  const lies = (id: string) => arborOf(design, id).lying !== undefined;
+  // A set takes in what is added while it is walked through.
+  for (const id of all) {
+    const driven = train.ratio(id) !== 0;
+    for (const c of train.contacts) {
+      if (c.fault || (c.a.arborId !== id && c.b.arborId !== id)) continue;
+      const other = c.a.arborId === id ? c.b.arborId : c.a.arborId;
+      if (all.has(other)) continue;
+      const after = train.nodes.get(other)?.drivenBy?.from.arbor.id === id;
+      // A bevel or worm partner lies across it, so it can only come along.
+      if ((after || !driven || lies(id) !== lies(other)) && !pinned(other)) all.add(other);
+    }
+    for (const other of inLineOnly(design, id)) all.add(other);
+  }
+  return all;
+}
+const inLineOnly = (design: Design, id: string) => {
+  const line = design.arbors.filter((a) => a.on === id || arborOf(design, id).on === a.id).map((a) => a.id);
+  for (const p of design.parts)
+    if (p.kind === 'planetary') {
+      if (p.arborId === id) line.push(p.outId);
+      if (p.outId === id) line.push(p.arborId);
+    }
+  return line;
+};
+
 export function moveBy(
   design: Design,
   moved: { arbors: Set<string>; plates: Set<string> },
   dx: number,
   dy: number,
 ): Design {
+  if (dx === 0 && dy === 0) return design;
   const shift = <T extends Point>(p: T): T => ({ ...p, x: tidy(p.x + dx), y: tidy(p.y + dy) });
   return stretch(design, {
     ...design,
@@ -981,37 +1653,58 @@ export function arborSpot(
 
 /**
  * Changes a part. Gears in mesh share their tooth size, and arbors slide to the new meshing distance in the
- * direction they already have, taking what they drive along.
+ * direction they already have, taking what they drive along. With `follow`, a new height takes the gears in
+ * mesh along as well.
  */
-export function updatePart(design: Design, id: string, patch: Partial<Part>): Design {
+export function updatePart(design: Design, id: string, patch: Partial<Part>, follow = false): Design {
+  const next = changePart(design, id, patch, follow);
+  if (!('at' in patch || 'width' in patch || 'height' in patch)) return next;
+  const lifted = next.parts
+    .filter((p) => design.parts.some((q) => q.id === p.id && q !== p))
+    .map((p) => p.id);
+  return makeRoom(next, lifted, design);
+}
+
+function changePart(design: Design, id: string, patch: Partial<Part>, follow: boolean): Design {
   const part = design.parts.find((p) => p.id === id);
   if (!part) return design;
+  if (follow && patch.at !== undefined && isGear(part)) {
+    const { at, ...rest } = patch;
+    const lifted = arborOf(design, part.arborId).lying
+      ? { ...design, parts: design.parts.map((p) => (p.id === id ? { ...p, at } : p)) }
+      : liftTogether(design, { partId: id }, at - part.at);
+    return Object.keys(rest).length > 0 ? changePart(lifted, id, rest, false) : lifted;
+  }
   const train = new Train(design);
   const next = { ...part, ...patch } as Part;
   if (part.kind === 'escapement' && next.kind === 'escapement' && patch.at !== undefined)
     next.balanceAt = tidy(part.balanceAt + next.at - part.at);
   const shared = new Map<string, Partial<GearPart>>();
-  if (isGear(part)) {
+  const meshes = train.contacts.filter((c) => !c.fault);
+  if (isGear(part) && isGear(next)) {
     const change = patch as Partial<GearPart>;
     const common: Partial<GearPart> = {};
     if (change.module !== undefined) common.module = change.module;
     if (change.profile !== undefined) common.profile = change.profile;
     const group = new Set([id]);
-    for (let grew = Object.keys(common).length > 0; grew; ) {
-      grew = false;
-      for (const c of train.contacts)
-        if (!c.fault && group.has(c.a.id) !== group.has(c.b.id)) {
-          group.add(c.a.id).add(c.b.id);
-          grew = true;
-        }
-    }
+    if (Object.keys(common).length > 0)
+      for (const g of group)
+        for (const c of meshes) if (c.a.id === g || c.b.id === g) group.add(c.a.id).add(c.b.id);
     for (const g of group) shared.set(g, common);
-    for (const c of train.contacts) {
-      if (c.fault || (c.a.id !== id && c.b.id !== id)) continue;
+    // The point of its cone stays where it is, so the gear goes to the other side of it.
+    if (change.facing !== undefined && part.type === 'bevel' && change.facing !== (part.facing ?? 1)) {
+      const reachOfCone = pitchRadius(part) / Math.tan(coneAngle(part));
+      next.at = tidy(part.at + 2 * (part.facing ?? 1) * reachOfCone);
+    }
+    for (const c of meshes) {
+      if (c.a.id !== id && c.b.id !== id) continue;
       const mate = c.a.id === id ? c.b : c.a;
       const also: Partial<GearPart> = { ...shared.get(mate.id) };
       if (change.helix !== undefined && mate.type === 'helical' && part.type === 'helical')
         also.helix = -change.helix;
+      if (change.helix !== undefined && [mate.type, part.type].includes('internal'))
+        also.helix = change.helix;
+      if (part.type === 'worm' && mate.type === 'helical') also.helix = tidy(threadSlant(next));
       if (change.teeth !== undefined && mate.type === 'bevel') also.mateTeeth = change.teeth;
       shared.set(mate.id, also);
     }
@@ -1019,10 +1712,63 @@ export function updatePart(design: Design, id: string, patch: Partial<Part>): De
   const parts = design.parts.map((p) =>
     p.id === id ? next : shared.has(p.id) ? ({ ...p, ...shared.get(p.id) } as Part) : p,
   );
-  const wheel = isGear(next) && (patch as Partial<GearPart>);
-  const sized = wheel && (wheel.teeth !== undefined || wheel.module !== undefined);
   const changed = { ...design, parts };
-  return relayout(train, sized ? fitBarrel(changed, next as GearPart) : changed);
+  const sizes = ['teeth', 'module', 'worm', 'mateTeeth', 'sun', 'planet'];
+  if (!Object.keys(patch).some((k) => sizes.includes(k))) return changed;
+  return relayout(train, isGear(next) ? fitBarrel(changed, next) : changed);
+}
+
+/** Lifts a gear, or all that is on a lying arbor, together with every gear it meshes with. */
+function liftTogether(design: Design, start: { partId?: string; arborId?: string }, by: number): Design {
+  const meshes = contactsOf(design).filter((c) => !c.fault);
+  const parts = new Set(start.partId ? [start.partId] : []);
+  const arbors = new Set(start.arborId ? [start.arborId] : []);
+  for (let grew = true; grew; ) {
+    const before = parts.size + arbors.size;
+    for (const c of meshes)
+      for (const [own, mate] of [
+        [c.a, c.b],
+        [c.b, c.a],
+      ] as const) {
+        if (!parts.has(own.id) && !arbors.has(own.arborId)) continue;
+        if (arborOf(design, mate.arborId).lying) arbors.add(mate.arborId);
+        else parts.add(mate.id);
+      }
+    grew = parts.size + arbors.size > before;
+  }
+  // The drum of a mainspring is part of its wheel.
+  const drums = design.parts.filter(
+    (p) => p.kind === 'spring' && design.parts.some((g) => isGear(g) && parts.has(g.id) && holds(g, p)),
+  );
+  for (const p of drums) parts.add(p.id);
+  return {
+    ...design,
+    parts: design.parts.map((p) => (parts.has(p.id) ? { ...p, at: tidy(p.at + by) } : p)),
+    arbors: design.arbors.map((a) =>
+      a.lying && arbors.has(a.id) ? { ...a, lying: { ...a.lying, z: tidy(a.lying.z + by) } } : a,
+    ),
+  };
+}
+const holds = (wheel: GearPart, spring: Part) =>
+  wheel.arborId === spring.arborId &&
+  Math.abs(Math.abs(spring.at - wheel.at) - wheel.width / 2 - halfHeight(spring)) < 1e-3;
+
+/** Brings a gear to the height of one it should mesh with. */
+export function closeHeight(design: Design, still: GearPart, mover: GearPart): Design {
+  return liftTogether(design, { partId: mover.id }, still.at - mover.at);
+}
+
+/** Gives a gear the teeth it needs to run with another one. Null when the two kinds never do. */
+export function matchTeeth(design: Design, still: GearPart, mover: GearPart): Design | null {
+  const busy = contactsOf(design).some(
+    (c) =>
+      !c.fault && (c.a.id === still.id || c.b.id === still.id) && c.a.id !== mover.id && c.b.id !== mover.id,
+  );
+  const fit = cutFor(mover, still, true, !busy);
+  if (!fit) return null;
+  const { module, profile, helix, mateTeeth } = fit.gear;
+  const cut = updatePart(design, still.id, fit.cut);
+  return updatePart(cut, mover.id, { module, profile, helix, mateTeeth });
 }
 
 /** Puts arbors back into mesh after the size of their gears has changed. */
@@ -1035,6 +1781,33 @@ function relayout(before: Train, after: Design, directions = new Map<string, num
     const { x, y } = moved.get(id) ?? arborOf(before.design, id);
     return { x, y };
   };
+  /** Distance that an arbor keeps from the one that drives it, when they stand side by side. */
+  const spacing = (link: Link | null) => {
+    if (!link || !('contact' in link.via) || link.via.contact.thread || link.via.contact.a.type === 'bevel')
+      return null;
+    const a = gears.get(link.via.driver.id) ?? link.via.driver;
+    const b = gears.get(link.via.driven.id) ?? link.via.driven;
+    return centreDistance(a, b);
+  };
+  /** Takes an arbor back into line by turning the one before it, if the distances allow that. */
+  const line = (node: Node, link: Link) => {
+    const { inLine: hostId } = arborOf(after, node.arbor.id);
+    if (!hostId || !after.arbors.some((a) => a.id === hostId)) return false;
+    const target = placeOf(hostId);
+    const between = link.from;
+    const [near, far] = [spacing(between.drivenBy), spacing(link)];
+    if (far === null) return false;
+    const middle = placeOf(between.arbor.id);
+    if (Math.abs(apart(middle, target) - far) > 1e-3) {
+      if (near === null || !between.drivenBy) return false;
+      const root = placeOf(between.drivenBy.from.arbor.id);
+      const spot = crossing(root, near, target, far, middle);
+      if (!spot) return false;
+      moved.set(between.arbor.id, spot);
+    }
+    moved.set(node.arbor.id, target);
+    return true;
+  };
   for (const node of before.order) {
     const link = node.drivenBy;
     if (!link) continue;
@@ -1042,8 +1815,8 @@ function relayout(before: Train, after: Design, directions = new Map<string, num
     const old = link.from.arbor;
     const { arbor } = node;
     const shifted = { x: arbor.x + from.x - old.x, y: arbor.y + from.y - old.y };
-    if ('planetary' in link.via) {
-      moved.set(arbor.id, from);
+    if (!('contact' in link.via)) {
+      if ('planetary' in link.via) moved.set(arbor.id, from);
       continue;
     }
     const { contact } = link.via;
@@ -1051,38 +1824,48 @@ function relayout(before: Train, after: Design, directions = new Map<string, num
     const b = gears.get(link.via.driven.id) ?? link.via.driven;
     if (contact.a.type === 'bevel') {
       moved.set(arbor.id, shifted);
-      const [up, flat, home] = arbor.lying ? [a, b, arbor] : [b, a, old];
+      const [flat, home] = arbor.lying ? [b, arbor] : [a, old];
+      const up = flat === a ? b : a;
       if (!home.lying) continue;
-      lying.set(home.id, tidy(up.at + (up.facing ?? 1) * pitchRadius(flat)));
-      const wasUp = contact.a.id === up.id ? contact.a : contact.b;
-      const wasFlat = contact.a.id === up.id ? contact.b : contact.a;
-      const tip = wasFlat.at + (wasFlat.facing ?? 1) * pitchRadius(wasUp);
-      heights.set(flat.id, tidy(tip - (flat.facing ?? 1) * pitchRadius(up)));
+      const was = (g: GearPart) => (contact.a.id === g.id ? contact.a : contact.b);
+      const tipWas = was(flat).at + (was(flat).facing ?? 1) * pitchRadius(was(up));
+      if (home === arbor) {
+        lying.set(home.id, tidy(up.at + (up.facing ?? 1) * pitchRadius(flat)));
+        heights.set(flat.id, tidy(tipWas - (flat.facing ?? 1) * pitchRadius(up)));
+        continue;
+      }
+      // The lying one drives: the upright one goes to the new point of its cone, and up or down with it.
+      const tip = (heights.get(flat.id) ?? flat.at) + (flat.facing ?? 1) * pitchRadius(up);
+      const { along: way } = waysOf(home.lying);
+      moved.set(arbor.id, go(shifted, way, tip - tipWas));
+      const z = lying.get(home.id) ?? home.lying.z;
+      heights.set(up.id, tidy(z - (up.facing ?? 1) * pitchRadius(flat)));
       continue;
     }
     const distance = centreDistance(a, b);
-    const now = Math.hypot(shifted.x - from.x, shifted.y - from.y);
     if (contact.thread) {
       // The axes pass each other. Only their distance changes, across the worm.
-      const worm = old.lying ?? arbor.lying;
-      if (!worm) continue;
-      const across = { x: -Math.sin(worm.angle * DEG), y: Math.cos(worm.angle * DEG) };
+      const flat = old.lying ?? arbor.lying;
+      if (!flat) continue;
+      const { across } = waysOf(flat);
       const d = (shifted.x - from.x) * across.x + (shifted.y - from.y) * across.y;
-      const k = (Math.sign(d) || 1) * distance - d;
-      moved.set(arbor.id, { x: tidy(shifted.x + across.x * k), y: tidy(shifted.y + across.y * k) });
+      moved.set(arbor.id, go(shifted, across, (Math.sign(d) || 1) * distance - d));
       continue;
     }
+    if (line(node, link)) continue;
     const wish = directions.get(arbor.id);
+    const now = apart(shifted, from);
     if (wish !== undefined) moved.set(arbor.id, polar(from, distance, wish));
     else if (now > 1e-9)
-      moved.set(arbor.id, {
-        x: from.x + ((shifted.x - from.x) * distance) / now,
-        y: from.y + ((shifted.y - from.y) * distance) / now,
-      });
+      moved.set(arbor.id, go(from, { x: shifted.x - from.x, y: shifted.y - from.y }, distance / now));
   }
   const placed = after.arbors.map((a) => {
-    const z = lying.get(a.id);
-    return { ...a, ...moved.get(a.id), ...(a.lying && z !== undefined ? { lying: { ...a.lying, z } } : {}) };
+    const [spot, z] = [moved.get(a.id), lying.get(a.id)];
+    return {
+      ...a,
+      ...(spot ? { x: tidy(spot.x), y: tidy(spot.y) } : {}),
+      ...(a.lying && z !== undefined ? { lying: { ...a.lying, z } } : {}),
+    };
   });
   const byId = new Map(placed.map((a) => [a.id, a]));
   return stretch(before.design, {
@@ -1094,6 +1877,39 @@ function relayout(before: Train, after: Design, directions = new Map<string, num
     }),
     parts: after.parts.map((p) => (heights.has(p.id) ? { ...p, at: heights.get(p.id) as number } : p)),
   });
+}
+
+/** Arbors that were meant to stay in line and no longer do, with the pair of gears that decides about it. */
+export function outOfLine(design: Design): { arbor: Arbor; host: Arbor; off: number }[] {
+  return design.arbors.flatMap((arbor) => {
+    const host = design.arbors.find((a) => a.id === arbor.inLine);
+    const off = host ? apart(host, arbor) : 0;
+    return host && off > 1e-3 ? [{ arbor, host, off }] : [];
+  });
+}
+
+/** Brings an arbor back into line with its partner, by giving the pair that drives it other tooth counts. */
+export function bringInLine(design: Design, arborId: string): Design {
+  const train = new Train(design);
+  const { inLine: hostId } = arborOf(design, arborId);
+  const link = train.nodes.get(arborId)?.drivenBy;
+  if (!hostId) return design;
+  const host = arborOf(design, hostId);
+  if (!link || !('contact' in link.via)) return updateArbor(design, arborId, { x: host.x, y: host.y });
+  const { driver, driven } = link.via;
+  const room = apart(link.from.arbor, host);
+  const sum = Math.round((2 * room) / driver.module);
+  const teeth = Math.min(
+    sum - 6,
+    Math.max(6, Math.round((sum * driver.teeth) / (driver.teeth + driven.teeth))),
+  );
+  if (sum < 12 || driver.type === 'internal' || driven.type === 'internal') return design;
+  const change = new Map([
+    [driver.id, teeth],
+    [driven.id, sum - teeth],
+  ]);
+  const parts = design.parts.map((p) => (change.has(p.id) ? ({ ...p, teeth: change.get(p.id) } as Part) : p));
+  return relayout(train, { ...design, parts });
 }
 
 /** Swings an arbor around the one that drives it, in mesh, with everything it drives. */
@@ -1112,18 +1928,42 @@ export function closeGap(design: Design, a: GearPart, b: GearPart): Design {
   return moveBy(design, moved, (mover.x - still.x) * k, (mover.y - still.y) * k);
 }
 
-export function updateArbor(design: Design, id: string, patch: Partial<Arbor>): Design {
+/** Changes an arbor. With `follow`, a new place takes along what the arbor drives. */
+export function updateArbor(design: Design, id: string, patch: Partial<Arbor>, follow = false): Design {
   const before = arborOf(design, id);
-  const next = { ...design, arbors: design.arbors.map((a) => (a.id === id ? { ...a, ...patch } : a)) };
-  if (patch.x === undefined && patch.y === undefined) return next;
-  const others = inLine(design, new Set([id]));
-  others.delete(id);
-  return moveBy(
-    next,
-    { arbors: others, plates: new Set() },
-    (patch.x ?? before.x) - before.x,
-    (patch.y ?? before.y) - before.y,
+  const { x = before.x, y = before.y, ...rest } = patch;
+  const next = { ...design, arbors: design.arbors.map((a) => (a.id === id ? { ...a, ...rest } : a)) };
+  if (x === before.x && y === before.y) return next;
+  return moveBy(next, movedBy({ ...design, locked: [] }, [id], follow), x - before.x, y - before.y);
+}
+
+/** Puts a part on another arbor, at the height it has if that is free. */
+export function moveToArbor(design: Design, partId: string, arborId: string): Design {
+  const part = design.parts.find((p) => p.id === partId);
+  if (!part || part.arborId === arborId) return design;
+  const [from, to] = [arborOf(design, part.arborId), arborOf(design, arborId)];
+  const rest = without(design, (p) => p.id === partId);
+  let at = part.at;
+  if (to.lying) at = from.lying ? part.at : endOf(rest, to, halfHeight(part) * 2);
+  else if (from.lying) at = insideHeight(rest, to, reach(part), halfHeight(part) * 2, arborId);
+  const next = {
+    ...design,
+    parts: design.parts.map((p) => (p.id === partId ? { ...p, arborId, at } : p)),
+    // The carrier of a planetary stage goes along.
+    arbors: design.arbors.map((a) =>
+      part.kind === 'planetary' && a.id === part.outId && partsOn(design, a.id).length === 1
+        ? { ...a, x: to.x, y: to.y }
+        : a,
+    ),
+  };
+  const taken = partsOn(next, arborId).some(
+    (p) => p.id !== partId && Math.abs(p.at - at) < halfHeight(p) + halfHeight(part) - 1e-6,
   );
+  if (!taken || to.lying) return next;
+  const free = insideHeight(rest, to, reach(part), halfHeight(part) * 2, arborId);
+  return makeRoom({ ...next, parts: next.parts.map((p) => (p.id === partId ? { ...p, at: free } : p)) }, [
+    partId,
+  ]);
 }
 
 export const updatePlate = (design: Design, id: string, patch: Partial<Plate>): Design => ({
@@ -1147,7 +1987,15 @@ export function remove(design: Design, ids: string[]): Design {
   const gone = new Set(ids);
   for (const g of design.groups) if (gone.has(g.id)) for (const m of g.members) gone.add(m);
   for (const a of design.arbors) if (a.on && gone.has(a.on)) gone.add(a.id);
-  const arbors = design.arbors.filter((a) => !gone.has(a.id));
+  // An arbor that came with a part goes with it, unless somebody gave it a name.
+  for (const a of design.arbors) {
+    const own = partsOn(design, a.id);
+    if (own.length > 0 && own.every((p) => gone.has(p.id)) && /^(Arbor|Carrier) \d+$/.test(a.name))
+      gone.add(a.id);
+  }
+  const arbors = design.arbors
+    .filter((a) => !gone.has(a.id))
+    .map(({ inLine, ...a }) => (inLine && !gone.has(inLine) ? { ...a, inLine } : a));
   const kept = new Set(arbors.map((a) => a.id));
   const parts = design.parts.filter(
     (p) => !gone.has(p.id) && kept.has(p.arborId) && (p.kind !== 'planetary' || kept.has(p.outId)),
@@ -1178,9 +2026,10 @@ export function arrange(design: Design, ids: string[], how: Arrange): Design {
   ];
   const [lead] = items;
   if (!lead) return design;
+  // A middle that turning and mirroring leave where it is, so that they can be undone by doing them again.
   const middle = {
-    x: (Math.min(...items.map((i) => i.x)) + Math.max(...items.map((i) => i.x))) / 2,
-    y: (Math.min(...items.map((i) => i.y)) + Math.max(...items.map((i) => i.y))) / 2,
+    x: items.reduce((sum, i) => sum + i.x, 0) / items.length,
+    y: items.reduce((sum, i) => sum + i.y, 0) / items.length,
   };
   const spots = new Map<string, Point>();
   const spread = (axis: 'x' | 'y') => {
@@ -1209,15 +2058,16 @@ export function arrange(design: Design, ids: string[], how: Arrange): Design {
       }
       spots.set(i.id, p);
     }
-  const bend = (degrees: number) => {
-    if (how === 'mirrorX') return (((180 - degrees) % 360) + 360) % 360;
-    if (how === 'mirrorY') return ((-degrees % 360) + 360) % 360;
-    return (((degrees + turn) % 360) + 360) % 360;
-  };
+  const bend = (degrees: number) =>
+    full(how === 'mirrorX' ? 180 - degrees : how === 'mirrorY' ? -degrees : degrees + turn);
   const put = <T extends Point & { id: string }>(i: T): T => {
     const p = spots.get(i.id);
     return p ? { ...i, x: tidy(p.x), y: tidy(p.y) } : i;
   };
+  const slanted = contactsOf(design).filter((c) => c.a.helix || c.b.helix);
+  const mirrored =
+    (how === 'mirrorX' || how === 'mirrorY') &&
+    slanted.every((c) => spots.has(c.a.arborId) === spots.has(c.b.arborId));
   const turned = turn !== 0 || how === 'mirrorX' || how === 'mirrorY';
   return {
     ...design,
@@ -1236,11 +2086,13 @@ export function arrange(design: Design, ids: string[], how: Arrange): Design {
       });
       return { ...next, shape: { ...p.shape, points } };
     }),
-    parts: design.parts.map((p) =>
-      turned && p.kind === 'escapement' && spots.has(p.arborId) && p.type === 'lever'
-        ? { ...p, direction: bend(p.direction), balanceDirection: bend(p.balanceDirection) }
-        : p,
-    ),
+    parts: design.parts.map((p) => {
+      if (!turned || !spots.has(p.arborId)) return p;
+      if (p.kind === 'escapement' && p.type === 'lever')
+        return { ...p, direction: bend(p.direction), balanceDirection: bend(p.balanceDirection) };
+      // In a mirror a right-handed thread is a left-handed one.
+      return mirrored && isGear(p) && p.helix ? { ...p, helix: -p.helix } : p;
+    }),
   };
 }
 
@@ -1265,45 +2117,55 @@ export const ungroup = (design: Design, id: string): Design => ({
   groups: design.groups.filter((g) => g.id !== id),
 });
 
-/** A second copy of the chosen arbors with their gears, a little to the side. */
-export function duplicate(design: Design, ids: string[]): Made | null {
+/** A second copy of the chosen arbors with all they carry, a little to the side. Returns everything new. */
+export function duplicate(design: Design, ids: string[]): { design: Design; ids: string[] } | null {
   const { arbors, plates } = movedBy({ ...design, locked: [] }, ids, false);
   const kit = KITS[design.kind];
+  const box = boundsOf(design);
   let next = design;
   const renamed = new Map<string, string>();
-  const shift = { x: kit.grid * 4, y: -kit.grid * 4 };
+  // A copy with its plates goes beside the first one. Without them it stays close.
+  const beside = plates.size > 0 && box;
+  const shift = beside
+    ? { x: tidy(box.right - box.left + kit.grid * 4), y: 0 }
+    : { x: kit.grid * 4, y: -kit.grid * 4 };
+  const again = (name: string) => {
+    const word = name.replace(/ \d+$/, '');
+    let n = 2;
+    while ([...next.plates, ...next.arbors, ...next.parts].some((p) => p.name === `${word} ${n}`)) n++;
+    return `${word} ${n}`;
+  };
   for (const p of design.plates) {
     if (!plates.has(p.id)) continue;
     const id = nextId(next, 'p');
     renamed.set(p.id, id);
-    const copy = { ...p, id, name: nextName(next, p.role === 'bridge' ? 'Bridge' : 'Plate') };
-    next = { ...next, plates: [...next.plates, { ...copy, x: p.x + shift.x, y: p.y + shift.y }] };
+    const copy = { ...p, id, name: again(p.name), x: tidy(p.x + shift.x), y: tidy(p.y + shift.y) };
+    next = { ...next, plates: [...next.plates, copy] };
   }
   for (const a of design.arbors) {
     if (!arbors.has(a.id)) continue;
-    const made = addArbor(
-      next,
-      { x: a.x + shift.x, y: a.y + shift.y },
-      {
-        ...{ diameter: a.diameter, hold: a.hold, lying: a.lying, from: a.from, to: a.to },
-        ...(a.on ? { on: renamed.get(a.on) ?? a.on } : {}),
-      },
-    );
-    next = made.design;
-    renamed.set(a.id, made.id);
+    const id = nextId(next, 'a');
+    renamed.set(a.id, id);
+    const copy = { ...a, id, name: again(a.name), x: tidy(a.x + shift.x), y: tidy(a.y + shift.y) };
+    next = { ...next, arbors: [...next.arbors, copy] };
   }
+  next = {
+    ...next,
+    arbors: next.arbors.map((a) => {
+      if (![...renamed.values()].includes(a.id)) return a;
+      const host = (id?: string) => (id ? (renamed.get(id) ?? id) : undefined);
+      const { on, inLine: line, ...rest } = a;
+      return { ...rest, ...(on ? { on: host(on) } : {}), ...(line ? { inLine: host(line) } : {}) } as Arbor;
+    }),
+  };
   for (const p of design.parts) {
     const arborId = renamed.get(p.arborId);
-    // There is one source, one escapement and one set of hands.
-    if (!arborId || (p.kind !== 'gear' && p.kind !== 'planetary')) continue;
-    const id = nextId(next, 'g');
-    const name = p.kind === 'gear' ? gearName(next, p) : nextName(next, 'Planetary');
-    const copy = { ...p, id, name, arborId } as Part;
+    if (!arborId) continue;
+    const copy = { ...p, id: nextId(next, isGear(p) ? 'g' : 'x'), name: again(p.name), arborId } as Part;
     if (copy.kind === 'planetary') copy.outId = renamed.get(copy.outId) ?? copy.outId;
     next = { ...next, parts: [...next.parts, copy] };
   }
-  const first = [...renamed.values()][0];
-  return first ? { design: next, id: first } : null;
+  return renamed.size > 0 ? { design: next, ids: [...renamed.values()] } : null;
 }
 
 /** Moves the whole design so that its middle is at zero. */

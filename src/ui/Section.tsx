@@ -19,6 +19,7 @@ import { useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
 import { FILL } from './ink';
 import { niceStep, type Pane, usePane } from './pane';
+import { placeOn, wantsArbor } from './place';
 
 interface Drag {
   id: string;
@@ -32,7 +33,7 @@ interface Drag {
 /** The drawing seen from the side, where heights are read and changed. */
 export function Section() {
   const design = useShown();
-  const { selection, hovered, fitted, flipped, snap, cover, set, edit, select } = useStore();
+  const { selection, hovered, tool, fitted, flipped, snap, follow, cover, set, edit, select } = useStore();
   const own = useStore((s) => s.design);
   const [straight, setStraight] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -62,9 +63,18 @@ export function Section() {
   const idAt = (e: PointerEvent) =>
     e.target instanceof Element ? (e.target.closest<SVGElement>('[data-id]')?.dataset.id ?? null) : null;
 
+  /** With a tool in hand a click means the arbor under the pointer, or the one that carries what is there. */
+  const arborUnder = (e: PointerEvent) => {
+    const ids = document
+      .elementsFromPoint(e.clientX, e.clientY)
+      .map((el) => el.closest<SVGElement>('.section [data-id]')?.dataset.id);
+    const owners = ids.map((id) => design.parts.find((p) => p.id === id)?.arborId ?? id);
+    return owners.find((id) => design.arbors.some((a) => a.id === id));
+  };
+
   const down = (e: PointerEvent<SVGSVGElement>) => {
     const id = idAt(e);
-    if (e.button !== 0 || !id) return;
+    if (e.button !== 0 || !id || wantsArbor(tool)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const plate = design.plates.find((p) => p.id === id);
     const part = design.parts.find((p) => p.id === id);
@@ -76,7 +86,7 @@ export function Section() {
   };
   const move = (e: PointerEvent<SVGSVGElement>) => {
     if (!drag) {
-      const id = idAt(e);
+      const id = wantsArbor(tool) ? (arborUnder(e) ?? null) : idAt(e);
       if (id !== hovered) set({ hovered: id });
       return;
     }
@@ -85,13 +95,16 @@ export function Section() {
     if (Number.isNaN(drag.at) || own.locked.includes(drag.id)) return;
     const step = snap ? kit.step * 5 : kit.step;
     const to = Number((Math.round((drag.at + by) / step) * step).toFixed(3));
-    set({ draft: lifted(own, drag, to), selection: [drag.id] });
+    set({ draft: lifted(own, drag, to, follow), selection: [drag.id] });
     setDrag({ ...drag, active: true });
   };
   const up = (e: PointerEvent<SVGSVGElement>) => {
     const { draft } = useStore.getState();
     if (drag?.active && draft) edit(draft, [drag.id]);
-    else if (e.button === 0) select(idAt(e) ?? drag?.id ?? null, e.shiftKey);
+    else if (e.button === 0 && wantsArbor(tool)) {
+      const arborId = arborUnder(e);
+      if (arborId) placeOn(arborId);
+    } else if (e.button === 0) select(idAt(e) ?? drag?.id ?? null, e.shiftKey);
     setDrag(null);
   };
 
@@ -106,7 +119,7 @@ export function Section() {
         ref={pane.svg}
         role="application"
         aria-label="Section, seen from the side"
-        style={{ cursor: hovered ? 'ns-resize' : 'default' }}
+        style={{ cursor: wantsArbor(tool) ? 'crosshair' : hovered ? 'ns-resize' : 'default' }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -194,9 +207,9 @@ export function Section() {
   );
 }
 
-function lifted(design: Design, { id, what }: Drag, z: number): Design {
+function lifted(design: Design, { id, what }: Drag, z: number, follow: boolean): Design {
   if (what === 'plate') return updatePlate(design, id, { z });
-  if (what === 'part') return updatePart(design, id, { at: z });
+  if (what === 'part') return updatePart(design, id, { at: z }, follow);
   const owner = design.parts.find((p) => p.id === id)?.arborId ?? id;
   const lying = design.arbors.find((a) => a.id === owner)?.lying;
   return lying ? updateArbor(design, owner, { lying: { ...lying, z } }) : design;
@@ -400,9 +413,11 @@ function Selected(props: { design: Design; pane: Pane; id: string; columns: Colu
       <text x={right + 6} y={a - 3}>
         {millimetres(span.high)}
       </text>
-      <text x={right + 6} y={Math.max(b + 4, a + 13)}>
-        {millimetres(span.low)}
-      </text>
+      {span.low < span.high && (
+        <text x={right + 6} y={Math.max(b + 4, a + 13)}>
+          {millimetres(span.low)}
+        </text>
+      )}
     </g>
   );
 }

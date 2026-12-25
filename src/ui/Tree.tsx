@@ -3,6 +3,7 @@ import { type Design, partsOn } from '../engine/design';
 import { analyse } from '../state/analysis';
 import { useStore } from '../state/store';
 import { Icon } from './Icon';
+import { placeOn, wantsArbor } from './place';
 
 /** Everything on the drawing by name: the frame, the arbors with what they carry, and the groups. */
 export function Tree() {
@@ -61,7 +62,9 @@ function Row(props: {
   inside?: boolean;
 }) {
   const { design, id, name, note, inside } = props;
-  const { selection, hovered, select, set, edit } = useStore();
+  const { selection, hovered, tool, select, set, edit } = useStore();
+  const arborId =
+    design.parts.find((p) => p.id === id)?.arborId ?? design.arbors.find((a) => a.id === id)?.id;
   const { faults } = analyse(design);
   const members = design.groups.find((g) => g.id === id)?.members ?? [id];
   const flag = (list: 'hidden' | 'locked') => {
@@ -83,7 +86,10 @@ function Row(props: {
       <button
         type="button"
         className="name"
-        onClick={(e) => select(id, e.shiftKey || e.metaKey || e.ctrlKey)}
+        onClick={(e) => {
+          if (arborId && wantsArbor(tool)) placeOn(arborId);
+          else select(id, e.shiftKey || e.metaKey || e.ctrlKey);
+        }}
       >
         <span>{name}</span>
         {note && <small>{note}</small>}

@@ -504,6 +504,28 @@ input.naming:not(:hover, :focus) {
   width: 16px;
   height: 16px;
 }
+.more summary {
+  padding: 6px 0;
+  color: var(--petrol);
+  cursor: pointer;
+}
+.more summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.properties .fix {
+  padding: 8px 12px;
+}
+.fix .act {
+  width: 100%;
+  justify-content: center;
+}
 .issues {
   padding: 4px 0;
 }
@@ -763,6 +785,37 @@ input.naming:not(:hover, :focus) {
 .zoom button:hover {
   background: var(--hover);
 }
+.chooser {
+  position: absolute;
+  z-index: 2;
+  min-width: 170px;
+  max-width: 260px;
+  padding: 4px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: var(--sheet);
+}
+.chooser button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 4px;
+  text-align: left;
+}
+.chooser button[aria-pressed="true"] {
+  background: var(--chosen);
+}
+.chooser b {
+  display: block;
+  font: var(--strong);
+}
+.chooser small {
+  display: block;
+  overflow: hidden;
+  color: var(--quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .stop,
 .doing button {
   display: flex;
@@ -801,6 +854,13 @@ input.naming:not(:hover, :focus) {
   color: var(--quiet);
   text-align: center;
   pointer-events: none;
+}
+
+.stand {
+  fill: var(--sheet);
+  stroke: var(--petrol);
+  stroke-width: 1.5;
+  cursor: grab;
 }
 
 /* Drawings. Thin ink lines that keep their weight at every scale. */

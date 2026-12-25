@@ -162,7 +162,9 @@ export const useStore = create<State>()((set) => {
     pick: (tool, type) =>
       set((s) => ({
         ...{ tool, notice: null },
-        ...(tool === 'select' ? {} : { selection: [], view: s.view === 'all' ? 'all' : 'plan' }),
+        // What is selected stays the first choice for a tool that needs an arbor.
+        ...(tool === 'select' ? {} : { selection: FREE.includes(tool) ? [] : s.selection.slice(0, 1) }),
+        ...(tool === 'select' ? {} : { view: s.view === 'all' ? 'all' : 'plan' }),
         ...(type && type !== s.gear.type ? { gear: gearSettings(s.design, type) } : {}),
       })),
     undo: () =>
@@ -181,6 +183,8 @@ export const useStore = create<State>()((set) => {
   };
 });
 
+/** Tools that do not look for an arbor. */
+const FREE: Tool[] = ['plate', 'rect', 'bridge', 'arbor', 'measure'];
 const lower = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
 /** The design as it is shown: with a drag in progress already applied. */

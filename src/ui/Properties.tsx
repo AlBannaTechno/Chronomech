@@ -1,17 +1,28 @@
 import type { ReactNode } from 'react';
 import {
+  addArbor,
+  addFoot,
   arborsOf,
   arrange,
+  bridgePoints,
+  bringInLine,
   closeGap,
+  closeHeight,
   defaultMaterial,
   defaultWidth,
   duplicate,
   gearSettings,
   group,
+  layArbor,
+  matchTeeth,
+  moveToArbor,
+  outOfLine,
   remove,
+  removeFoot,
   rename,
   setDirection,
   teethFor,
+  toggleHeld,
   ungroup,
   updateArbor,
   updatePart,
@@ -20,6 +31,7 @@ import {
 import { centreDistance } from '../engine/contact';
 import {
   type Arbor,
+  arborLabel,
   type Design,
   GEAR_TYPES,
   type GearPart,
@@ -34,15 +46,17 @@ import {
   type Plate,
   partsOn,
   ringOfPlanetary,
+  sameSpot,
   sourceOf,
 } from '../engine/design';
+import { lyingSpan } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
 import { gainOf, periodOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
 import { driverOf, toothLoad } from '../engine/train';
 import { analyse } from '../state/analysis';
 import { useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
-import { Check, Fact, NumberField, SelectField, TextField } from './Fields';
+import { Check, Fact, More, NumberField, SelectField, TextField } from './Fields';
 import { duration, fixed, ratio, signed, significant, torque } from './format';
 import { Icon, type IconName } from './Icon';
 import { stepsOf } from './tools';
@@ -285,31 +299,31 @@ function GearTool({ design }: { design: Design }) {
           options={kit.modules.map((m) => ({ value: m, label: `${m} mm` }))}
           onChange={(module) => change({ module })}
         />
-        <Check
-          label="Take the module of the gear it meets"
-          checked={gear.match}
-          onChange={(match) => change({ match })}
-        />
-      </Block>
-      <Block title="Body">
-        <NumberField
-          {...{ label: gear.type === 'worm' ? 'Length' : 'Width', value: gear.width, unit: 'mm' }}
-          {...{
-            min: kit.step,
-            max: kit.extent,
-            step: kit.step * 5,
-            onChange: (width: number) => change({ width }),
-          }}
-        />
-        <SelectField
-          label="Material"
-          value={gear.material}
-          options={materials}
-          onChange={(material) => change({ material })}
-        />
         <Fact label="Pitch diameter">
           {millimetres(gear.module * (gear.type === 'worm' ? 10 : gear.teeth))}
         </Fact>
+        <More>
+          <NumberField
+            {...{ label: gear.type === 'worm' ? 'Length' : 'Width', value: gear.width, unit: 'mm' }}
+            {...{
+              min: kit.step,
+              max: kit.extent,
+              step: kit.step * 5,
+              onChange: (width: number) => change({ width }),
+            }}
+          />
+          <SelectField
+            label="Material"
+            value={gear.material}
+            options={materials}
+            onChange={(material) => change({ material })}
+          />
+          <Check
+            label="Take the module of the gear it meets"
+            checked={gear.match}
+            onChange={(match) => change({ match })}
+          />
+        </More>
       </Block>
       <button type="button" className="link" onClick={() => set({ gear: gearSettings(design, gear.type) })}>
         Back to the usual values
@@ -385,6 +399,7 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
           onChange={(material) => change({ material })}
         />
       </Block>
+      {plate.role === 'bridge' && <Bridged design={design} plate={plate} />}
       <Block title="Position">
         <NumberField label="X" value={plate.x} {...mm} onChange={(x) => change({ x })} />
         <NumberField label="Y" value={plate.y} {...mm} onChange={(y) => change({ y })} />
@@ -401,14 +416,66 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
   );
 }
 
+/** What a bridge holds and stands on. */
+function Bridged({ design, plate }: { design: Design; plate: Plate }) {
+  const { edit } = useStore();
+  const { staffs } = analyse(design);
+  const points = bridgePoints(design, plate);
+  const held = new Set(points.map((p) => p.staff?.id));
+  const feet = points.filter((p) => !p.staff);
+  const away = (s: { x: number; y: number }) =>
+    Math.min(...points.map((p) => Math.hypot(p.x - s.x, p.y - s.y)));
+  const near = staffs
+    .filter((s) => s.hold === 'pivots' && !held.has(s.id))
+    .filter((s, i, all) => all.findIndex((o) => sameSpot(o, s)) === i)
+    .sort((a, b) => away(a) - away(b))
+    .slice(0, 6);
+  const name = (id: string) => {
+    const arbor = design.arbors.find((a) => a.id === id);
+    return arbor ? arborLabel(design, arbor) : (staffs.find((s) => s.id === id)?.name ?? '');
+  };
+  return (
+    <Block title="Holds">
+      {staffs
+        .filter((s) => held.has(s.id) || near.includes(s))
+        .map((s) => (
+          <Check
+            key={s.id}
+            label={name(s.id)}
+            checked={held.has(s.id)}
+            onChange={() => edit(toggleHeld(design, plate.id, s.id))}
+          />
+        ))}
+      {feet.map((f, i) => (
+        <div key={f.index} className="feet">
+          <span>
+            Foot {i + 1}, at {f.x.toFixed(1)}, {f.y.toFixed(1)}
+          </span>
+          <button
+            type="button"
+            className="link"
+            onClick={() => edit(removeFoot(design, plate.id, f.index))}
+            disabled={points.length < 2}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      <button type="button" className="link" onClick={() => edit(addFoot(design, plate.id))}>
+        Add a foot
+      </button>
+    </Block>
+  );
+}
+
 /** Where an arbor stands: as a point, and as a direction from what drives it. */
 function Position({ design, arbor }: { design: Design; arbor: Arbor }) {
-  const { edit } = useStore();
+  const { edit, follow } = useStore();
   const { train } = analyse(design);
   const kit = KITS[design.kind];
   const mm = { unit: 'mm', step: kit.grid / 5 };
   const driver = driverOf(design, train, arbor.id);
-  const place = (patch: Partial<Arbor>) => edit(updateArbor(design, arbor.id, patch));
+  const place = (patch: Partial<Arbor>) => edit(updateArbor(design, arbor.id, patch, follow));
   const { lying } = arbor;
   return (
     <Block title="Position">
@@ -477,20 +544,56 @@ function Motion({ design, arborId }: { design: Design; arborId: string }) {
 }
 
 function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
-  const { edit, select } = useStore();
-  const { staffs } = analyse(design);
+  const { edit, select, follow } = useStore();
+  const { staffs, train } = analyse(design);
   const kit = KITS[design.kind];
   const staff = staffs.find((s) => s.id === arbor.id);
-  const change = (patch: Partial<Arbor>) => edit(updateArbor(design, arbor.id, patch));
+  const ends = arbor.lying ? lyingSpan(design, arbor) : staff;
+  const change = (patch: Partial<Arbor>) => edit(updateArbor(design, arbor.id, patch, follow));
+  /** Leaves settings out, so that they follow from the rest again. */
+  const clear = (...keys: (keyof Arbor)[]) => {
+    const rest = Object.fromEntries(Object.entries(arbor).filter(([k]) => !keys.includes(k as keyof Arbor)));
+    edit({
+      ...design,
+      arbors: design.arbors.map((a) => (a.id === arbor.id ? (rest as unknown as Arbor) : a)),
+    });
+  };
   const carried = partsOn(design, arbor.id);
-  const hosts = design.arbors.filter((a) => a.id !== arbor.id && a.x === arbor.x && a.y === arbor.y);
+  const others = design.arbors.filter((a) => a.id !== arbor.id && !a.lying);
+  const hosts = others.filter((a) => sameSpot(a, arbor));
+  const host = design.arbors.find((a) => a.id === (arbor.on ?? hosts[0]?.id));
+  const off = outOfLine(design).find((o) => o.arbor.id === arbor.id);
   const automatic = arbor.from === undefined && arbor.to === undefined;
+  const align = (id: string) => {
+    if (id === '') return clear('inLine');
+    const next = updateArbor(design, arbor.id, { inLine: id });
+    // One that nothing drives yet can simply go there.
+    edit(driverOf(design, train, arbor.id) ? next : bringInLine(next, arbor.id));
+  };
   return (
     <>
       <Head {...{ design, id: arbor.id, kind: arbor.lying ? 'Arbor, lying flat' : 'Arbor' }} />
       <Issues design={design} ids={[arbor.id]} />
+      {off && (
+        <section className="fix">
+          <Act
+            icon="check"
+            label="Bring it back in line"
+            onClick={() => edit(bringInLine(design, arbor.id))}
+          />
+        </section>
+      )}
       <Position design={design} arbor={arbor} />
       <Block title="Arbor">
+        <SelectField
+          label="Stands"
+          value={arbor.lying ? 'lying' : 'upright'}
+          options={[
+            { value: 'upright', label: 'Upright' },
+            { value: 'lying', label: 'Lying flat' },
+          ]}
+          onChange={(way) => edit(layArbor(design, arbor.id, way === 'lying'))}
+        />
         <NumberField
           label="Diameter"
           value={arbor.diameter}
@@ -504,60 +607,64 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
             label="Held by"
             value={arbor.hold}
             options={[
-              { value: 'pivots', label: 'Pivots in two plates' },
-              { value: 'post', label: 'A post on one plate' },
-              ...(hosts.length > 0 || arbor.on
-                ? [
-                    {
-                      value: 'sleeve' as const,
-                      label: `${nameOf(design, arbor.on ?? hosts[0]?.id ?? '')}, as a sleeve`,
-                    },
-                  ]
+              { value: 'pivots', label: 'Two plates' },
+              { value: 'post', label: 'A fixed post' },
+              ...(host
+                ? [{ value: 'sleeve' as const, label: `${arborLabel(design, host)}, as a sleeve` }]
                 : []),
             ]}
-            onChange={(hold) =>
-              change({ hold, ...(hold === 'sleeve' && !arbor.on && hosts[0] ? { on: hosts[0].id } : {}) })
-            }
+            onChange={(hold) => change({ hold, ...(hold === 'sleeve' && host ? { on: host.id } : {}) })}
           />
         )}
         {staff && staff.bearings.length > 0 && (
           <Fact label="Turns in">{staff.bearings.map((b) => b.name).join(', ')}</Fact>
         )}
-        {staff && (
-          <>
-            <Check
-              label="Reach from plate to plate"
-              checked={automatic}
-              onChange={(on) => {
-                if (!on) return change({ from: staff.from, to: staff.to });
-                const { from: _from, to: _to, ...rest } = arbor;
-                edit({ ...design, arbors: design.arbors.map((a) => (a.id === arbor.id ? rest : a)) });
-              }}
+        <More>
+          {!arbor.lying && arbor.hold !== 'sleeve' && others.length > 0 && (
+            <SelectField
+              label="Keep in line with"
+              value={arbor.inLine ?? ''}
+              options={[
+                { value: '', label: 'Nothing' },
+                ...others.map((a) => ({ value: a.id, label: arborLabel(design, a) })),
+              ]}
+              onChange={align}
             />
-            {automatic ? (
-              <Fact label="From, to">
-                {staff.from.toFixed(2)} to {millimetres(staff.to)}
-              </Fact>
-            ) : (
-              <>
-                <NumberField
-                  label="Lower end"
-                  value={staff.from}
-                  unit="mm"
-                  step={kit.step * 5}
-                  onChange={(from) => change({ from })}
-                />
-                <NumberField
-                  label="Upper end"
-                  value={staff.to}
-                  unit="mm"
-                  step={kit.step * 5}
-                  onChange={(to) => change({ to })}
-                />
-              </>
-            )}
-          </>
-        )}
+          )}
+          {ends && (
+            <>
+              <Check
+                label={arbor.lying ? 'As long as what it carries' : 'Reach from plate to plate'}
+                checked={automatic}
+                onChange={(on) => (on ? clear('from', 'to') : change({ from: ends.from, to: ends.to }))}
+              />
+              {automatic ? (
+                <Fact label="From, to">
+                  {ends.from.toFixed(2)} to {millimetres(ends.to)}
+                </Fact>
+              ) : (
+                <>
+                  <NumberField
+                    label={arbor.lying ? 'Near end' : 'Lower end'}
+                    value={ends.from}
+                    unit="mm"
+                    step={kit.step * 5}
+                    max={ends.to}
+                    onChange={(from) => change({ from })}
+                  />
+                  <NumberField
+                    label={arbor.lying ? 'Far end' : 'Upper end'}
+                    value={ends.to}
+                    unit="mm"
+                    step={kit.step * 5}
+                    min={ends.from}
+                    onChange={(to) => change({ to })}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </More>
       </Block>
       <Block title="Motion">
         <Motion design={design} arborId={arbor.id} />
@@ -591,16 +698,34 @@ const KIND_NAMES: Record<Part['kind'], string> = {
 };
 
 function PartPanel({ design, part }: { design: Design; part: Part }) {
-  const { edit, select } = useStore();
+  const { edit, select, follow } = useStore();
   const arbor = design.arbors.find((a) => a.id === part.arborId);
   const kit = KITS[design.kind];
   if (!arbor) return null;
-  const change = (patch: Partial<Part>) => edit(updatePart(design, part.id, patch));
+  const change = (patch: Partial<Part>) => edit(updatePart(design, part.id, patch, follow));
   const fine = { unit: 'mm', step: kit.step * 5, min: kit.step };
   const height = (
     <NumberField
       {...{ label: arbor.lying ? 'Along its arbor' : 'Height of its middle', value: part.at, unit: 'mm' }}
       {...{ step: kit.step * 5, onChange: (at: number) => change({ at }) }}
+    />
+  );
+  const out = part.kind === 'planetary' ? part.outId : '';
+  const seat = (
+    <SelectField
+      label="On arbor"
+      value={arbor.id}
+      options={[
+        ...design.arbors
+          .filter((a) => a.id !== out)
+          .map((a) => ({ value: a.id, label: arborLabel(design, a) })),
+        { value: '', label: 'One of its own' },
+      ]}
+      onChange={(id) => {
+        if (id !== '') return edit(moveToArbor(design, part.id, id));
+        const made = addArbor(design, arbor, arbor.lying ? { lying: arbor.lying } : {});
+        edit(moveToArbor(made.design, part.id, made.id));
+      }}
     />
   );
   const kind =
@@ -612,11 +737,12 @@ function PartPanel({ design, part }: { design: Design; part: Part }) {
       <Head design={design} id={part.id} kind={kind} />
       <Issues design={design} ids={[part.id]} />
       {part.kind === 'gear' ? (
-        <GearFields {...{ design, gear: part, change, height }} />
+        <GearFields {...{ design, gear: part, change, height, seat }} />
       ) : (
         <Block title="Settings">
           <Settings {...{ design, part, change, fine }} />
           {height}
+          {seat}
         </Block>
       )}
       <Position design={design} arbor={arbor} />
@@ -636,8 +762,9 @@ function GearFields(props: {
   gear: GearPart;
   change: (patch: Partial<GearPart>) => void;
   height: ReactNode;
+  seat: ReactNode;
 }) {
-  const { design, gear, change, height } = props;
+  const { design, gear, change, height, seat } = props;
   const { edit, select } = useStore();
   const { train, torques } = analyse(design);
   const kit = KITS[design.kind];
@@ -671,7 +798,7 @@ function GearFields(props: {
             onChange={(profile) => change({ profile })}
           />
         )}
-        {gear.type === 'helical' && (
+        {(gear.type === 'helical' || (gear.type === 'internal' && gear.helix)) && (
           <NumberField
             label="Slant"
             value={gear.helix ?? 20}
@@ -684,6 +811,15 @@ function GearFields(props: {
         )}
         {worm && (
           <>
+            <SelectField
+              label="Thread"
+              value={(gear.helix ?? 1) < 0 ? -1 : 1}
+              options={[
+                { value: 1, label: 'Right-handed' },
+                { value: -1, label: 'Left-handed' },
+              ]}
+              onChange={(hand) => change({ helix: hand * Math.abs(gear.helix || 5) })}
+            />
             <NumberField
               label="Diameter in modules"
               value={gear.worm ?? 10}
@@ -709,10 +845,12 @@ function GearFields(props: {
         <Fact label="Pitch diameter">
           {millimetres(worm ? (gear.worm ?? 10) * gear.module : 2 * pitchRadius(gear))}
         </Fact>
-        <Fact label="Outside diameter">{millimetres(2 * outerRadius(gear))}</Fact>
-        {!worm && gear.type !== 'internal' && (
-          <Fact label="Root diameter">{millimetres(2 * rootRadius(gear))}</Fact>
-        )}
+        <More label="More about the teeth">
+          <Fact label="Outside diameter">{millimetres(2 * outerRadius(gear))}</Fact>
+          {!worm && gear.type !== 'internal' && (
+            <Fact label="Root diameter">{millimetres(2 * rootRadius(gear))}</Fact>
+          )}
+        </More>
       </Block>
       {contacts.length > 0 && (
         <Block title="Meshes with">
@@ -720,6 +858,7 @@ function GearFields(props: {
             const mate = c.a.id === gear.id ? c.b : c.a;
             const own = gear.teeth / mate.teeth;
             const needed = c.needed || centreDistance(c.a, c.b);
+            const fitted = c.fault?.kind === 'unlike' ? matchTeeth(design, mate, gear) : null;
             return (
               <div key={c.id} className="lot">
                 <button type="button" className="link" onClick={() => select(mate.id)}>
@@ -748,6 +887,16 @@ function GearFields(props: {
                     Set the right distance
                   </button>
                 )}
+                {c.fault?.kind === 'height' && (
+                  <button type="button" className="act" onClick={() => edit(closeHeight(design, mate, gear))}>
+                    Set the right height
+                  </button>
+                )}
+                {c.fault?.kind === 'unlike' && fitted && (
+                  <button type="button" className="act" onClick={() => edit(fitted)}>
+                    Make its teeth fit
+                  </button>
+                )}
               </div>
             );
           })}
@@ -765,6 +914,7 @@ function GearFields(props: {
           onChange={(width) => change({ width })}
         />
         {height}
+        {seat}
         <SelectField
           label="Material"
           value={gear.material}
@@ -790,6 +940,9 @@ function GearFields(props: {
           >
             Turn the cone around
           </button>
+        )}
+        {gear.type === 'internal' && (
+          <p className="none">What joins the ring to its arbor is left out of the drawing.</p>
         )}
       </Block>
       {load.stress > 0 && (
@@ -1139,11 +1292,15 @@ function Arranging({ design, ids }: { design: Design; ids: string[] }) {
 function Actions({ design, ids }: { design: Design; ids: string[] }) {
   const { edit } = useStore();
   const act = (made: { design: Design; id: string } | null) => made && edit(made.design, [made.id]);
+  const copy = () => {
+    const made = duplicate(design, ids);
+    if (made) edit(made.design, made.ids);
+  };
   const several = ids.length > 1;
   return (
     <section className="acts last">
       {several && <Act icon="group" label="Group" onClick={() => act(group(design, ids))} />}
-      <Act icon="copy" label="Duplicate" onClick={() => act(duplicate(design, ids))} />
+      <Act icon="copy" label="Duplicate" onClick={copy} />
       <Act icon="bin" label="Delete" onClick={() => edit(remove(design, ids), [])} />
     </section>
   );

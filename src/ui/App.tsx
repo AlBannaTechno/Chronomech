@@ -50,7 +50,7 @@ function onKey(e: KeyboardEvent) {
     set({ selection: [...design.arbors, ...design.plates].map((p) => p.id), tool: 'select' });
   else if (command && e.code === 'KeyD') {
     const made = duplicate(design, selection);
-    if (made) edit(made.design, [made.id]);
+    if (made) edit(made.design, made.ids);
   } else if (command && e.code === 'KeyG') {
     const made = group(design, selection);
     if (made) edit(made.design, [made.id]);
