@@ -55,7 +55,7 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `files/` writes a design out. All drawings are one list of marks in millimetres (`drawing.ts`), which becomes SVG, DXF or PDF, so they always agree. `sheet.ts` lays out the paper, `file.ts` saves a design and checks a file before it is opened. The closed bodies for STL are in `src/scene/print.ts`. A new kind of part is drawn and printed from its `discs`, or from `bodies` if its entry gives them (`shape.ts`).
 - `src/state/files.ts` hands files over: as a download, through the `downloads` capability of a page on claude.ai (a DXF goes there in a ZIP), or as text to copy where neither is allowed.
 
-Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which makes the toolbar, the library and the search. Commands for the search are in `src/ui/commands.ts`.
+Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which makes the toolbar, the library and the search. Commands for the search are in `src/ui/commands.ts`. Any label in a panel that `termFor` knows is underlined with dots and explained in a note (`src/ui/Hint.tsx`).
 
 ### Adding a kind of part
 
@@ -63,7 +63,9 @@ Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which 
 2. `src/scene/parts/<kind>.ts` builds it as a solid. Add it to `BUILDERS`.
 3. `src/ui/parts/` draws it for the plan and the section. Add it to `DRAWINGS`, and its picture to `Icon.tsx`.
 
-The library, the search, undo, files, the parts list, DXF and STL then know it. The types name any step that is left out.
+4. Say what it is in plain words in `src/ui/words/parts.ts`, and add a small mechanism that shows it at work to `src/engine/examples/demos.ts`. Technical names of lines in its panel get an entry in `src/ui/words/terms.ts`, or go on the list of plain ones in `test/words.test.ts`.
+
+The list of all tools, the search, undo, files, the parts list, DXF and STL then know it. The types and the test of the words name any step that is left out.
 
 ### Examples
 

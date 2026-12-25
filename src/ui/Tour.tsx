@@ -42,7 +42,7 @@ const STEPS: Pointer[] = [
   },
   {
     ...{ at: '.properties', side: 'left', title: 'Make it yours' },
-    text: 'Click a gear to change its teeth here. Undo takes back every step. The list of what is still missing shows here too.',
+    text: 'Click a gear to change its teeth here. Undo takes back every step. Words with dots below them are explained when you point at them.',
   },
 ];
 

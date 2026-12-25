@@ -16,6 +16,7 @@ import { analyse } from '../state/analysis';
 import { useStore } from '../state/store';
 import { NumberField } from './Fields';
 import { duration, significant, torque } from './format';
+import { Known } from './Hint';
 
 /** All gears and arbors in numbers, the way they go to the workshop. */
 export function Table() {
@@ -35,14 +36,22 @@ export function Table() {
               <th>Name</th>
               <th>Type</th>
               <th>Teeth</th>
-              <th>Module</th>
-              <th>Pitch Ø</th>
-              <th>Outside Ø</th>
+              <th>
+                <Known>Module</Known>
+              </th>
+              <th>
+                <Known>Pitch Ø</Known>
+              </th>
+              <th>
+                <Known>Outside Ø</Known>
+              </th>
               <th>Width</th>
               <th>Height</th>
               <th>Material</th>
               <th>Arbor</th>
-              <th>Safety</th>
+              <th>
+                <Known>Safety</Known>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -94,9 +103,13 @@ export function Table() {
               <th>Diameter</th>
               <th>Lower end</th>
               <th>Upper end</th>
-              <th>Turns in</th>
+              <th>
+                <Known>Turns in</Known>
+              </th>
               <th>{!isMachine(design) ? 'One turn takes' : 'Speed, rpm'}</th>
-              <th>Torque</th>
+              <th>
+                <Known>Torque</Known>
+              </th>
             </tr>
           </thead>
           <tbody>

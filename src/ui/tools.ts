@@ -16,6 +16,8 @@ import { MACHINES, type PartTool, SHELVES, type Shelf, TIMED } from '../engine/p
 import { analyse } from '../state/analysis';
 import type { Tool } from '../state/store';
 import type { IconName } from './Icon';
+import { search } from './search';
+import { MEANINGS } from './words/parts';
 
 export type { Shelf };
 export { SHELVES };
@@ -23,7 +25,10 @@ export { SHELVES };
 export interface ToolEntry {
   tool: Tool;
   type?: GearType;
+  /** Short, for the toolbar. */
   label: string;
+  /** In full, where there is room for it. */
+  name?: string;
   icon: IconName;
   shelf: Shelf;
   /** What it is for, in one line. */
@@ -82,6 +87,7 @@ export const TOOLS: ToolEntry[] = [
   ...(Object.keys(GEAR_TYPES) as GearType[]).map(
     (type): ToolEntry => ({
       ...{ tool: 'gear', type, label: GEAR_TYPES[type].name, icon: type, shelf: 'Arbors and gears' },
+      ...(type === 'worm' ? {} : { name: `${GEAR_TYPES[type].name} gear` }),
       ...{ text: `${GEAR_TYPES[type].text}. ${GEAR_TYPES[type].use}`, ...GEARS[type] },
     }),
   ),
@@ -100,18 +106,50 @@ export const TOOLS: ToolEntry[] = [
     ...{ kinds: TIMED, words: 'second time zone gmt day night hand' },
     text: 'A hand for an arbor that turns once a day',
   },
+  ...(Object.entries(PARTS) as [Tool, { tool?: PartTool }][]).flatMap(([kind, { tool }]) =>
+    tool ? [{ ...tool, tool: kind, icon: (tool.icon ?? kind) as IconName }] : [],
+  ),
   {
     ...{ tool: 'tourbillon', label: 'Tourbillon', icon: 'tourbillon', shelf: 'Timekeeping' },
     ...{ kinds: ['watch'], words: 'cage carriage flying escapement balance rotating' },
     text: 'The whole escapement in a cage, on the arbor that turns once a minute. Softens a spring that is too strong for it',
   },
-  ...(Object.entries(PARTS) as [Tool, { tool?: PartTool }][]).flatMap(([kind, { tool }]) =>
-    tool ? [{ ...tool, tool: kind, icon: (tool.icon ?? kind) as IconName }] : [],
-  ),
 ];
 
 /** What makes one entry different from the others. */
 export const keyOf = (t: Pick<ToolEntry, 'tool' | 'type'>) => (t.type ? `${t.tool} ${t.type}` : t.tool);
+
+/** Names of the kinds of drawings, as one says what a tool is for. */
+const PLACES: Record<Kind, string> = {
+  ...{ watch: 'watches', clock: 'clocks', machine: 'gearboxes', large: 'large machines' },
+};
+/** Where a tool can be used that this drawing has no use for. */
+export const onlyFor = (t: ToolEntry) => `Only for ${(t.kinds ?? ALL).map((k) => PLACES[k]).join(' and ')}`;
+
+/** Finds tools also by what they do and where people have seen them, such as "bicycle" or "guitar". */
+export function findTools(tools: ToolEntry[], query: string): ToolEntry[] {
+  const known = tools.map((entry) => {
+    const { what = '', does = '', seen = '' } = MEANINGS[keyOf(entry)] ?? {};
+    return { ...entry, text: `${entry.text} ${what} ${does} ${seen}`, entry };
+  });
+  return search(known, query).map((t) => t.entry);
+}
+
+/** The tool that made something, by its key, so that it can be explained. */
+export function madeBy(design: Design, id: string): string | undefined {
+  const plate = design.plates.find((p) => p.id === id);
+  if (plate) {
+    if (plate.role === 'dial') return 'hands';
+    return { round: 'plate', rect: 'rect', bridge: 'bridge' }[plate.shape.type];
+  }
+  if (design.arbors.some((a) => a.id === id)) return 'arbor';
+  const part = design.parts.find((p) => p.id === id);
+  if (part?.kind === 'gear') return `gear ${part.type}`;
+  if (part?.kind === 'hand')
+    return { second: 'seconds', day: 'day', hour: 'hands', minute: 'hands' }[part.shows];
+  if (part?.kind === 'escapement') return part.fixedTeeth === undefined ? 'escapement' : 'tourbillon';
+  return part?.kind;
+}
 
 export const toolsFor = (kind: Kind) => TOOLS.filter((t) => !t.kinds || t.kinds.includes(kind));
 

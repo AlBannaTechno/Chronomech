@@ -21,48 +21,79 @@ export const GearInk = memo(function GearInk({ gear, bore }: { gear: GearPart; b
   );
 });
 
+/** Outline of a lying bevel gear: the wide end, the narrow end, and their radii. */
+function cone(part: GearPart) {
+  const angle = coneAngle(part);
+  const r = outerRadius(part);
+  return {
+    r,
+    far: part.at + (part.facing ?? 1) * part.width * Math.cos(angle),
+    small: r - part.width * Math.sin(angle),
+  };
+}
+
+/** The teeth on the near side of a gear that lies flat along x, once it has turned by an angle. */
+export function sideTeeth(part: GearPart, angle: number): string {
+  const [low, high] = [part.at - part.width / 2, part.at + part.width / 2];
+  const lines: string[] = [];
+  if (part.type === 'worm') {
+    const pitch = Math.PI * part.module;
+    // Half a turn is in sight. The thread of a right-handed worm falls to the right.
+    const half = (((part.helix ?? 1) >= 0 ? 1 : -1) * (pitch * part.teeth)) / 2;
+    const r = outerRadius(part);
+    const moved = (((-half * angle) / Math.PI) % pitch) - Math.abs(half);
+    for (
+      let x = low - pitch + (((moved % pitch) + pitch) % pitch) - Math.abs(half);
+      x < high + Math.abs(half);
+      x += pitch
+    ) {
+      const [from, to] = [Math.max(low, Math.min(high, x)), Math.max(low, Math.min(high, x + half))];
+      if (from === to) continue;
+      const y = (at: number) => r - (2 * r * (at - x)) / half;
+      lines.push(`M${from} ${y(from)}L${to} ${y(to)}`);
+    }
+    return lines.join('');
+  }
+  const { r, far, small } =
+    part.type === 'bevel' ? cone(part) : { r: outerRadius(part), far: high, small: outerRadius(part) };
+  const near = part.type === 'bevel' ? part.at : low;
+  const twist = (part.width * Math.tan(((part.helix ?? 0) * Math.PI) / 180)) / pitchRadius(part);
+  for (let i = 0; i < part.teeth; i++) {
+    const a = angle + (i / part.teeth) * 2 * Math.PI;
+    if (Math.sin(a) < 0.12) continue;
+    lines.push(
+      `M${near} ${(r * Math.cos(a - twist / 2)).toFixed(3)}L${far} ${(small * Math.cos(a + twist / 2)).toFixed(3)}`,
+    );
+  }
+  return lines.join('');
+}
+
+const Teeth = ({ part }: { part: GearPart }) => (
+  <path className="fine" data-teeth={part.id} d={sideTeeth(part, 0)} />
+);
+
 function Side({ part }: { part: GearPart }) {
   const r = outerRadius(part);
   const [low, high] = [part.at - part.width / 2, part.at + part.width / 2];
-  if (part.type === 'worm') {
-    const pitch = Math.PI * part.module;
-    const slant = (part.helix ?? 1) >= 0 ? pitch / 2 : -pitch / 2;
-    const count = Math.floor(part.width / pitch);
-    const lines = Array.from({ length: count }, (_, i) => {
-      const x = part.at + (i - (count - 1) / 2) * pitch;
-      return `M${x - slant / 2} ${-r}L${x + slant / 2} ${r}`;
-    });
+  if (part.type === 'bevel') {
+    const { far, small } = cone(part);
+    const back = part.at - (part.facing ?? 1) * part.width * 0.35;
     return (
       <>
-        <rect x={low} y={-r} width={part.width} height={2 * r} fill={FILL[part.material]} />
-        <path d={lines.join('')} />
         <path
-          className="pitch"
-          d={`M${low} ${wormRadius(part)}H${high}M${low} ${-wormRadius(part)}H${high}`}
+          d={`M${part.at} ${-r}L${far} ${-small}V${small}L${part.at} ${r}L${back} ${r * 0.62}V${-r * 0.62}Z`}
+          fill={FILL[part.material]}
         />
+        <Teeth part={part} />
       </>
     );
   }
-  if (part.type === 'bevel') {
-    const facing = part.facing ?? 1;
-    const cone = coneAngle(part);
-    const far = part.at + facing * part.width * Math.cos(cone);
-    const small = r - part.width * Math.sin(cone);
-    const back = part.at - facing * part.width * 0.35;
-    return (
-      <path
-        d={`M${part.at} ${-r}L${far} ${-small}V${small}L${part.at} ${r}L${back} ${r * 0.62}V${-r * 0.62}Z`}
-        fill={FILL[part.material]}
-      />
-    );
-  }
+  const pitch = part.type === 'worm' ? wormRadius(part) : pitchRadius(part);
   return (
     <>
       <rect x={low} y={-r} width={part.width} height={2 * r} fill={FILL[part.material]} />
-      <path
-        className="pitch"
-        d={`M${low} ${pitchRadius(part)}H${high}M${low} ${-pitchRadius(part)}H${high}`}
-      />
+      {part.type !== 'internal' && <Teeth part={part} />}
+      <path className="pitch" d={`M${low} ${pitch}H${high}M${low} ${-pitch}H${high}`} />
     </>
   );
 }

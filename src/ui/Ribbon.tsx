@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { usePanels } from '../state/panels';
 import { useStore } from '../state/store';
+import { explained } from './Hint';
 import { Icon } from './Icon';
 import { keyOf, type Shelf, type ToolEntry, toolsFor } from './tools';
 
@@ -52,13 +53,13 @@ export function Ribbon() {
         <button
           type="button"
           data-tour="library"
-          title="Every part there is, with a search (press / to search from anywhere)"
+          title="Every tool there is, with a picture that moves and what it is for"
           aria-expanded={sheet === 'library'}
           aria-pressed={sheet === 'library'}
           onClick={() => open({ sheet: sheet === 'library' ? null : 'library' })}
         >
           <Icon name="library" />
-          More parts
+          All tools
         </button>
       </fieldset>
       <fieldset>
@@ -102,10 +103,11 @@ export function Ribbon() {
 
 function Tool({ entry: t }: { entry: ToolEntry }) {
   const { design, tool, gear, pick } = useStore();
+  const touring = usePanels((s) => s.tour !== null);
   return (
     <button
       type="button"
-      title={t.text}
+      {...(touring ? {} : explained({ tool: t }, 600))}
       data-tour={keyOf(t)}
       aria-pressed={tool === t.tool && (!t.type || gear.type === t.type)}
       onClick={() => pick(t.tool, t.type)}

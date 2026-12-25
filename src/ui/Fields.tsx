@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useState } from 'react';
+import { Known } from './Hint';
 
 /** Three decimals at most, and none that say nothing. */
 const tidy = (v: number) => String(Number(v.toFixed(3)) || 0);
@@ -38,7 +39,7 @@ export function NumberField(props: NumberFieldProps) {
 
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <Known htmlFor={id}>{label}</Known>
       <span className="entry">
         {buttons && (
           <button
@@ -97,7 +98,7 @@ export function SelectField<T extends string | number>(props: {
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <Known htmlFor={id}>{label}</Known>
       <span className="entry">
         <select
           id={id}
@@ -148,7 +149,7 @@ export function TextField(props: { label: string; value: string; onChange: (v: s
 /** A number that follows from the others and cannot be typed. */
 export const Fact = ({ label, children, bad }: { label: string; children: ReactNode; bad?: boolean }) => (
   <div className={`field fact ${bad ? 'bad' : ''}`}>
-    <span>{label}</span>
+    <Known>{label}</Known>
     <output>{children}</output>
   </div>
 );
@@ -172,6 +173,6 @@ export function More({ label = 'More', children }: { label?: string; children: R
 export const Check = (props: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
   <label className="check">
     <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
-    {props.label}
+    <Known>{props.label}</Known>
   </label>
 );

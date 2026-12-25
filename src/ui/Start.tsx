@@ -14,6 +14,7 @@ import {
 import { chooseFile } from '../state/files';
 import { useStore } from '../state/store';
 import { Icon, type IconName } from './Icon';
+import { Finding } from './Search';
 import { Sketch } from './Sketch';
 
 const TEXT: Record<Kind, string> = {
@@ -67,6 +68,7 @@ export function Start() {
       <div>
         <header>
           <h1>Chronomech</h1>
+          <Finding />
           {opened && (
             <button type="button" className="plain" onClick={() => set({ start: false })}>
               <Icon name="back" /> Back to {design.name}

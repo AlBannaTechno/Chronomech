@@ -61,14 +61,15 @@ import { linksOf, specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
 import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
-import { useShown, useStore } from '../state/store';
+import { type Tool, useShown, useStore } from '../state/store';
 import { millimetres } from './Dimension';
 import { Check, Fact, More, NumberField, SelectField, TextField } from './Fields';
 import { duration, fixed, ratio, signed, significant, torque } from './format';
+import { Explained } from './Hint';
 import { Icon, type IconName } from './Icon';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
 import { Controls, PartFields } from './parts/fields';
-import { stepsOf } from './tools';
+import { keyOf, madeBy, stepsOf, TOOLS } from './tools';
 
 const DEG = 180 / Math.PI;
 const materials = (Object.keys(MATERIALS) as MaterialId[]).map((id) => ({
@@ -83,6 +84,7 @@ export function Properties() {
   const [id] = selection;
   const inside = () => {
     if (tool === 'gear') return <GearTool design={design} />;
+    if (tool !== 'select' && tool !== 'measure' && id === undefined) return <ToolPanel tool={tool} />;
     if (id === undefined) return <Overview design={design} />;
     if (selection.length > 1) return <Several design={design} ids={selection} />;
     const held = design.groups.find((g) => g.id === id);
@@ -118,7 +120,38 @@ function Head({ design, id, kind }: { design: Design; id: string; kind: string }
         value={nameOf(design, id)}
         onChange={(name) => edit(rename(design, id, name))}
       />
+      <What of={madeBy(design, id)} />
     </header>
+  );
+}
+
+/** What a part is, for whoever wants to know. Once open, it stays open from one part to the next. */
+const What = ({ of }: { of: string | undefined }) =>
+  of && (
+    <More label="What is this?">
+      <Explained of={of} />
+    </More>
+  );
+
+/** What the tool in hand makes, until it is put on the drawing. */
+function ToolPanel({ tool }: { tool: Tool }) {
+  const { set } = useStore();
+  const entry = TOOLS.find((t) => t.tool === tool);
+  if (!entry) return null;
+  return (
+    <>
+      <header className="head">
+        <small>In your hand</small>
+        <h1>{entry.label}</h1>
+        <p>The line below the plan says where to click.</p>
+      </header>
+      <section className="roomy">
+        <Explained of={keyOf(entry)} />
+      </section>
+      <button type="button" className="link" onClick={() => set({ tool: 'select' })}>
+        Put it back
+      </button>
+    </>
   );
 }
 
@@ -172,7 +205,10 @@ function Overview({ design }: { design: Design }) {
               </li>
             ))}
           </ol>
-          <p className="none">In any order you like. A click picks the tool.</p>
+          <p className="none">
+            In any order you like. A click picks the tool. Point at a word with dots below it to see what it
+            means.
+          </p>
         </Block>
       )}
       {!empty && (
@@ -316,6 +352,7 @@ function GearTool({ design }: { design: Design }) {
           {gear.type === 'worm' ? '' : ' gear'}
         </h1>
         <p>{type.use}</p>
+        <What of={`gear ${gear.type}`} />
       </header>
       <Block title="Teeth">
         <NumberField

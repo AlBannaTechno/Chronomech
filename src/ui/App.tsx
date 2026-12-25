@@ -13,6 +13,7 @@ import { TextField } from './Fields';
 import { Finder } from './Finder';
 import { duration } from './format';
 import { Graphs } from './Graphs';
+import { Note } from './Hint';
 import { Icon } from './Icon';
 import { Library } from './Library';
 import { Model } from './Model';
@@ -20,7 +21,7 @@ import { goHome, stepOut, useBrowserBack } from './navigate';
 import { Plan } from './Plan';
 import { Properties } from './Properties';
 import { Ribbon } from './Ribbon';
-import { Search } from './Search';
+import { Finding, Search } from './Search';
 import { Section } from './Section';
 import { Splitter } from './Splitter';
 import { Start } from './Start';
@@ -39,14 +40,15 @@ function onKey(e: KeyboardEvent) {
   const s = useStore.getState();
   const { design, selection, start, set, edit } = s;
   const target = e.target instanceof Element ? e.target : null;
-  if (start) return;
   const command = e.metaKey || e.ctrlKey;
   const panels = usePanels.getState();
-  if (command && e.code === 'KeyK') {
+  const free = !target?.closest('select, input') && useFiles.getState().window === null;
+  if ((command && e.code === 'KeyK') || (start && e.key === '/' && free && !panels.sheet)) {
     e.preventDefault();
     panels.set({ sheet: panels.sheet === 'search' ? null : 'search' });
     return;
   }
+  if (start) return;
   // What lies over the drawing takes the keys, so that nothing below it changes unseen.
   if (panels.sheet) {
     if (e.code === 'Escape') panels.set({ sheet: null });
@@ -101,6 +103,7 @@ export function App() {
     return (
       <>
         <Start />
+        {sheet === 'search' && <Search />}
         <Files />
       </>
     );
@@ -144,6 +147,7 @@ export function App() {
         {sheet === 'library' && <Library />}
         {sheet === 'search' && <Search />}
         <Tour />
+        <Note />
       </main>
       <Files />
     </>
@@ -157,7 +161,6 @@ const shares = (sizes: Sizes) =>
 function Header() {
   const { design, past, future, view, set, edit, undo, redo } = useStore();
   const saved = useSyncExternalStore(onStorage, lasting);
-  const panels = usePanels();
   return (
     <header className="bar">
       <button type="button" className="plain" onClick={goHome}>
@@ -194,15 +197,7 @@ function Header() {
       >
         <Icon name="redo" />
       </button>
-      <button
-        type="button"
-        className="round"
-        title="Search parts, commands and this drawing (/)"
-        aria-label="Search"
-        onClick={() => panels.set({ sheet: 'search' })}
-      >
-        <Icon name="search" />
-      </button>
+      <Finding />
       <div className="segments views-tabs">
         {VIEWS.map((v) => (
           <button type="button" key={v.id} aria-pressed={view === v.id} onClick={() => set({ view: v.id })}>

@@ -22,8 +22,8 @@ interface Clock {
   beat: number;
 }
 
-/** Runs the design that is open. The drawings and the 3D view only ask it for angles. */
-class Simulation {
+/** Runs a design. The drawings and the 3D view only ask it for angles. */
+export class Simulation {
   private design: Design | null = null;
   private train: Train | null = null;
   private clocks: Clock[] = [];
@@ -37,6 +37,8 @@ class Simulation {
   private readonly winding = new Map<string, { due: number; done: number; nudge: number }>();
   /** Time that the watch has been moved about on the wrist, seconds. */
   private worn = 0;
+  /** How much faster than usual a train without a source is turned. */
+  private byHand = 1;
 
   /** Calls back after every step, while anything moves. */
   watch(callback: () => void): () => void {
@@ -142,6 +144,13 @@ class Simulation {
     return () => cancelAnimationFrame(frame);
   }
 
+  /** Runs a small design of its own for a moment, for a picture that moves. */
+  play(design: Design, dt: number, pace: number) {
+    if (design !== this.design) this.load(design, true);
+    this.byHand = pace;
+    this.advance(dt, pace);
+  }
+
   private frame(now: number) {
     const dt = Math.min(0.05, Math.max(0, now - this.last));
     this.last = now;
@@ -171,12 +180,13 @@ class Simulation {
     for (const c of clocks) {
       train.turn(c.mechanism, c.regulator.step(dt * pace) * c.mechanism.lead);
       const beat = Math.floor(c.regulator.released + 0.5);
-      if (beat !== c.beat && useStore.getState().sound && pace <= 1) tick(c.deadbeat, beat % 2 === 0);
+      if (beat !== c.beat && this === simulation && useStore.getState().sound && pace <= 1)
+        tick(c.deadbeat, beat % 2 === 0);
       c.beat = beat;
     }
     const others = train.mechanisms.filter((m) => !m.locked && !clocks.some((c) => c.mechanism === m));
     if (train.mechanisms.every((m) => m.sources.length === 0)) {
-      for (const m of others) train.turn(m, (dt * TAU * m.lead) / BY_HAND);
+      for (const m of others) train.turn(m, (this.byHand * dt * TAU * m.lead) / BY_HAND);
       return;
     }
     this.debt += dt;
@@ -244,5 +254,6 @@ class Simulation {
   }
 }
 
+/** The one that runs the design that is open. */
 export const simulation = new Simulation();
 if (import.meta.env?.DEV) Object.assign(globalThis, { simulation, analyse, store: useStore });

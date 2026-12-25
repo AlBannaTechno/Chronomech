@@ -1,11 +1,12 @@
 import { memo } from 'react';
 import { lyingSpan } from '../engine/compose';
-import type { Arbor, Design, Part, Plate } from '../engine/design';
+import { type Arbor, bodyOf, type Design, type Part, type Plate } from '../engine/design';
 import type { Vec2 } from '../engine/gear';
 import { plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { crankPose } from '../engine/parts/steam';
-import { simulation } from '../state/simulation';
+import { type Simulation, simulation } from '../state/simulation';
 import { drawingOf, PlanOf, SideOf } from './parts';
+import { sideTeeth } from './parts/gear';
 import { FILL, hairspring, path } from './parts/paint';
 
 export { GearInk } from './parts/gear';
@@ -89,10 +90,10 @@ const DEG = 180 / Math.PI;
  * Moves a part of a crank and its slider, which lies along x: `data-crank` names what it is, the arbor, the
  * angle at the start, and the lengths of the crank and of the rod. `edge` is the rod seen from its edge.
  */
-function slide(e: SVGElement) {
+function slide(e: SVGElement, from: Simulation) {
   const [what, arborId = '', ...numbers] = (e.dataset.crank ?? '').split(' ');
   const [start = 0, r = 1, rod = 1] = numbers.map(Number);
-  const angle = start + simulation.turned(arborId);
+  const angle = start + from.turned(arborId);
   const { pin, cross, lean } = crankPose(r, rod, angle);
   const how = {
     crank: `rotate(${angle * DEG})`,
@@ -103,46 +104,51 @@ function slide(e: SVGElement) {
   }[what as 'crank' | 'rod' | 'pin' | 'edge' | 'cross'];
   e.setAttribute('transform', how);
 }
-const bodies = {
-  angle: (id: string) => simulation.position(id),
-  turned: (id: string) => simulation.turned(id),
-};
-/** Turns everything on a drawing to where the simulation has it. */
-export function pose(root: Element) {
+/** Turns everything on a drawing to where a simulation has it: the open design, unless another one is given. */
+export function pose(root: Element, from: Simulation = simulation) {
+  const bodies = {
+    angle: (id: string) => from.position(id),
+    turned: (id: string) => from.turned(id),
+  };
   const turn = (e: Element, radians: number) =>
     e.setAttribute('transform', `rotate(${((radians * DEG) % 360).toFixed(3)})`);
-  for (const e of root.querySelectorAll<SVGElement>('[data-spin]'))
-    turn(e, simulation.angle(e.dataset.spin ?? ''));
+  for (const e of root.querySelectorAll<SVGElement>('[data-spin]')) turn(e, from.angle(e.dataset.spin ?? ''));
   for (const e of root.querySelectorAll<SVGElement>('[data-geared]')) {
     const [start, ...bodies] = (e.dataset.geared ?? '').split(' ');
     let angle = Number(start);
     for (let i = 0; i < bodies.length; i += 2)
-      angle += simulation.position(bodies[i] as string) * Number(bodies[i + 1]);
+      angle += from.position(bodies[i] as string) * Number(bodies[i + 1]);
     turn(e, angle);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-action]')) {
     const [what, id = '', arborId = ''] = (e.dataset.action ?? '').split(' ');
-    turn(e, simulation.action({ id, arborId })[what as 'wheel' | 'lever' | 'balance']);
+    turn(e, from.action({ id, arborId })[what as 'wheel' | 'lever' | 'balance']);
   }
-  for (const e of root.querySelectorAll<SVGElement>('[data-crank]')) slide(e);
+  for (const e of root.querySelectorAll<SVGElement>('[data-teeth]')) {
+    const teeth = from.place(e.dataset.teeth ?? '', (part) =>
+      part.kind === 'gear' ? sideTeeth(part, from.position(bodyOf(part))) : '',
+    );
+    if (teeth) e.setAttribute('d', teeth);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-crank]')) slide(e, from);
   for (const e of root.querySelectorAll<SVGElement>('[data-live]')) {
     const [id, what = ''] = (e.dataset.live ?? '').split(' ');
-    const place = simulation.place(id as string, (part, design) =>
+    const place = from.place(id as string, (part, design) =>
       drawingOf(part).live?.(part, what, design, bodies),
     );
     if (place) e.setAttribute('transform', place);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-motion]')) {
     const [id = '', name = ''] = (e.dataset.motion ?? '').split(' ');
-    const angle = simulation.motionOf(id)[name];
+    const angle = from.motionOf(id)[name];
     if (angle !== undefined) turn(e, angle);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hairspring]')) {
     const [id = '', arborId = '', radius] = (e.dataset.hairspring ?? '').split(' ');
-    e.setAttribute('d', hairspring(Number(radius), simulation.action({ id, arborId }).balance));
+    e.setAttribute('d', hairspring(Number(radius), from.action({ id, arborId }).balance));
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hand]')) {
     const [shows, arbor, faces] = (e.dataset.hand ?? '').split(' ') as ['hour', string, 'up' | 'down'];
-    turn(e, simulation.hand(shows, arbor, faces) * (faces === 'up' ? -1 : 1));
+    turn(e, from.hand(shows, arbor, faces) * (faces === 'up' ? -1 : 1));
   }
 }

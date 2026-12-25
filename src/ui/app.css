@@ -1338,8 +1338,8 @@ td .entry input {
   overflow: hidden;
 }
 .library {
-  width: min(960px, 100vw - 32px);
-  height: min(620px, 100dvh - 136px);
+  width: min(1180px, 100vw - 32px);
+  height: min(720px, 100dvh - 136px);
   margin-top: 120px;
   display: flex;
   flex-direction: column;
@@ -1395,7 +1395,7 @@ td .entry input {
 .shelves nav button:hover {
   background: var(--hover);
 }
-.shelves > .scroll {
+.shelves > .cards {
   flex: 1;
   padding: 4px 18px 24px;
 }
@@ -1437,8 +1437,8 @@ td .entry input {
 }
 .finding {
   display: block;
-  width: min(560px, 100vw - 32px);
-  margin-top: 104px;
+  width: min(760px, 100vw - 32px);
+  margin-top: 5px;
 }
 .finding .seek {
   padding: 8px;
@@ -2028,5 +2028,185 @@ td .entry input {
   }
   .ribbon fieldset {
     padding-bottom: 4px;
+  }
+}
+.demo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.7;
+  border-radius: 6px;
+  background: var(--sheet);
+}
+
+/* Explanations: dotted words, the note beside them, and what a tool is. */
+.known {
+  text-decoration: underline dotted var(--strong-line) 1.5px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.known:hover {
+  color: var(--ink);
+  text-decoration-color: var(--petrol);
+}
+.note {
+  position: fixed;
+  z-index: 6;
+  width: 272px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--strong-line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(70 54 40 / 0.16);
+  pointer-events: none;
+}
+.note p {
+  padding-top: 4px;
+}
+.explained {
+  display: grid;
+  gap: 6px;
+}
+.explained p,
+.explained h2 {
+  padding: 0;
+}
+.explained .demo {
+  margin-bottom: 4px;
+}
+.explained .seen {
+  color: var(--quiet);
+}
+.seen small {
+  display: block;
+}
+.explained .large {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.7;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: var(--sheet);
+  color: #6a5b4d;
+}
+.explained .large .icon {
+  width: 72px;
+  height: 72px;
+  stroke-width: 0.9;
+}
+.head .more {
+  padding-top: 4px;
+}
+.head .more .explained {
+  padding-top: 8px;
+}
+.properties .roomy {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.about {
+  flex: none;
+  width: 288px;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+}
+.about h2 {
+  font: var(--title);
+  color: var(--ink);
+}
+.about .main,
+.about > .none {
+  margin-top: 14px;
+}
+
+/* The way into the search looks like the field that it opens. */
+.finder-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 232px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--quiet);
+  white-space: nowrap;
+  cursor: text;
+}
+.finder-field:hover {
+  border-color: var(--petrol);
+}
+.finder-field span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.finder-field i {
+  font-style: normal;
+}
+.finder-field .icon {
+  width: 16px;
+  height: 16px;
+}
+kbd {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: var(--small);
+}
+.hits {
+  display: flex;
+  height: min(420px, 100dvh - 220px);
+}
+.hits [role="listbox"] {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+.finding > .all {
+  width: 100%;
+  padding: 9px 18px;
+  border-top: 1px solid var(--line);
+}
+.terms {
+  columns: 2 260px;
+  column-gap: 28px;
+  margin: 0;
+}
+.terms div {
+  break-inside: avoid;
+  padding-bottom: 12px;
+}
+.terms dt {
+  font: var(--strong);
+}
+.terms dd {
+  margin: 0;
+  color: var(--quiet);
+}
+.shelves li button[data-shown="true"] {
+  border-color: var(--petrol);
+}
+.shelves li button[aria-disabled="true"] {
+  background: none;
+  cursor: default;
+}
+@media (max-width: 1250px) {
+  .bar .finder-field {
+    width: 160px;
+  }
+  .bar .finder-field kbd {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .bar .finder-field {
+    width: 72px;
+  }
+  .bar .segments button {
+    padding: 0 9px;
+  }
+  .finder-field i {
+    display: none;
   }
 }

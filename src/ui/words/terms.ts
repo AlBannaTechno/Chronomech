@@ -1,0 +1,392 @@
+import { type Findable, search } from '../search';
+
+/** A technical word in plain language. */
+export interface Term extends Findable {
+  /** The word as it is looked up. */
+  label: string;
+  /** What it means, in at most three short sentences. */
+  text: string;
+  /** Names of lines in the panels that mean this too. A star stands for whatever follows. */
+  lines?: string[];
+}
+
+const term = (label: string, text: string, lines: string[] = [], words = ''): Term => ({
+  ...{ label, text, lines, words },
+});
+
+/** The words that somebody needs who builds a first gearbox or watch here, in the order of the alphabet. */
+export const TERMS: Term[] = [
+  term(
+    'Arbor',
+    'A round bar that turns, also called an axle or a shaft. Everything that sits on it turns with it.',
+    ['Arbors', 'On arbor'],
+    'axle shaft staff spindle',
+  ),
+  term(
+    'Balance',
+    'The small wheel in a watch that swings to and fro. It does what the pendulum does in a clock: each swing takes the same time.',
+    ['Balance radius', 'Balance height'],
+    'wheel oscillator hairspring',
+  ),
+  term(
+    'Barrel',
+    'The round box that holds the mainspring of a watch. It turns slowly and drives all the other wheels.',
+    ['Barrel radius', 'Barrel height', 'Turns of the barrel'],
+    'drum spring box',
+  ),
+  term(
+    'Bearing',
+    'The place where an arbor turns: a smooth hole in a plate, often lined with a red jewel in a watch.',
+    ['Turns in', 'Load on *'],
+    'pivot hole jewel support',
+  ),
+  term(
+    'Beats per hour',
+    'How often a watch ticks in an hour. 18,000 is five ticks a second, 28,800 is eight. More beats keep better time, but the spring runs down sooner.',
+    ['Beats'],
+    'bph vph tick frequency rate hertz',
+  ),
+  term(
+    'Bending of an arbor',
+    'How far the middle of the arbor gives way under the push of its gears. A thicker arbor bends much less.',
+    ['Bends by', 'Stress in it'],
+    'deflection stiffness flex',
+  ),
+  term(
+    'Bending stress',
+    'How hard the metal at the foot of a tooth is strained when the tooth is pushed. Wider or larger teeth bring it down. MPa is the unit.',
+    [],
+    'strength load tooth root mpa megapascal',
+  ),
+  term('Bob', 'The heavy disc at the lower end of a pendulum.', ['Bob radius'], 'pendulum weight'),
+  term(
+    'Bridge',
+    'A strip that stands on the plate and holds the upper ends of some arbors.',
+    ['Arm width'],
+    'cock support',
+  ),
+  term(
+    'Carrier',
+    'The frame that holds the planets of a planetary gear. It goes around with them.',
+    ['Stands still'],
+    'planetary epicyclic cage arm',
+  ),
+  term(
+    'Click and ratchet',
+    'A wheel with slanted teeth and a small catch. It turns one way and is held the other way, so that a wound spring stays wound.',
+    ['Teeth of the ratchet'],
+    'pawl catch winding',
+  ),
+  term(
+    'Cutoff',
+    'The part of its way that the piston gets fresh steam. After that, the steam in the cylinder goes on pushing as it spreads. Shorter saves steam, longer gives more push.',
+    ['Steam comes in for'],
+    'steam engine valve expansion',
+  ),
+  term(
+    'Direction',
+    'An angle on the drawing as seen from above. 0° points to the right, 90° up, and it grows against the clock.',
+    [
+      ...['Direction from *', 'Direction to *', 'Direction of *', 'Side the rod is on', 'Side it is on'],
+      ...['Way the stem points', 'Angle'],
+    ],
+    'angle degrees side',
+  ),
+  term(
+    'Drop',
+    'How far the weight can sink. A longer way makes the clock run for more days.',
+    [],
+    'weight fall height',
+  ),
+  term(
+    'Efficiency',
+    'The share of the power that reaches the end. The rest is lost as heat, because teeth and bearings rub. A pair of spur gears passes on about 98 percent, a worm can lose half of it.',
+    ['Power that comes through', 'Lost as heat'],
+    'loss friction heat percent',
+  ),
+  term(
+    'Escape wheel',
+    'The last and fastest wheel of a clock. The lever stops it and lets it go by one tooth at each swing.',
+    ['Escape wheel teeth', 'Escape wheel radius'],
+    'escapement tick hooked',
+  ),
+  term(
+    'Force along the arbor',
+    'Slanted teeth push the gear sideways, like a screw. The bearings have to hold against it.',
+    ['Force along its arbor'],
+    'axial thrust helical worm bevel',
+  ),
+  term(
+    'Force on a tooth',
+    'How hard one tooth pushes the next. N stands for newton: a bar of chocolate weighs about one.',
+    ['Force that pushes it aside', 'Force at the block', 'Force on the rod', 'Force that it has to push'],
+    'newton push load tangential radial',
+  ),
+  term(
+    'Gain',
+    'How many seconds the hands are ahead after one day. Zero is perfect. A minus sign means that they fall behind.',
+    ['Hands gain'],
+    'rate error fast slow accuracy seconds a day',
+  ),
+  term(
+    'Going train',
+    'The row of wheels from the mainspring to the escapement. Each pair makes the turning faster, from a few turns a day to several a minute.',
+    ['Wheels to it', 'Wheels in between'],
+    'wheels chain movement clock',
+  ),
+  term(
+    'Height',
+    'How high something lies, in millimetres. Two gears only touch when they lie at the same height. The section view shows it from the side.',
+    ['Height of its middle', 'Underside at', 'Lower end', 'Upper end', 'From, to'],
+    'level z position',
+  ),
+  term(
+    'Held by',
+    'An arbor needs something to turn in. Two plates hold it at both ends. A fixed post stands on one plate and the gear turns around it. A sleeve is a pipe that turns around another arbor.',
+    ['Held by'],
+    'post sleeve pipe pivots support',
+  ),
+  term(
+    'In line',
+    'Two arbors are in line when one stands exactly over the other. The second hand of a watch over its hour hand is an example.',
+    ['Keep in line with', 'End in line with the start'],
+    'coaxial concentric same axis',
+  ),
+  term(
+    'Loose gear',
+    'It turns freely on its arbor, as if it stood on ice. It only drives once a shifter or clutch catches it.',
+    ['Runs loose on its arbor'],
+    'idle free gearbox shifter',
+  ),
+  term(
+    'Mesh',
+    'Two gears mesh when the teeth of one reach into the gaps of the other. Their teeth must have the same size, and the distance must be right.',
+    ['Distance', 'Distance to it', 'Distance of the arbors'],
+    'engage contact centre distance fit',
+  ),
+  term(
+    'Module',
+    'The size of the teeth. A larger number means larger teeth. Two gears only run together when their module is the same.',
+    ['Take the module of the gear it meets'],
+    'tooth size pitch teeth fit',
+  ),
+  term(
+    'Moment of inertia',
+    'How hard it is to get something turning, or to stop it. It grows with the mass, and even more with how far out the mass sits.',
+    ['Mass of the bar', 'Mass of the block', 'Mass of the rod'],
+    'flywheel mass heavy',
+  ),
+  term(
+    'Motion work',
+    'The few wheels under the dial that make the hour hand twelve times slower than the minute hand.',
+    [],
+    'hands dial cannon pinion minute wheel',
+  ),
+  term(
+    'Movement',
+    'Everything that moves in a watch or clock, without the case, the dial and the hands.',
+    [],
+    'caliber watch clock mechanism',
+  ),
+  term(
+    'Outside diameter',
+    'The full width of a gear, from the tip of one tooth to the tip across from it.',
+    ['Outside Ø'],
+    'size tip addendum',
+  ),
+  term(
+    'Pendulum',
+    'A weight on a rod that swings to and fro. Only its length decides how long a swing takes: about one metre gives one second.',
+    ['Pendulum length'],
+    'swing clock bob second',
+  ),
+  term(
+    'Pinion',
+    'A small gear with few teeth, usually driven by a larger wheel. Watchmakers call its teeth leaves.',
+    ['Teeth of the pinion', 'Leaves of the escape pinion', 'Teeth on the stem'],
+    'leaves small gear',
+  ),
+  term(
+    'Pitch diameter',
+    'The size of a gear as it counts for its neighbours. Two gears roll on each other as if they were smooth discs of this size. It is the number of teeth times the module.',
+    ['Pitch Ø'],
+    'rolling circle size reference',
+  ),
+  term(
+    'Pitch of a chain',
+    'The distance from one link of the chain to the next. The teeth of its wheels are as far apart.',
+    ['Pitch', 'Links', 'Slack', 'Too tight by'],
+    'chain link sprocket',
+  ),
+  term(
+    'Planets',
+    'The gears in a planetary gear that run around the one in the middle, between it and the ring.',
+    ['Planet teeth', 'Stepped planets, with two gears each', 'Teeth that meet the ring'],
+    'planetary epicyclic',
+  ),
+  term(
+    'Power',
+    'How much work is done in a second: how hard it turns times how fast. Gears change one for the other, but they never add power. W stands for watt, kW for a thousand watts.',
+    ['Can give', 'Full power'],
+    'watt kilowatt energy',
+  ),
+  term(
+    'Pressure between teeth',
+    'How hard two teeth press on the thin line where they touch. Too much of it wears small pits into the metal.',
+    [],
+    'contact stress hertz wear pitting',
+  ),
+  term(
+    'Ratio',
+    'How many turns go in for one turn that comes out. 11 to 1 means eleven times slower, and almost eleven times stronger.',
+    ['Ratio to *', 'Teeth ratio to it', 'Turns per turn of *', 'Slows down by', 'Speeds up by', 'Reduction'],
+    'reduction transmission gear speed',
+  ),
+  term(
+    'Ring',
+    'The outer part of a planetary gear, with its teeth on the inside.',
+    ['Ring teeth'],
+    'planetary internal annulus',
+  ),
+  term(
+    'Root diameter',
+    'The width of a gear without its teeth, from the bottom of one gap to the bottom across from it.',
+    [],
+    'size gap dedendum',
+  ),
+  term(
+    'Rpm',
+    'Turns in one minute. The hand for the seconds makes one, an electric motor often 1,500 or 3,000.',
+    [
+      ...['Speed', 'Its speed', 'Speed of *', '* speed under load', 'Speed under load', 'Speed it keeps'],
+      ...['*, speed', 'Grinds best at'],
+    ],
+    'speed revolutions per minute turns fast',
+  ),
+  term(
+    'Runs for',
+    'How long it goes on after it has been fully wound. A watch usually runs for about two days, many clocks for a week.',
+    ['Turns until empty', 'Turns to wind it fully', 'Turns of the drum'],
+    'power reserve autonomy wind',
+  ),
+  term(
+    'Safety',
+    'How many times stronger the gear is than it needs to be. At 1 it is just strong enough, below that it can break. Aim for 1.5 or more. This is a first check, not a proof.',
+    [],
+    'strength factor break strong',
+  ),
+  term(
+    'Side gears',
+    'The two gears inside a differential that sit on its two shafts.',
+    ['Teeth of the side gears', 'Teeth between them', 'Length of the cage', 'Torque to each shaft'],
+    'differential spider',
+  ),
+  term(
+    'Slant',
+    'How far the teeth of a helical gear lean. More slant runs more quietly and pushes harder along the arbor. Its partner leans the same amount the other way.',
+    [],
+    'helix angle helical',
+  ),
+  term(
+    'Slip',
+    'What happens when a belt or a clutch has to carry more than it can hold: one side turns and the other stays behind. It protects the rest from breaking.',
+    ['Slips above', 'Slips when it has to carry too much', 'Slips when it is too loose'],
+    'belt clutch overload friction',
+  ),
+  term(
+    'Speed without load',
+    'How fast the motor turns when it has nothing to do. With work it always turns slower.',
+    [],
+    'motor idle free',
+  ),
+  term(
+    'Spokes',
+    'The arms between the rim and the middle of a wheel. They leave out metal, so that the wheel is lighter. Zero makes a full disc.',
+    [],
+    'arms crossings wheel light',
+  ),
+  term(
+    'Starts',
+    'How many threads run around a worm side by side. One start moves the gear on by one tooth in each turn, two starts by two.',
+    [],
+    'worm thread screw',
+  ),
+  term(
+    'Stroke',
+    'How far something goes from one end of its way to the other.',
+    ['Way of the piston', 'Travel', 'Travel for each turn', 'Lift'],
+    'piston slider cam travel way',
+  ),
+  term('Sun', 'The gear in the middle of a planetary gear.', ['Sun teeth'], 'planetary epicyclic middle'),
+  term(
+    'Swing',
+    'How far the balance or the pendulum turns to each side from the middle. A watch does well between 200 and 300 degrees, a pendulum between 1 and 5.',
+    ['Swing of the balance', 'Swing of the pendulum'],
+    'amplitude balance pendulum degrees',
+  ),
+  term(
+    'Teeth wear evenly',
+    'When the numbers of teeth have no common divisor, each tooth meets all the others in turn, and none is worn more than the rest. 17 and 60 do, 20 and 60 do not.',
+    ['Let all teeth wear evenly'],
+    'hunting tooth finder prime',
+  ),
+  term('Tension', 'How tightly a belt is stretched. A loose belt slips sooner.', [], 'belt tight pull'),
+  term(
+    'Thread',
+    'The ridge that winds around a worm, as on a screw. A shallow thread goes slowly and holds its place, a steep one goes faster and can be pushed back.',
+    ['Angle of the thread', 'Diameter in modules'],
+    'worm lead screw self-locking',
+  ),
+  term(
+    'Tooth shape',
+    'Involute is the shape used in nearly all machines, and it forgives a small error in the distance. Watch teeth are rounder and rub less when a large wheel drives a tiny one.',
+    [],
+    'involute cycloidal profile pressure angle 20',
+  ),
+  term(
+    'Torque',
+    'How hard something turns, as speed is how fast. Think of the push on a spanner: a longer handle gives more torque. N·m stands for newton metre.',
+    [
+      ...['Torque on it', 'Torque it needs', 'Torque at that speed', 'Torque when wound'],
+      ...['Torque left at the end', 'The hand can do'],
+    ],
+    'moment twist newton metre strength turning force how hard strong',
+  ),
+  term(
+    'Torque when held still',
+    'The most the motor can do: how hard it pushes when something keeps it from turning.',
+    [],
+    'stall motor maximum',
+  ),
+  term(
+    'Train',
+    'A row of gears that drive one another, from the source of power to the last arbor.',
+    ['Pairs of gears', 'Trains'],
+    'gear train chain row',
+  ),
+  term(
+    'X and Y',
+    'The place on the drawing in millimetres: X counts to the right, Y up. Both are zero in the middle.',
+    [],
+    'position coordinates place',
+  ),
+];
+
+const plain = (s: string) => s.trim().toLowerCase();
+
+const EXACT = new Map<string, Term>();
+const OPEN: { start: string; end: string; term: Term }[] = [];
+for (const t of TERMS)
+  for (const line of [t.label, ...(t.lines ?? [])]) {
+    const [start = '', end] = plain(line).split('*');
+    if (end === undefined) EXACT.set(start, t);
+    else OPEN.push({ start, end, term: t });
+  }
+
+/** The explanation behind the name of a line in a panel, if it needs one. */
+export function termFor(line: string): Term | undefined {
+  const name = plain(line);
+  return EXACT.get(name) ?? OPEN.find((o) => name.startsWith(o.start) && name.endsWith(o.end))?.term;
+}
+
+export const findTerms = (query: string) => search(TERMS, query);

@@ -20,6 +20,8 @@ export const VIEWS: { id: ViewName; label: string }[] = [
 /** Something the app can do, by name. The search finds everything in this list. */
 export interface Command extends Findable {
   icon: IconName;
+  /** What it is good for. Commands that have this stand in the list of all tools. */
+  text?: string;
   /** Keys that do the same. */
   keys?: string;
   run: () => void;
@@ -35,6 +37,7 @@ export function commands(): Command[] {
     train.root !== null &&
       train.conflicts.length === 0 && {
         ...{ label: running ? 'Stop' : 'Run', icon: running ? 'pause' : 'play' },
+        text: 'Sets everything in motion, in the drawings and in 3D',
         ...{ words: 'start play turn go simulate pause', run: () => set({ running: !running }) },
       },
     s.past.length > 0 && {
@@ -43,22 +46,27 @@ export function commands(): Command[] {
     s.future.length > 0 && { label: 'Redo', icon: 'redo', keys: 'Shift Ctrl Z', run: s.redo },
     {
       ...{ label: 'Drawing sheet', icon: 'file', keys: 'Ctrl P', words: 'pdf print paper a4 a3 engineering' },
+      text: 'A page with all views, sizes and the parts list, to print or to keep as a PDF',
       run: () => show('sheet'),
     },
     {
       ...{ label: 'Files: open, save, export', icon: 'file', keys: 'Ctrl E' },
       ...{ words: 'dxf stl svg png json download import', run: () => show('files') },
+      text: 'Keep a design as a file, or give it to a laser cutter, a 3D printer or another program',
     },
     {
       ...{ label: 'Parts list', icon: 'file', words: 'bom csv spreadsheet table mass' },
+      text: 'Everything that has to be made or bought, with its size, material and mass',
       run: () => show('parts'),
     },
     {
       ...{ label: 'Find gears for a ratio', icon: 'finder', words: 'calculate teeth speed reduction train' },
+      text: 'Say how fast it goes in and how fast it should come out. It works out the gears and draws them',
       run: () => panels.set({ finder: true }),
     },
     {
       ...{ label: panels.graphs ? 'Close the graphs' : 'Graphs', icon: 'graph' },
+      text: 'Speed and torque as curves, while it runs',
       ...{ words: 'chart curve speed torque plot', run: () => panels.set({ graphs: !panels.graphs }) },
     },
     ...VIEWS.map(
@@ -81,6 +89,7 @@ export function commands(): Command[] {
     },
     {
       ...{ label: s.cut !== null ? 'Close the 3D view again' : 'Cut the 3D view open', icon: 'cut' },
+      text: 'Slices the model, so that you see what is inside',
       ...{
         words: 'section inside slice half clip',
         run: () => set({ cut: s.cut === null ? 0.5 : null, view: view === 'all' ? view : 'model' }),
@@ -90,6 +99,7 @@ export function commands(): Command[] {
       isMachine(design) &&
       base.shape.type !== 'bridge' && {
         ...{ label: base.walls ? 'Take the housing off' : 'Put a housing around it', icon: 'plate' },
+        text: 'Walls around the main plate, as a gearbox has them',
         words: 'walls box case gearbox cover frame',
         run: () => edit(updatePlate(design, base.id, { walls: !base.walls }), [base.id]),
       },
@@ -113,6 +123,7 @@ export function commands(): Command[] {
     },
     {
       ...{ label: 'Show me how', icon: 'play', words: 'help tour guide first steps learn tutorial' },
+      text: 'Builds a first pair of gears with you, step by step',
       run: () => panels.set({ tour: 0 }),
     },
     { label: 'Home', icon: 'back', words: 'start new drawing examples open close exit', run: goHome },
