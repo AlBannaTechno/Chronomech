@@ -15,10 +15,12 @@ import { escapeWheelOutline, palletShapes, wheelAngle } from '../escapement';
 import { boreOf, faceOf } from '../face';
 import { mainPlate, type Staff, staffsOf, top } from '../frame';
 import { gearOutline, pitchRadius, ringOutline, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../gear';
+import { wallsOf } from '../housing';
 import { capsule, circle, plateDistance, plateOutline, spokeWindows } from '../outline';
 import { balanceRim, escapementPoints, escapementSpec, senseOf } from '../regulator';
 import type { Train } from '../train';
 import { type Layer, line, type Mark, set } from './drawing';
+import { bodiesOf, isBought } from './shape';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -124,6 +126,15 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
   for (const plate of design.plates) {
     // What lies over the wheels is only outlined, so that they stay visible.
     const covers = plate.id !== base?.id && (flipped ? plate.z < (base?.z ?? 0) : plate.z > (base?.z ?? 0));
+    if (plate.id === base?.id) {
+      const walls = wallsOf(design);
+      const inner = walls && set(walls.inner, plate.x, plate.y);
+      if (inner)
+        items.push({
+          z: Number.POSITIVE_INFINITY,
+          marks: [{ type: 'path', layer: 'PLATES', loops: [inner], weight }],
+        });
+    }
     if (covers) over.push(...plateMarks(plate, staffs, pen, filled ? 'dashed' : 'solid'));
     else add(plate.z, top(plate), plateMarks(plate, staffs, pen));
   }
@@ -343,7 +354,10 @@ function partMarks(design: Design, train: Train, part: Part, at: Point, pen: Pen
       return [{ ...round(reach(part)), fill } as Mark, round(part.drum, [weight * 26, weight * 12])];
     default:
       // Bought in, like a motor. It stands on top, so only its edge is shown.
-      return [round(reach(part), [weight * 26, weight * 12])];
+      if (isBought(part)) return [round(reach(part), [weight * 26, weight * 12])];
+      return bodiesOf(design, part)
+        .sort((a, b) => a.high - b.high)
+        .map((b) => area('PARTS', ...[b.outline, ...b.holes].map((l) => set(l, at.x, at.y))));
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Design, KITS, type Kind } from '../engine/design';
 import { EXAMPLES } from '../engine/examples';
 import {
@@ -99,7 +99,9 @@ export function Start() {
             {designs.map((d) => (
               <li key={d.id}>
                 <button type="button" onClick={() => open(d)}>
-                  <Sketch design={d} />
+                  <Seen>
+                    <Sketch design={d} />
+                  </Seen>
                   <b>{d.name}</b>
                   <small>
                     {KITS[d.kind].label}, {d.arbors.length} {d.arbors.length === 1 ? 'arbor' : 'arbors'}
@@ -141,27 +143,72 @@ export function Start() {
           </p>
         )}
         <h2>Examples to open and change</h2>
-        <div className="examples">
-          {GROUPS.map(({ kind, name }) => {
-            const own = EXAMPLES.filter((e) => e.design.kind === kind);
-            return own.length === 0 ? null : (
-              <section key={kind} aria-label={name}>
-                <h3>{name}</h3>
-                <ul className="files">
-                  {own.map((e) => (
-                    <li key={e.id}>
-                      <button type="button" onClick={() => open(e.design)}>
-                        <Sketch design={e.design} />
-                        <b>{e.design.name}</b>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+        <Gallery open={open} />
       </div>
     </section>
+  );
+}
+
+/** The examples by kind. They are drawn a few at a time, so that the page is there at once. */
+function Gallery({ open }: { open: (design: Design) => void }) {
+  const [ready, setReady] = useState(drawn);
+  useEffect(() => {
+    if (ready >= EXAMPLES.length) return;
+    const next = requestAnimationFrame(() => {
+      const until = performance.now() + 12;
+      let count = ready;
+      do void EXAMPLES[count++]?.design;
+      while (count < EXAMPLES.length && performance.now() < until);
+      drawn = count;
+      setReady(count);
+    });
+    return () => cancelAnimationFrame(next);
+  }, [ready]);
+  const known = EXAMPLES.slice(0, ready);
+  return (
+    <div className="examples" aria-busy={ready < EXAMPLES.length}>
+      {GROUPS.map(({ kind, name }) => {
+        const own = known.filter((e) => e.design.kind === kind);
+        return own.length === 0 ? null : (
+          <section key={kind} aria-label={name}>
+            <h3>{name}</h3>
+            <ul className="files">
+              {own.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => open(e.design)}>
+                    <Seen>
+                      <Sketch design={e.design} />
+                    </Seen>
+                    <b>{e.design.name}</b>
+                    <small>{e.text}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+/** How many examples have been drawn since the page was loaded. */
+let drawn = 0;
+
+/** Keeps the place of a sketch, and draws it once it comes near the window. */
+function Seen({ children }: { children: ReactNode }) {
+  const [seen, setSeen] = useState(false);
+  const place = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!place.current || seen) return;
+    const watch = new IntersectionObserver((all) => all.some((e) => e.isIntersecting) && setSeen(true), {
+      rootMargin: '300px',
+    });
+    watch.observe(place.current);
+    return () => watch.disconnect();
+  }, [seen]);
+  return (
+    <span className="sketch" ref={place}>
+      {seen && children}
+    </span>
   );
 }

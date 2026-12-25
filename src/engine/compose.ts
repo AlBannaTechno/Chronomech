@@ -222,11 +222,16 @@ function coversIn(design: Design, ids: string[], before?: Design): { plate: Plat
   const { gap } = KITS[design.kind];
   const floor = floorOf(design);
   const own = solidsOf(design).filter((s) => ids.includes(s.id) && !s.shaft);
-  const below = (id: string, plate: Plate, low: number, high: number) => {
+  /** Whether it stood below the plate until now. Unknown when it is new. */
+  const wasBelow = (id: string, plate: Plate): boolean | undefined => {
     const was = before && solidsOf(before).find((s) => s.id === id);
     const old = before?.plates.find((p) => p.id === plate.id);
-    if (!was || was.lying || !old) return low <= plate.z + 1e-6 || low + high < plate.z + top(plate);
-    return was.low + was.high < old.z + top(old);
+    return was && !was.lying && old ? was.low + was.high < old.z + top(old) : undefined;
+  };
+  const below = (id: string, plate: Plate, low: number, high: number) => {
+    const was = wasBelow(id, plate);
+    if (was === undefined) return low <= plate.z + 1e-6 || low + high < plate.z + top(plate);
+    return was;
   };
   return solidPlates(design).flatMap((plate) => {
     if (plate.z < floor) return [];
@@ -237,7 +242,9 @@ function coversIn(design: Design, ids: string[], before?: Design): { plate: Plat
         const hit = s.lying
           ? cutsPlate(s, plate, -gap / 2)
           : plateDistance(plate, { x: s.axis.o[0], y: s.axis.o[1] }) < r &&
-            overlap({ low, high: high + gap * 0.9 }, { low: plate.z, high: top(plate) }) > 0;
+            high + gap * 0.9 > plate.z &&
+            // However far it is moved up in one go, it takes the plate along and does not pass through.
+            (low < top(plate) || wasBelow(s.id, plate));
         // Only what starts out below a plate can push it up.
         return hit && below(s.id, plate, low, high) ? high + gap - plate.z : 0;
       }),

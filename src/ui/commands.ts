@@ -1,4 +1,6 @@
-import { duplicate, group, remove } from '../engine/compose';
+import { duplicate, group, remove, updatePlate } from '../engine/compose';
+import { isMachine } from '../engine/design';
+import { mainPlate } from '../engine/frame';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
@@ -26,7 +28,8 @@ export interface Command extends Findable {
 export function commands(): Command[] {
   const s = useStore.getState();
   const panels = usePanels.getState();
-  const { design, selection, running, flipped, set, edit } = s;
+  const { design, selection, running, flipped, view, set, edit } = s;
+  const base = mainPlate(design);
   const { train } = analyse(design);
   const list: (Command | false)[] = [
     train.root !== null &&
@@ -76,6 +79,20 @@ export function commands(): Command[] {
       ...{ label: 'Select everything', icon: 'group', keys: 'Ctrl A' },
       run: () => set({ selection: [...design.arbors, ...design.plates].map((p) => p.id), tool: 'select' }),
     },
+    {
+      ...{ label: s.cut !== null ? 'Close the 3D view again' : 'Cut the 3D view open', icon: 'cut' },
+      ...{
+        words: 'section inside slice half clip',
+        run: () => set({ cut: s.cut === null ? 0.5 : null, view: view === 'all' ? view : 'model' }),
+      },
+    },
+    base !== undefined &&
+      isMachine(design) &&
+      base.shape.type !== 'bridge' && {
+        ...{ label: base.walls ? 'Take the housing off' : 'Put a housing around it', icon: 'plate' },
+        words: 'walls box case gearbox cover frame',
+        run: () => edit(updatePlate(design, base.id, { walls: !base.walls }), [base.id]),
+      },
     selection.length > 0 && {
       ...{ label: 'Duplicate what is selected', icon: 'copy', keys: 'Ctrl D', words: 'copy' },
       run: () => {

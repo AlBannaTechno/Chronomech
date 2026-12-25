@@ -67,6 +67,7 @@ export function Model() {
           <button
             type="button"
             key={a.to}
+            className={a.to === 'side' || a.to === 'front' ? 'spare' : undefined}
             aria-pressed={angle.to === a.to}
             onClick={() => set({ angle: { to: a.to } })}
           >

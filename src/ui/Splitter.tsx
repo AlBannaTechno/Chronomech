@@ -32,7 +32,7 @@ export function Splitter({ edge, label }: { edge: keyof Sizes; label: string }) 
   return (
     <hr
       ref={own}
-      className={`splitter ${edge}`}
+      className={`splitter of-${edge}`}
       tabIndex={0}
       title="Drag to share the space. Double-click to go back."
       aria-label={label}

@@ -1,5 +1,5 @@
 import { type Design, isSource } from '../engine/design';
-import { type Staff, staffsOf } from '../engine/frame';
+import { blocksOf, type Staff, staffsOf } from '../engine/frame';
 import { fullTorques, type Issue, reviewOf } from '../engine/review';
 import { type Strength, strengthOf } from '../engine/strength';
 import { Train } from '../engine/train';
@@ -36,11 +36,12 @@ export function analyse(design: Design): Analysis {
     speed: motor && isSource(motor) ? train.steady(motor) : 0,
     speedOf: (body) => train.steadyOf(body),
     strength: () => {
-      strength ??= strengthOf(design, train, (id) =>
-        (staffs.find((s) => s.id === id)?.bearings ?? []).map((p) => ({
-          ...{ at: p.z + p.thickness / 2, name: p.name },
-        })),
-      );
+      strength ??= strengthOf(design, train, (id) => {
+        const lying = design.arbors.find((a) => a.id === id && a.lying);
+        if (lying) return blocksOf(design, lying).map((at, i) => ({ at, name: `block ${i + 1}` }));
+        const bearings = staffs.find((s) => s.id === id)?.bearings ?? [];
+        return bearings.map((p) => ({ at: p.z + p.thickness / 2, name: p.name }));
+      });
       return strength;
     },
     faults: new Set(issues.filter((i) => i.level === 'error').flatMap((i) => i.parts)),

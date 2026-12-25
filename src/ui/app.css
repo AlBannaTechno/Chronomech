@@ -185,7 +185,7 @@ main[data-graphs="true"] {
     "bar bar bar" 44px
     "ribbon ribbon ribbon" auto
     "tree views properties" minmax(0, 1fr)
-    "graphs graphs properties" clamp(130px, calc(var(--graphs, 0.2) * 100%), 50%) / 208px minmax(0, 1fr) 280px;
+    "graphs graphs properties" clamp(176px, calc(var(--graphs, 0.2) * 100%), 50%) / 208px minmax(0, 1fr) 280px;
 }
 .bar {
   grid-area: bar;
@@ -196,6 +196,8 @@ main[data-graphs="true"] {
   background: var(--panel);
 }
 .bar .naming {
+  overflow: hidden;
+  text-overflow: ellipsis;
   width: 190px;
   font: var(--strong);
 }
@@ -661,26 +663,26 @@ input.naming:not(:hover, :focus) {
 .splitter:focus-visible {
   outline: none;
 }
-.splitter.plan {
+.splitter.of-plan {
   top: 0;
   bottom: calc(var(--section, 0.3) * 100%);
   left: calc(var(--plan, 0.555) * 100% - 4px);
   width: 9px;
   cursor: col-resize;
 }
-.splitter.section,
-.splitter.graphs {
+.splitter.of-section,
+.splitter.of-graphs {
   left: 0;
   right: 0;
   height: 9px;
   cursor: row-resize;
 }
-.splitter.section {
+.splitter.of-section {
   bottom: calc(var(--section, 0.3) * 100% - 4px);
 }
-.splitter.graphs {
+.splitter.of-graphs {
   right: 280px;
-  bottom: calc(clamp(130px, var(--graphs, 0.2) * 100%, 50%) - 4px);
+  bottom: calc(clamp(176px, var(--graphs, 0.2) * 100%, 50%) - 4px);
 }
 .views {
   position: relative;
@@ -800,6 +802,51 @@ input.naming:not(:hover, :focus) {
 }
 .pane-tools .more {
   display: none;
+}
+.plan-place {
+  container-type: size;
+}
+/* In a small window the words that a glance at the buttons can do without go first. */
+@container (max-width: 420px) {
+  .pane-tools label > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .rest label > span {
+    position: static;
+    clip-path: none;
+  }
+  .pane-tools button,
+  .pane-tools label {
+    padding: 0 7px;
+  }
+}
+@container (max-width: 330px) {
+  .pane-tools button,
+  .pane-tools label {
+    padding: 0 4px;
+  }
+  .pane-tools .icon,
+  .pane-tools .spare {
+    display: none;
+  }
+  .pane-tools select {
+    max-width: 70px;
+  }
+  .hint {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+@container (max-height: 330px) {
+  .hint {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 /* In a narrow window what is needed less often waits behind a button. */
 @container (max-width: 640px) {
@@ -1624,17 +1671,8 @@ td .entry input {
   color: var(--quiet);
   padding: 8px 0 6px;
 }
-.examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 28px;
-}
-.examples .files {
-  display: flex;
-  flex-wrap: wrap;
-}
-.examples .files li {
-  width: 200px;
+.examples section + section {
+  margin-top: 14px;
 }
 .start header .plain {
   border: 1px solid var(--strong-line);
@@ -1691,10 +1729,19 @@ td .entry input {
   border-radius: 8px;
   background: var(--sheet);
 }
+.files li > button > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sketch {
-  width: 100%;
+  display: block;
   height: 130px;
   margin-bottom: 8px;
+}
+.sketch svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .sketch .ink :is(path, circle, rect, line) {
   stroke-width: 0.6;
@@ -1920,7 +1967,7 @@ td .entry input {
   main[data-graphs="true"] {
     grid-template-columns: 172px minmax(0, 1fr) 252px;
   }
-  .splitter.graphs {
+  .splitter.of-graphs {
     right: 252px;
   }
   .offer {
@@ -1948,5 +1995,25 @@ td .entry input {
 @media (max-width: 1420px) {
   .lately button:nth-child(n + 3) {
     display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .ribbon .quiet-names button {
+    min-width: 34px;
+  }
+  .quiet-names button span,
+  .run .plain span {
+    display: none;
+  }
+  .bar .naming {
+    width: 120px;
+  }
+}
+@media (max-height: 760px) {
+  .ribbon legend {
+    display: none;
+  }
+  .ribbon fieldset {
+    padding-bottom: 4px;
   }
 }

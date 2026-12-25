@@ -190,7 +190,10 @@ function Curve(props: {
     setAt(best);
   };
   const lines = Array.from({ length: Math.round(roof / step) + 1 }, (_, i) => i * step);
-  const pace = niceStep(Math.max(1, wide) / right, 84);
+  const pace = niceStep(
+    Math.max(1, wide) / right,
+    Math.max(84, ...[across(0), across(right)].map((t) => t.length * 10)),
+  );
   const places = Array.from({ length: Math.floor(right / pace + 1e-6) + 1 }, (_, i) => i * pace);
   return (
     <figure>

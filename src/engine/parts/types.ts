@@ -1,6 +1,7 @@
 import type { Made } from '../compose';
 import type { Design, Kind, Part, Point } from '../design';
 import type { Disc } from '../frame';
+import type { Vec2 } from '../gear';
 import type { Effort, Joint } from '../joint';
 import type { Issue } from '../review';
 import type { Train } from '../train';
@@ -81,6 +82,14 @@ export type Field<P> = FieldBase &
     | { type: 'fact'; text: string; bad?: boolean }
   );
 
+/** A plain body of a part: an outline with holes, between two heights. Counted from its arbor, in mm. */
+export interface Body {
+  outline: Vec2[];
+  holes: Vec2[][];
+  low: number;
+  high: number;
+}
+
 /** What is known about the speeds when the efforts of a part are worked out. */
 export interface EffortContext {
   design: Design;
@@ -124,6 +133,8 @@ export interface PartSpec<P> {
   choices?: () => Record<string, readonly (string | number)[]>;
   /** Its size in the parts list. */
   size?: (part: P) => string;
+  /** Its shape for paper, DXF and STL. Left out, the discs below do. */
+  bodies?: (part: P, design: Design) => Body[];
   /** What turns, for finding clashes. Left out, one disc. Empty for something that cannot clash. */
   discs?: (part: P, at: Point) => Disc[];
   /** Moment of inertia it adds to its own body, kg·m². */

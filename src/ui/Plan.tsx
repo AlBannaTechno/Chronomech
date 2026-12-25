@@ -35,6 +35,7 @@ import {
   reach,
 } from '../engine/design';
 import { boundsOf, discsOf, lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
+import { wallsOf } from '../engine/housing';
 import { plateDistance, roundedHull } from '../engine/outline';
 import { gearTarget, type Target, targetsAt } from '../engine/target';
 import { analyse } from '../state/analysis';
@@ -384,6 +385,8 @@ export function Plan({ children }: { children?: ReactNode }) {
   const showPlate = (id: string) =>
     id === base?.id ? 0.55 : cover === 'solid' ? 0.42 : cover === 'clear' ? 0.08 : 0;
 
+  const walls = useMemo(() => wallsOf(design), [design]);
+
   return (
     <div className="pane plan">
       <svg
@@ -416,7 +419,7 @@ export function Plan({ children }: { children?: ReactNode }) {
               if (opacity === 0) return null;
               return (
                 <g key={id} className={`plate ${state(id)}`} fillOpacity={opacity}>
-                  <PlateInk plate={plate} />
+                  <PlateInk plate={plate} inner={id === walls?.plate.id ? walls.inner : undefined} />
                 </g>
               );
             }

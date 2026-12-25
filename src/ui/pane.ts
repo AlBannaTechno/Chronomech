@@ -48,9 +48,11 @@ export function usePane(bounds: Bounds, mirror = false, fitted = 0, margin = RES
   const whole = useCallback((): Eye => {
     const b = latest.current;
     const { width, height } = size;
+    // A small window keeps less free around the drawing.
+    const [beside, above] = [Math.min(margin, width * 0.12), Math.min(margin, height * 0.15)];
     const k = Math.max(
       0.01,
-      Math.min((width - margin * 2) / (b.right - b.left), (height - margin * 2) / (b.top - b.bottom)),
+      Math.min((width - beside * 2) / (b.right - b.left), (height - above * 2) / (b.top - b.bottom)),
     );
     return { x: (side * (b.left + b.right)) / 2, y: (b.top + b.bottom) / 2, k };
   }, [size, side, margin]);

@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { lyingSpan } from '../engine/compose';
 import type { Arbor, Design, Part, Plate } from '../engine/design';
+import type { Vec2 } from '../engine/gear';
 import { plateOutline, plateReach } from '../engine/outline';
 import { simulation } from '../state/simulation';
 import { PlanOf, SideOf } from './parts';
@@ -9,11 +10,12 @@ import { FILL, path } from './parts/paint';
 export { GearInk } from './parts/gear';
 export { FILL, path };
 
-export const PlateInk = memo(function PlateInk({ plate }: { plate: Plate }) {
+export const PlateInk = memo(function PlateInk({ plate, inner }: { plate: Plate; inner?: Vec2[] }) {
   const r = plateReach(plate);
   return (
     <g transform={`translate(${plate.x} ${plate.y})`}>
       <path d={path(plateOutline(plate))} fill={plate.role === 'dial' ? '#f4ede1' : FILL[plate.material]} />
+      {inner && <path d={path(inner)} fill="none" />}
       {plate.role === 'dial' &&
         Array.from({ length: 60 }, (_, i) => {
           const a = (i / 60) * 2 * Math.PI;

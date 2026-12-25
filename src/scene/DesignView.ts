@@ -14,15 +14,13 @@ import {
   type Arbor,
   type Design,
   type HandPart,
-  halfHeight,
   isMachine,
   KITS,
   type Part,
   type Plate,
   type Point,
-  partsOn,
 } from '../engine/design';
-import { boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
+import { blocksOf, boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
 import { circle, plateOutline, plateReach } from '../engine/outline';
@@ -378,7 +376,7 @@ export class DesignView {
       const { from, to } = lyingSpan(this.design, arbor);
       piece.add(rod(r, from * k, to * k, 40), steel);
       holder.add(piece.group);
-      this.buildBlocks(arbor, from, to);
+      this.buildBlocks(arbor);
     } else {
       holder.position.set(arbor.x * k, arbor.y * k, 0);
       const staff = this.staffs.find((s) => s.id === arbor.id);
@@ -398,7 +396,7 @@ export class DesignView {
   }
 
   /** Bearing blocks that carry a lying arbor on the plate below. */
-  private buildBlocks(arbor: Arbor, from: number, to: number) {
+  private buildBlocks(arbor: Arbor) {
     const { k, design } = this;
     const base = mainPlate(design);
     if (!arbor.lying || !base) return;
@@ -406,15 +404,7 @@ export class DesignView {
     const size = arbor.diameter * 2.2 * k;
     const height = (arbor.lying.z - top(base)) * k;
     if (height <= 0) return;
-    const taken = partsOn(design, arbor.id);
-    for (const [end, step] of [
-      [from, 1],
-      [to, -1],
-    ] as const) {
-      // Just beside the first part from this end.
-      let at = end + step * arbor.diameter * 0.8;
-      const blocked = () => taken.some((p) => Math.abs(p.at - at) < arbor.diameter * 0.7 + halfHeight(p));
-      for (let i = 0; i < 400 && blocked(); i++) at += step * arbor.diameter * 0.25;
+    for (const at of blocksOf(design, arbor)) {
       const block = piece.add(
         new BoxGeometry(height + size / 2, size, arbor.diameter * k),
         '#a0978d',

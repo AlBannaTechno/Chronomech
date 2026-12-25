@@ -241,10 +241,11 @@ function Run() {
         <button
           type="button"
           className="plain"
-          title={`Runs for another ${duration(clock.remaining)}`}
+          aria-label="Wind"
+          title={`Wind it up. It runs for another ${duration(clock.remaining)}`}
           onClick={() => simulation.wind()}
         >
-          <Icon name="wind" /> Wind
+          <Icon name="wind" /> <span>Wind</span>
         </button>
       )}
       {clock && (

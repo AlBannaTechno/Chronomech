@@ -54,7 +54,7 @@ import {
   partsOn,
   sameSpot,
 } from '../engine/design';
-import { lyingSpan } from '../engine/frame';
+import { lyingSpan, mainPlate } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
 import { linksOf, specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
@@ -378,6 +378,7 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
   const { shape } = plate;
   const mm = { unit: 'mm', step: kit.grid / 5 };
   const least = kit.step * 5;
+  const housed = isMachine(design) && mainPlate(design)?.id === plate.id && shape.type !== 'bridge';
   return (
     <>
       <Head
@@ -435,6 +436,13 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
           options={materials}
           onChange={(material) => change({ material })}
         />
+        {housed && (
+          <Check
+            label="Walls around it, as a housing"
+            checked={plate.walls ?? false}
+            onChange={(walls) => change({ walls })}
+          />
+        )}
       </Block>
       {plate.role === 'bridge' && <Bridged design={design} plate={plate} />}
       <Block title="Position">

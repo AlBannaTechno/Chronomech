@@ -1,19 +1,14 @@
 import { ShapeUtils, Vector2 } from 'three/webgpu';
 import { lyingSpan } from '../engine/compose';
-import {
-  type Design,
-  type GearPart,
-  type Part,
-  type Plate,
-  ringOfPlanetary,
-  wormRadius,
-} from '../engine/design';
+import { type Design, type GearPart, type Plate, ringOfPlanetary, wormRadius } from '../engine/design';
 import { escapeWheelOutline, wheelAngle } from '../engine/escapement';
 import { boreOf } from '../engine/face';
 import { bodyOf, coneOf } from '../engine/files/body';
 import { holesOf, planetPin, planetsOf } from '../engine/files/plan';
+import { bodiesOf, isBought } from '../engine/files/shape';
 import { type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
+import { wallsOf } from '../engine/housing';
 import { circle, plateOutline } from '../engine/outline';
 import { escapementSpec, senseOf } from '../engine/regulator';
 import { along, axisOf } from '../engine/space';
@@ -125,13 +120,34 @@ export class Solid {
   }
 }
 
+/** Slanted teeth turn a little further with every step up. */
+function slanted(gear: GearPart, teeth: Vec2[]): Ring[] {
+  const turn = (gear.width * Math.tan(((gear.helix ?? 0) * Math.PI) / 180)) / pitchRadius(gear);
+  const steps = turn === 0 ? 1 : Math.max(4, Math.ceil(Math.abs(turn) / 0.05));
+  return Array.from({ length: steps + 1 }, (_, i): Ring => {
+    const t = i / steps - 0.5;
+    const [c, s] = [Math.cos(t * turn), Math.sin(t * turn)];
+    return teeth.map(([x, y]) => [x * c - y * s, x * s + y * c, t * gear.width]);
+  });
+}
+
 /** A gear as one body, its middle at zero and its arbor along z. */
 export function gearSolid(gear: GearPart, arborRadius: number): Solid {
   const solid = new Solid();
   const body = bodyOf(gear, arborRadius);
   const { half, web, rim, hub, bore } = body;
   const hole = turning(circle(bore || 1, STEPS), false);
-  if (gear.type === 'internal') return solid.prism(body.teeth, body.windows, -half, half);
+  if (gear.type === 'internal') {
+    const [inside] = body.windows;
+    if (!gear.helix || !inside) return solid.prism(body.teeth, body.windows, -half, half);
+    const outer = turning(body.teeth, true);
+    const rings = slanted(gear, turning(inside, false));
+    solid.wall(at(outer, -half), at(outer, half));
+    for (const [i, upper] of rings.entries()) if (i > 0) solid.wall(rings[i - 1] as Ring, upper);
+    solid.cap(at(outer, -half), [rings[0] as Ring], false);
+    solid.cap(at(outer, half), [rings.at(-1) as Ring], true);
+    return solid;
+  }
   if (gear.type === 'worm') return wormSolid(solid, gear, hole);
   const teeth = turning(body.teeth, true);
 
@@ -150,17 +166,8 @@ export function gearSolid(gear: GearPart, arborRadius: number): Solid {
     return new Solid().add(solid, ([x, y, z]) => [x, -y, -z]);
   }
 
-  // Slanted teeth turn a little further with every step up.
-  const turn =
-    gear.type === 'helical'
-      ? (gear.width * Math.tan(((gear.helix ?? 0) * Math.PI) / 180)) / pitchRadius(gear)
-      : 0;
-  const steps = turn === 0 ? 1 : Math.max(4, Math.ceil(Math.abs(turn) / 0.05));
-  const levels = Array.from({ length: steps + 1 }, (_, i): Ring => {
-    const t = i / steps - 0.5;
-    const [c, s] = [Math.cos(-t * turn), Math.sin(-t * turn)];
-    return teeth.map(([x, y]) => [x * c - y * s, x * s + y * c, t * gear.width]);
-  });
+  const levels = slanted(gear, teeth);
+  const steps = levels.length - 1;
   for (const [i, upper] of levels.entries()) if (i > 0) solid.wall(levels[i - 1] as Ring, upper);
   const [low, high] = [levels[0] as Ring, levels[steps] as Ring];
   solid.wall(at(hole, -half), at(hole, half));
@@ -221,14 +228,16 @@ export const plateSolid = (plate: Plate, staffs: Staff[]): Solid =>
     plate.thickness,
   );
 
-/** What the model for the printer leaves out, because it is bought or bent and not cut. */
-export const LEFT_OUT: ReadonlySet<Part['kind']> = new Set(['motor', 'brake', 'spring', 'weight', 'hand']);
-
 /** All plates, arbors and gears in their places. Heights are those of the design. */
 export function designSolid(design: Design, train: Train): Solid {
   const all = new Solid();
   const staffs = staffsOf(design);
   for (const p of design.plates) all.add(plateSolid(p, staffs), ([x, y, z]) => [x + p.x, y + p.y, z + p.z]);
+  const walls = wallsOf(design);
+  if (walls) {
+    const { plate, outer, inner, low, high } = walls;
+    all.add(new Solid().prism(outer, [inner], low, high), ([x, y, z]) => [x + plate.x, y + plate.y, z]);
+  }
   for (const arbor of design.arbors) {
     const staff = staffs.find((s) => s.id === arbor.id);
     const span = arbor.lying ? lyingSpan(design, arbor) : staff;
@@ -282,6 +291,9 @@ export function designSolid(design: Design, train: Train): Solid {
         part.width * 0.85,
       );
       place(part.arborId, part.at, out, carrier);
+    } else if (!isBought(part)) {
+      for (const { outline, holes, low, high } of bodiesOf(design, part))
+        place(part.arborId, 0, turn, new Solid().prism(outline, holes, low, high));
     }
   }
   return all;

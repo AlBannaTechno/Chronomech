@@ -99,6 +99,7 @@ function checked(value: unknown): Design {
     number(p, 'thickness', what, [1e-4, FAR]);
     choice(p, 'role', what, ['plate', 'bridge', 'dial']);
     choice(p, 'material', what, Object.keys(MATERIALS));
+    if (p.walls !== undefined && typeof p.walls !== 'boolean') return fail(`${what} has no proper walls.`);
     const shape = isObject(p.shape) ? p.shape : fail(`${what} has no shape.`);
     choice(shape, 'type', what, ['round', 'rect', 'bridge']);
     for (const key of shape.type === 'rect' ? ['width', 'height'] : ['radius'])

@@ -10,11 +10,7 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
   const plates = design.plates.filter((p) => p.role === 'plate').sort((p, q) => top(p) - top(q));
   const parts = [...design.parts].filter((p) => p.kind !== 'hand').sort((p, q) => p.at - q.at);
   return (
-    <svg
-      className="sketch"
-      viewBox={`${b.left - w * 0.04} ${-b.top - h * 0.04} ${w * 1.08} ${h * 1.08}`}
-      aria-hidden="true"
-    >
+    <svg viewBox={`${b.left - w * 0.04} ${-b.top - h * 0.04} ${w * 1.08} ${h * 1.08}`} aria-hidden="true">
       <g className="ink" transform="scale(1 -1)">
         {plates.slice(0, 1).map((p) => (
           <g key={p.id} className="plate" fillOpacity={0.4}>

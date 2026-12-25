@@ -1,7 +1,8 @@
 import { Fragment, type PointerEvent, useMemo, useState } from 'react';
 import { updateArbor, updatePart, updatePlate } from '../engine/compose';
 import { type Design, KITS, type Plate, type Point, reach } from '../engine/design';
-import { rangeOf, top } from '../engine/frame';
+import { mainPlate, rangeOf, top } from '../engine/frame';
+import { wallCuts } from '../engine/housing';
 import { type Beam, type Column, heightsOf, unfold } from '../engine/unfold';
 import { analyse } from '../state/analysis';
 import { press } from '../state/press';
@@ -107,6 +108,8 @@ export function Section() {
   const visible = (p: Plate) => !(cover === 'hidden' && p.role !== 'plate');
   const selected = selection.length === 1 ? selection[0] : undefined;
 
+  const base = mainPlate(design);
+
   return (
     <div className="pane section">
       <svg
@@ -163,6 +166,23 @@ export function Section() {
               </g>
             );
           })}
+        {base &&
+          visible(base) &&
+          wallCuts(design, sheet.bands).map((w) => (
+            <g key={`wall ${w.from}`} data-id={base.id} className={`plate ${state(base.id)}`}>
+              {[FILL[base.material], undefined].map((fill) => (
+                <rect
+                  key={fill ?? 'cut'}
+                  className={fill ? undefined : 'cut'}
+                  x={x(w.from)}
+                  y={y(w.high)}
+                  width={(w.to - w.from) * eye.k}
+                  height={(w.high - w.low) * eye.k}
+                  fill={fill}
+                />
+              ))}
+            </g>
+          ))}
         {sheet.columns.map((c) => (
           <ColumnInk key={c.staff.id} design={design} column={c} pane={pane} state={state} />
         ))}
@@ -170,7 +190,8 @@ export function Section() {
           <BeamInk key={b.arbor.id} design={design} beam={b} pane={pane} state={state} />
         ))}
         {selected && <Selected design={design} pane={pane} id={selected} columns={sheet.columns} />}
-        {names(sheet.columns, eye.k).map(({ column, text, row }) => {
+        {/* A low window leaves the names to the pointer. */}
+        {(pane.size.height < 170 ? [] : names(sheet.columns, eye.k)).map(({ column, text, row }) => {
           const p = project({ x: column.x, y: range.low });
           return (
             <text
@@ -218,7 +239,9 @@ function names(columns: Column[], k: number) {
     seen.push(column);
     const text = column.staff.name.replace(/(?<=\D) arbor$/i, '');
     const half = text.length * 3.2 + 4;
-    const row = column.x * k - half < (ends[0] as number) ? 1 : 0;
+    const row = ends.findIndex((end) => column.x * k - half >= end);
+    // Without room in both rows it goes without. Pointing at it still says its name.
+    if (row < 0) return [];
     ends[row] = column.x * k + half;
     return [{ column, text, row }];
   });

@@ -1,6 +1,7 @@
 import { type Design, halfHeight, type Part, reach, wormRadius } from '../design';
 import { rangeOf, type Staff, top } from '../frame';
 import { PINION, pitchRadius, type Vec2 } from '../gear';
+import { wallCuts } from '../housing';
 import type { Train } from '../train';
 import { type Column, heightsOf, type Unfolded, unfold, widthOf } from '../unfold';
 import { line, type Mark } from './drawing';
@@ -51,6 +52,11 @@ export function sectionMarks(
       }
       start = Math.max(start, b);
     }
+  }
+
+  for (const { from, to, low, high } of wallCuts(design, sheet.bands)) {
+    box('PLATES', rect(from, to, low, high), '#fdfaf5', 1.4);
+    marks.push(hatched(from, to, low, high, hatch, weight * 0.6));
   }
 
   const stands: SectionDrawing['stands'] = [];

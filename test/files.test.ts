@@ -193,7 +193,7 @@ describe('stl', () => {
       for (const profile of ['watch', 'involute'] as const)
         for (const teeth of [6, 15, 33, 97])
           for (const spokes of [0, 5]) {
-            const helix = type === 'helical' ? 20 : undefined;
+            const helix = type === 'helical' || (type === 'internal' && spokes > 0) ? 20 : undefined;
             const own = type === 'spur' ? profile : 'involute';
             const gear = {
               ...base,

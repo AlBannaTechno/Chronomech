@@ -73,25 +73,27 @@ export function Ribbon() {
           Find gears
         </button>
       </fieldset>
-      <fieldset>
+      <fieldset className="quiet-names">
         <legend>While moving</legend>
         <button
           type="button"
-          title="Stop at grid lines, at round angles and in line with other arbors"
+          aria-label="Snap"
+          title="Snap: stop at grid lines, at round angles and in line with other arbors"
           aria-pressed={snap}
           onClick={() => set({ snap: !snap })}
         >
           <Icon name="snap" />
-          Snap
+          <span>Snap</span>
         </button>
         <button
           type="button"
-          title="An arbor takes along everything that it drives"
+          aria-label="Train follows"
+          title="Train follows: an arbor takes along everything that it drives"
           aria-pressed={follow}
           onClick={() => set({ follow: !follow })}
         >
           <Icon name="follow" />
-          Train follows
+          <span>Train follows</span>
         </button>
       </fieldset>
     </nav>

@@ -53,6 +53,19 @@ export function floorOf(design: Design): number {
   return plate ? top(plate) : 0;
 }
 
+/** Where the two blocks stand that carry a lying arbor: beside the first part from each end. */
+export function blocksOf(design: Design, arbor: Arbor): [number, number] {
+  const { from, to } = lyingSpan(design, arbor);
+  const parts = partsOn(design, arbor.id);
+  const beside = (end: number, step: number) => {
+    let at = end + step * arbor.diameter * 0.8;
+    const blocked = () => parts.some((p) => Math.abs(p.at - at) < arbor.diameter * 0.7 + halfHeight(p));
+    for (let i = 0; i < 400 && blocked(); i++) at += step * arbor.diameter * 0.25;
+    return at;
+  };
+  return [beside(from, 1), beside(to, -1)];
+}
+
 /** Ends of a lying arbor, along itself. */
 export function lyingSpan(design: Design, arbor: Arbor): { from: number; to: number } {
   const kit = KITS[design.kind];

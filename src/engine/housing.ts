@@ -54,6 +54,22 @@ export function wallsOf(design: Design): Walls | null {
   };
 }
 
+/** Where a section along the train cuts through the walls: at both ends of their plate. */
+export function wallCuts(
+  design: Design,
+  bands: { plate: Plate; from: number; to: number }[],
+): { from: number; to: number; low: number; high: number }[] {
+  const walls = wallsOf(design);
+  const own = bands.filter((b) => b.plate.id === walls?.plate.id);
+  if (!walls || own.length === 0) return [];
+  const { thickness, low, high } = walls;
+  const [from, to] = [Math.min(...own.map((b) => b.from)), Math.max(...own.map((b) => b.to))];
+  return [
+    { from, to: from + thickness, low, high },
+    { from: to - thickness, to, low, high },
+  ];
+}
+
 /** Parts that stand in the way of the walls. */
 export function wallClashes(design: Design): string[] {
   const walls = wallsOf(design);
