@@ -16,7 +16,9 @@ function press(id: string, key: string) {
   simulation.push(id, key);
 }
 
-function Buttons({ part }: { part: Part }) {
+/** The buttons of a part, as things are right now. */
+export function ActButtons({ part }: { part: Part }) {
+  useStore((s) => s.readings);
   const { buttons } = simulation.actsOf(part.id);
   if (buttons.length === 0) return null;
   return (
@@ -45,7 +47,7 @@ export function Acts({ design, part }: { design: Design; part: Part }) {
           {r.text}
         </Fact>
       ))}
-      <Buttons part={part} />
+      <ActButtons part={part} />
     </>
   );
 }
@@ -73,17 +75,23 @@ function Reseat({ design, part }: { design: Design; part: Part }) {
 }
 const PLACED = ['per', 'faces', 'width', 'size', 'edge', 'length', 'distance', 'direction', 'radius'];
 
-/** The buttons of all parts that are operated while the design runs, with the name of each. */
-export function ActControls({ design }: { design: Design }) {
+/** The name of a part, and what it shows right now. */
+export function ActName({ part }: { part: Part }) {
   useStore((s) => s.readings);
-  const found = design.parts.filter((p) => simulation.actsOf(p.id).buttons.length > 0);
-  return found.map((part) => (
-    <fieldset key={part.id} className="switch">
-      <legend>
-        {part.name}
-        {simulation.actsOf(part.id).reads.map((r) => `: ${r.text}`)}
-      </legend>
-      <Buttons part={part} />
-    </fieldset>
-  ));
+  return [part.name, ...simulation.actsOf(part.id).reads.map((r) => r.text)].join(': ');
+}
+
+/** The parts with buttons but without a switch, with the name of each. */
+export function ActControls({ parts }: { parts: Part[] }) {
+  useStore((s) => s.readings);
+  return parts
+    .filter((p) => simulation.actsOf(p.id).buttons.length > 0)
+    .map((part) => (
+      <fieldset key={part.id} className="switch">
+        <legend>
+          <ActName part={part} />
+        </legend>
+        <ActButtons part={part} />
+      </fieldset>
+    ));
 }

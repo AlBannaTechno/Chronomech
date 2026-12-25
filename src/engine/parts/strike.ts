@@ -178,7 +178,7 @@ export const strike: SpecOf<'strike'> = {
       return [
         {
           label: 'Struck last',
-          text: said === null ? 'Nothing yet' : `${said} o’clock`,
+          text: said === null ? 'Has not struck yet' : `${said} o’clock`,
           bad: p.counts === 'wheel' && said !== null && said !== hour && (memory.time ?? -1) < 0,
         },
       ];

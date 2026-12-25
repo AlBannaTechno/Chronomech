@@ -137,7 +137,7 @@ export const repeater: SpecOf<'repeater'> = {
               ...(memory.quarter ? [says(memory.quarter, 'quarter')] : []),
               ...(memory.minute ? [says(memory.minute, 'minute')] : []),
             ].join(', ')
-          : 'Nothing yet',
+          : 'Has not been asked yet',
       },
     ],
   },

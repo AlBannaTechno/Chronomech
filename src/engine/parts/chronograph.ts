@@ -501,7 +501,7 @@ export const chronograph: SpecOf<'chronograph'> = {
       return next;
     },
     buttons: (_, memory) => [
-      { key: 'start', label: memory.on ? 'Stop' : 'Start' },
+      { key: 'start', label: memory.on ? 'Stop timing' : 'Start timing' },
       // It cannot be set to zero while it runs, because the wheel with columns holds the hammer back.
       { key: 'reset', label: 'Back to zero', off: Boolean(memory.on) || !memory.sum },
     ],

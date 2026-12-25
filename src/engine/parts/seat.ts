@@ -52,6 +52,7 @@ export function onRightArbor(
       `${p.name} needs an arbor that turns ${NAMES[every]}. This one takes ${lasting(period)}.${better ? ` ${better.name} is right.` : ' No arbor does that yet.'}`,
       p.id,
     );
+    return;
   }
   if (train.way(p.arborId) * (p.faces === 'up' ? -1 : 1) < 0)
     say('error', `${p.name} runs backwards. One more gear in between turns it around.`, p.id);

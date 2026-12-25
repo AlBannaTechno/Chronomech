@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import { updatePart } from '../../engine/compose';
 import type { Design, Part } from '../../engine/design';
 import { specOf } from '../../engine/parts';
 import type { Change, Field } from '../../engine/parts/types';
 import { useStore } from '../../state/store';
 import { Check, Fact, NumberField, SelectField } from '../Fields';
-import { ActControls } from './Acts';
+import { ActButtons, ActControls, ActName } from './Acts';
 
 type Line = Field<Part>;
 const isSwitch = (f: Line) => f.type === 'choice' && f.switch === true;
@@ -55,8 +56,8 @@ function Lines({ design, part, lines }: { design: Design; part: Part; lines: Lin
 }
 
 /** Buttons side by side, for something that is switched while the design runs. */
-function Switch(props: { design: Design; part: Part; field: Line; name: string }) {
-  const { design, part, field, name } = props;
+function Switch(props: { design: Design; part: Part; field: Line; name: ReactNode; children?: ReactNode }) {
+  const { design, part, field, name, children } = props;
   const { edit, selection } = useStore();
   if (field.type !== 'choice') return null;
   return (
@@ -79,6 +80,7 @@ function Switch(props: { design: Design; part: Part; field: Line; name: string }
           </button>
         ))}
       </div>
+      {children}
     </fieldset>
   );
 }
@@ -92,9 +94,11 @@ export function Controls({ design }: { design: Design }) {
   return (
     <section>
       <h2>Controls</h2>
-      <ActControls design={design} />
+      <ActControls parts={design.parts.filter((p) => !found.some((f) => f.part === p))} />
       {found.map(({ part, field }) => (
-        <Switch key={`${part.id} ${field.label}`} {...{ design, part, field }} name={part.name} />
+        <Switch key={`${part.id} ${field.label}`} {...{ design, part, field }} name={<ActName part={part} />}>
+          <ActButtons part={part} />
+        </Switch>
       ))}
       <p className="none">While it runs, a click on the part does the same.</p>
     </section>

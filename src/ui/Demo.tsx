@@ -84,14 +84,14 @@ function Moving({ demo }: { demo: Shown }) {
         const before = shown;
         shown = (shown + dt) % press.every;
         const key = press.keys.find(([at]) => before < at && shown >= at)?.[1];
-        if (key) own.push(design.parts.at(-1)?.id ?? '', key);
+        for (const p of key ? design.parts : []) if (show?.includes(p.name)) own.push(p.id, key as string);
       }
       if (ink.current) pose(ink.current, own);
       if (!still) request = requestAnimationFrame(loop);
     };
     request = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(request);
-  }, [design, pace, wind, press]);
+  }, [design, pace, wind, press, show]);
 
   const parts = design.parts
     .filter((p) => !show || show.includes(p.name))

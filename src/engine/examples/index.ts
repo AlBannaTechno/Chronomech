@@ -33,7 +33,7 @@ export const EXAMPLES: Example[] = [
   example('moon', 'Moon, small seconds and power reserve', moonWatch),
   example('tourbillon', 'The balance turns around once a minute', tourbillon),
   example('chronograph', 'A stopwatch with two buttons, over the wheels', chronographWatch),
-  example('calendar', 'It knows how long every month is', calendarWatch),
+  example('calendar', 'It knows how long every month is. Turn it over to read it', calendarWatch),
   example('clock', 'A falling weight and a one-second pendulum', wallClock),
   example('table', 'A mainspring, a short pendulum, the moon and the date', tableClock),
   example('chimes', 'Five bells play the quarters, then it strikes', chimingClock),

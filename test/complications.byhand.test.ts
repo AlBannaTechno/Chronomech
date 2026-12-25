@@ -106,7 +106,7 @@ describe('by hand', () => {
     h.selected = undefined;
     const alarm = h.tool('alarm', 0, 0);
     h.set(alarm, 'Goes off at, hour', 10);
-    h.set(alarm, 'Goes off at, minute', 10);
+    h.set(alarm, 'Goes off at, minute', 30);
     same(h, 'alarm');
   });
 });

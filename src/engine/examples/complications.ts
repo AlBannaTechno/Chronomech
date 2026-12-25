@@ -26,6 +26,7 @@ export function calendarWatch(): Design {
   );
   d.part('perpetual', pipe, undefined, { year: 2028, month: 2, day: 28 });
   d.part('crown', barrel);
+  // Worn, it never stops, so that the calendar is never lost.
   d.part('rotor', centre);
   return d.design;
 }
@@ -39,6 +40,6 @@ export function chimingClock(): Design {
 
 export function alarmClock(): Design {
   const d = shelfClock('Alarm clock');
-  d.part('alarm', d.idOf('Hour pipe'), undefined, { hour: 10, minute: 10 });
+  d.part('alarm', d.idOf('Hour pipe'), undefined, { hour: 10, minute: 30 });
   return d.design;
 }

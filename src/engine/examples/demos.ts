@@ -1,5 +1,6 @@
 import { addHand, addMotionWork, addPlate, updatePart } from '../compose';
 import type { Design, Kind, Part } from '../design';
+import { Train } from '../train';
 import { Drawing } from './drawing';
 import { EXAMPLES } from './index';
 
@@ -8,11 +9,11 @@ export interface Demo {
   design: Design;
   /** Names of the only parts to draw. Left out, all of them. */
   show?: string[];
-  /** Seconds of the mechanism for each second that passes. */
+  /** Seconds of the mechanism for each second that passes. Below zero it turns the other way. */
   pace?: number;
   /** Draws the plates too. */
   frame?: boolean;
-  /** Presses buttons of its last part, over and over: seconds after the start, and which. */
+  /** Presses buttons of the part that it shows, over and over: seconds after the start, and which. */
   press?: { every: number; keys: [at: number, key: string][] };
   /** Keeps winding the mainspring. */
   wind?: boolean;
@@ -25,15 +26,21 @@ const lying = (d: Drawing, y = 0) => d.lie(d.arbor(0, y, `Arbor ${y}`), 0, 60);
 /** One part on an arbor of its own. */
 const alone = (kind: Part['kind'], on: Kind = 'machine', lies = false, pace = 1): Demo => {
   const d = start(on);
-  d.part(kind, lies ? lying(d) : d.arbor(0, 0, 'Arbor'));
-  return { design: d.design, pace };
+  const id = d.part(kind, lies ? lying(d) : d.arbor(0, 0, 'Arbor'));
+  if (new Train(d.design).mechanisms.length > 0) return { design: d.design, pace };
+  // Nothing turns an arbor without a gear, so it gets one that is not drawn.
+  const part = d.design.parts.find((p) => p.id === id) as Part;
+  d.on(part.arborId, 'Unseen', 12, on === 'large' ? 20 : 0.1);
+  // What is read has to go clockwise.
+  const way = 'faces' in part && part.faces === 'up' ? -1 : 1;
+  return { design: d.design, show: [part.name], pace: way * pace };
 };
 
 /** The same with settings of its own. */
 const doing = (kind: Part['kind'], on: Kind, pace: number, patch: object): Demo => {
-  const { design } = alone(kind, on, false, pace);
-  const last = design.parts.at(-1);
-  return { design: last ? updatePart(design, last.id, patch) : design, pace };
+  const made = alone(kind, on, false, pace);
+  const own = made.design.parts.find((p) => p.kind === kind);
+  return own ? { ...made, design: updatePart(made.design, own.id, patch) } : made;
 };
 
 /** A part that turns an arbor or is turned by it, with a pair of gears that shows how. */
@@ -163,7 +170,7 @@ const DEMOS: Record<string, () => Demo> = {
   moon: () => alone('moon', 'watch', false, 15),
   reserve: () => from('moon', ['Power reserve'], 6000),
   chronograph: () => ({
-    ...alone('chronograph', 'watch'),
+    ...alone('chronograph', 'clock'),
     press: {
       every: 14,
       keys: [
