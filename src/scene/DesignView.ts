@@ -25,7 +25,8 @@ import {
 import { blocksOf, boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
-import { circle, plateOutline, plateReach } from '../engine/outline';
+import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
+import { offCentre } from '../engine/parts/hand';
 import { axisOf } from '../engine/space';
 import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
@@ -164,14 +165,27 @@ export class DesignView {
     if (plate.role === 'dial') {
       const radius = plateReach(plate) * k;
       const faces = this.design.parts.find((p): p is HandPart => p.kind === 'hand')?.faces ?? 'up';
-      piece.add(extrude(outline, [circle(radius * 0.05, 48)], 0, thick, edge), '#ece3d4', 0.55, 0);
-      const ring = hourRing(radius * 0.05, radius * 0.985, this.design.kind === 'watch');
+      const windows = windowsOf(this.design, plate).map((w) => w.map(([x, y]): Vec2 => [x * k, y * k]));
+      const holes = [circle(radius * 0.05, 48), ...windows];
+      piece.add(extrude(outline, holes, 0, thick, edge), '#ece3d4', 0.55, 0);
+      const side = faces === 'down' ? -1 : 1;
+      const read = windows.map((w) => w.map(([x, y]): Vec2 => [side * x, y]));
+      const ring = hourRing(radius * 0.05, radius * 0.985, this.design.kind === 'watch', read);
       if (faces === 'down') ring.rotation.y = Math.PI;
       ring.receiveShadow = true;
       ring.position.z = faces === 'down' ? -0.1 : thick + 0.1;
       piece.group.add(ring);
       if (this.design.kind === 'watch') {
-        const marks = piece.add(hourMarks(radius * 0.985), STEEL, 0.3);
+        const small = this.design.parts.flatMap((p) => {
+          const arbor = this.design.arbors.find((a) => a.id === p.arborId);
+          if (!arbor || !(p.kind === 'reserve' || (p.kind === 'hand' && offCentre(this.design, p))))
+            return [];
+          return [{ x: side * (arbor.x - plate.x) * k, y: (arbor.y - plate.y) * k, r: p.length * 1.16 * k }];
+        });
+        const taken = ([x, y]: Vec2) =>
+          small.some((s) => Math.hypot(s.x - x, s.y - y) < s.r) ||
+          read.some((loop) => loop.some(([u, v]) => Math.hypot(u - x, v - y) < radius * 0.13));
+        const marks = piece.add(hourMarks(radius * 0.985, taken), STEEL, 0.3);
         if (faces === 'down') marks.rotation.y = Math.PI;
         marks.position.z = ring.position.z;
       }

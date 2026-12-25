@@ -95,6 +95,16 @@ export const TOOLS: ToolEntry[] = [
     ...{ kinds: [...TIMED, 'large'], usual: TIMED, words: 'second hand sweep' },
     text: 'A hand on the arbor that turns once a minute',
   },
+  {
+    ...{ tool: 'day', label: '24-hour hand', icon: 'hands', shelf: 'Dial and displays' },
+    ...{ kinds: TIMED, words: 'second time zone gmt day night hand' },
+    text: 'A hand for an arbor that turns once a day',
+  },
+  {
+    ...{ tool: 'tourbillon', label: 'Tourbillon', icon: 'tourbillon', shelf: 'Timekeeping' },
+    ...{ kinds: ['watch'], words: 'cage carriage flying escapement balance rotating' },
+    text: 'The whole escapement in a cage, on the arbor that turns once a minute. Softens a spring that is too strong for it',
+  },
   ...(Object.entries(PARTS) as [Tool, { tool?: PartTool }][]).flatMap(([kind, { tool }]) =>
     tool ? [{ ...tool, tool: kind, icon: (tool.icon ?? kind) as IconName }] : [],
   ),

@@ -45,3 +45,14 @@ export const facePath = (g: GearPart, bore: number) =>
  */
 export const geared = (start: number, ...bodies: [id: string, times: number][]) =>
   [start, ...bodies.flat()].join(' ');
+
+/** The spring of a balance, whose inner end turns with it while the outer one is held. */
+export const hairspring = (radius: number, turned: number): string => {
+  const breathe = 1 - 0.05 * Math.sin(turned);
+  return Array.from({ length: 220 }, (_, i) => {
+    const t = i / 219;
+    const r = radius * (0.14 + 0.86 * t * (1 - (1 - breathe) * 4 * (1 - t)));
+    const a = turned * (1 - t) + t * 7 * 2 * Math.PI;
+    return `${i === 0 ? 'M' : 'L'}${(r * Math.cos(a)).toFixed(3)} ${(r * Math.sin(a)).toFixed(3)}`;
+  }).join('');
+};

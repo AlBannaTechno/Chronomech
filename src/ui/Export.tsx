@@ -7,6 +7,7 @@ import { EXTENSION, fileName, toFile } from '../engine/files/file';
 import { partsList, plain, toCsv } from '../engine/files/parts';
 import { gearMarks, isFlat, planMarks, plateMarks } from '../engine/files/plan';
 import { weighed } from '../engine/files/sheet';
+import { windowsOf } from '../engine/outline';
 import { designSolid, gearSolid, plateSolid, toStl } from '../scene/print';
 import { analyse } from '../state/analysis';
 import {
@@ -38,7 +39,7 @@ function saveDxf(design: Design, what: string, flipped: boolean) {
   const marks = gear
     ? gearMarks(gear, boreOf(design, gear.arborId), { x: 0, y: 0 }, 0, pen)
     : plate
-      ? plateMarks({ ...plate }, staffs, pen)
+      ? plateMarks(plate, staffs, pen, 'solid', windowsOf(design, plate))
       : placed(planMarks(design, train, pen, flipped), { x: 0, y: 0, scale: 1, mirror: flipped });
   const name = [design.name, (gear ?? plate)?.name].filter(Boolean).join(', ');
   return deliver(`${fileName(name)}.dxf`, toDxf(marks), 'application/dxf');
@@ -58,7 +59,7 @@ function saveStl(design: Design, what: string) {
   const solid = gear
     ? gearSolid(gear, boreOf(design, gear.arborId))
     : plate
-      ? plateSolid(plate, staffs)
+      ? plateSolid(plate, staffs, windowsOf(design, plate))
       : designSolid(design, train);
   const name = [design.name, (gear ?? plate)?.name].filter(Boolean).join(', ');
   return deliver(`${fileName(name)}.stl`, toStl(solid, name), 'model/stl');

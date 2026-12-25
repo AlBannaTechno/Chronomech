@@ -147,7 +147,7 @@ export function staffsOf(design: Design): Staff[] {
     const { lever, balance } = escapementPoints(e);
     const thin = home.diameter * 0.7;
     const half = e.width / 2;
-    if (e.type === 'lever') {
+    if (e.type === 'lever' && !e.fixedTeeth) {
       list.push({
         ...{ id: `${e.id}/lever`, name: 'Lever', owner: e.id, diameter: thin, hold: 'pivots', empty: false },
         ...{ x: home.x + lever.x, y: home.y + lever.y, low: e.at - half, high: e.at + half },
@@ -190,7 +190,10 @@ export function staffsOf(design: Design): Staff[] {
         above && !rides && (s.hold !== 'post' || !below) ? above.z + above.thickness * 0.75 : s.high + stub,
       );
     // Nothing but the arbors of the hands comes through a dial.
-    const dial = design.plates.find((p) => p.role === 'dial' && p.z >= s.high && plateDistance(p, s) < 0);
+    const shown = partsOn(design, s.id).some((p) => 'faces' in p && p.faces === 'down');
+    const dial = shown
+      ? undefined
+      : design.plates.find((p) => p.role === 'dial' && p.z >= s.high && plateDistance(p, s) < 0);
     const end = dial && own.to === undefined ? Math.min(to, dial.z - kit.gap / 4) : to;
     const bearings = rides ? [] : over.filter((p) => p.z < end && top(p) > from).sort((a, b) => a.z - b.z);
     return { ...s, from, to: end, bearings };

@@ -16,8 +16,8 @@ import { boreOf, faceOf } from '../face';
 import { mainPlate, type Staff, staffsOf, top } from '../frame';
 import { gearOutline, pitchRadius, ringOutline, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../gear';
 import { wallsOf } from '../housing';
-import { capsule, circle, plateDistance, plateOutline, spokeWindows } from '../outline';
-import { balanceRim, escapementPoints, escapementSpec, senseOf } from '../regulator';
+import { capsule, circle, plateDistance, plateOutline, spokeWindows, windowsOf } from '../outline';
+import { balanceRim, cageOf, escapementPoints, escapementSpec, senseOf } from '../regulator';
 import type { Train } from '../train';
 import { type Layer, line, type Mark, set } from './drawing';
 import { bodiesOf, isBought } from './shape';
@@ -69,6 +69,7 @@ export function plateMarks(
   staffs: Staff[],
   pen: Pen,
   lines: 'solid' | 'dashed' = 'solid',
+  windows: Vec2[][] = [],
 ): Mark[] {
   const layer: Layer = plate.role === 'dial' ? 'DIAL' : plate.role === 'bridge' ? 'BRIDGES' : 'PLATES';
   const { weight, filled } = pen;
@@ -76,7 +77,12 @@ export function plateMarks(
   const dashed = lines === 'dashed';
   return [
     {
-      ...{ type: 'path', layer, loops: [outline], weight: weight * (dashed ? 1 : 1.6) },
+      ...{
+        type: 'path',
+        layer,
+        loops: [outline, ...windows.map((w) => set(w, plate.x, plate.y))],
+        weight: weight * (dashed ? 1 : 1.6),
+      },
       ...(dashed ? { dash: [weight * 26, weight * 12] } : {}),
       fill: filled && !dashed ? (plate.role === 'dial' ? TINT.dial : TINT.plate) : undefined,
     },
@@ -124,6 +130,7 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
   const over: Mark[] = [];
   const add = (low: number, high: number, marks: Mark[]) => items.push({ z: flipped ? -low : high, marks });
   for (const plate of design.plates) {
+    const cut = windowsOf(design, plate);
     // What lies over the wheels is only outlined, so that they stay visible.
     const covers = plate.id !== base?.id && (flipped ? plate.z < (base?.z ?? 0) : plate.z > (base?.z ?? 0));
     if (plate.id === base?.id) {
@@ -135,8 +142,8 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
           marks: [{ type: 'path', layer: 'PLATES', loops: [inner], weight }],
         });
     }
-    if (covers) over.push(...plateMarks(plate, staffs, pen, filled ? 'dashed' : 'solid'));
-    else add(plate.z, top(plate), plateMarks(plate, staffs, pen));
+    if (covers) over.push(...plateMarks(plate, staffs, pen, filled ? 'dashed' : 'solid', cut));
+    else add(plate.z, top(plate), plateMarks(plate, staffs, pen, 'solid', cut));
   }
   for (const part of design.parts) {
     const arbor = design.arbors.find((a) => a.id === part.arborId);
@@ -259,7 +266,10 @@ function sideMarks(part: Part, pen: Pen): Mark[] {
 }
 
 /** Everything else that stands upright, seen from above. */
-function partMarks(design: Design, train: Train, part: Part, at: Point, pen: Pen): Mark[] {
+function partMarks(design: Design, train: Train, part: Part, home: Point, pen: Pen): Mark[] {
+  // In a tourbillon the balance is in the middle, and the escape wheel beside it.
+  const aside = part.kind === 'escapement' ? cageOf(part)?.wheel : undefined;
+  const at = aside ? { x: home.x + aside.x, y: home.y + aside.y } : home;
   const { weight, filled } = pen;
   const fill = filled ? TINT.gear : undefined;
   const area = (layer: Layer, ...loops: Vec2[][]): Mark => ({ type: 'path', layer, loops, weight, fill });
@@ -363,9 +373,9 @@ function partMarks(design: Design, train: Train, part: Part, at: Point, pen: Pen
 
 function handMarks(hand: Extract<Part, { kind: 'hand' }>, at: Point, pen: Pen): Mark[] {
   const l = hand.length;
-  const w = l * { hour: 0.045, minute: 0.026, second: 0.009 }[hand.shows];
+  const w = l * { hour: 0.045, minute: 0.026, second: 0.009, day: 0.02 }[hand.shows];
   // Ten past ten, as every maker shows a watch.
-  const angle = { hour: 54, minute: -60, second: 150 }[hand.shows] * DEG;
+  const angle = { hour: 54, minute: -60, second: 150, day: -150 }[hand.shows] * DEG;
   const outline: Vec2[] = [
     [w * 0.7, -l * 0.16],
     [w, l * 0.72],

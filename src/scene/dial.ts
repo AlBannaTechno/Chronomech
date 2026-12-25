@@ -4,10 +4,15 @@ import {
   CanvasTexture,
   Mesh,
   MeshStandardNodeMaterial,
+  Path,
   RingGeometry,
+  Shape,
+  ShapeGeometry,
   SRGBColorSpace,
+  Vector2,
 } from 'three/webgpu';
 import type { Vec2 } from '../engine/gear';
+import { circle as round } from '../engine/outline';
 import { awake } from './awake';
 import { shared } from './shared';
 import { extrude, merged } from './solids';
@@ -21,7 +26,7 @@ const TAU = Math.PI * 2;
 type Draw = (g: CanvasRenderingContext2D, mm: number) => void;
 
 /** A flat printed ring. The picture is drawn in millimetres around the middle of the ring. */
-function printed(inner: number, outer: number, pixels: number, draw: Draw) {
+function printed(inner: number, outer: number, pixels: number, draw: Draw, shape?: BufferGeometry) {
   const canvas = document.createElement('canvas');
   canvas.width = pixels;
   canvas.height = pixels;
@@ -47,7 +52,7 @@ function printed(inner: number, outer: number, pixels: number, draw: Draw) {
   // The numerals need the typeface, which may still be on its way.
   document.fonts.load(`500 40px ${FONT}`).then(paint, () => {});
   const material = new MeshStandardNodeMaterial({ map: texture, roughness: 0.55, metalness: 0 });
-  const mesh = new Mesh(new RingGeometry(inner, outer, 128, 1), material);
+  const mesh = new Mesh(shape ?? new RingGeometry(inner, outer, 128, 1), material);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -72,14 +77,57 @@ function circle(g: CanvasRenderingContext2D, r: number, width: number) {
 
 const rings = new Map<string, Mesh>();
 
+/** A printed disc with openings of any shape. */
+function pierced(inner: number, outer: number, windows: Vec2[][]) {
+  const points = (loop: Vec2[]) => loop.map(([x, y]) => new Vector2(x, y));
+  const shape = new Shape(points(round(outer, 160)));
+  for (const loop of [round(inner, 48), ...windows]) shape.holes.push(new Path(points(loop)));
+  const geometry = new ShapeGeometry(shape);
+  const at = geometry.getAttribute('position');
+  const uv = new Float32Array(at.count * 2);
+  for (let i = 0; i < at.count; i++) {
+    uv[2 * i] = at.getX(i) / (2 * outer) + 0.5;
+    uv[2 * i + 1] = at.getY(i) / (2 * outer) + 0.5;
+  }
+  geometry.setAttribute('uv', new BufferAttribute(uv, 2));
+  return geometry;
+}
+
+/** The days of the month around a ring. The first one stands in the window, which is `at` degrees from x. */
+export function dayRing(inner: number, outer: number, middle: number, days: number, at: number) {
+  return printed(inner, outer, 2048, (g, mm) => {
+    g.font = `500 ${outer * 0.125 * mm}px ${FONT}`;
+    for (let i = 0; i < days; i++) {
+      // The canvas counts down the page, so angles go the other way.
+      const a = (at * TAU) / 360 - (i / days) * TAU;
+      g.save();
+      g.rotate(-a);
+      g.translate(middle * mm, 0);
+      g.rotate((at * TAU) / 360);
+      g.fillText(String(i + 1), 0, 0);
+      g.restore();
+    }
+  });
+}
+
+/** A small scale around a hand that has a place of its own on the dial. */
+export function smallRing(outer: number, count: number, long: number) {
+  return printed(outer * 0.04, outer, 512, (g, mm) => {
+    circle(g, outer * 0.97 * mm, 0.35 * mm);
+    circle(g, outer * 0.86 * mm, 0.35 * mm);
+    ticks(g, count, outer * 0.86 * mm, outer * 0.97 * mm, 0.4 * mm);
+    ticks(g, count / long, outer * 0.72 * mm, outer * 0.97 * mm, 0.9 * mm);
+  });
+}
+
 /** The printed face of a dial: a minute track, and Roman numerals unless it gets marks of metal. */
-export function hourRing(inner: number, outer: number, plain: boolean): Mesh {
-  const key = [inner, outer, plain].join();
+export function hourRing(inner: number, outer: number, plain: boolean, windows: Vec2[][] = []): Mesh {
+  const key = JSON.stringify([inner, outer, plain, windows]);
   const known = rings.get(key);
   // The picture is worth keeping, because it takes longer to paint than everything else on a dial.
   if (known) return new Mesh(known.geometry, known.material);
   if (rings.size > 8) rings.clear();
-  const made = printed(inner, outer, 2048, (g, mm) => {
+  const draw: Draw = (g, mm) => {
     const band = outer - inner;
     const rail = outer - band * (plain ? 0.05 : 0.09);
     const low = rail - band * (plain ? 0.045 : 0.07);
@@ -97,34 +145,48 @@ export function hourRing(inner: number, outer: number, plain: boolean): Mesh {
       g.fillText(numeral, 0, 0);
       g.restore();
     });
-  });
+  };
+  const made = printed(
+    inner,
+    outer,
+    2048,
+    draw,
+    windows.length > 0 ? pierced(inner, outer, windows) : undefined,
+  );
   rings.set(key, made);
   return new Mesh(made.geometry, made.material);
 }
 
-/** Marks of metal for the hours, set on the dial. The one at twelve is double. Their feet are at zero. */
-export const hourMarks = (outer: number) =>
-  shared(['hours', outer], () => {
+/**
+ * Marks of metal for the hours, set on the dial. The one at twelve is double. Their feet are at zero. Those
+ * where something else is shown are left out.
+ */
+export const hourMarks = (outer: number, taken: (at: Vec2) => boolean) => {
+  const place = (i: number, r: number): Vec2 => {
+    const a = (i / 12) * TAU;
+    return [r * Math.sin(a), r * Math.cos(a)];
+  };
+  const free = Array.from({ length: 12 }, (_, i) => i).filter(
+    (i) => ![0.7, 0.78, 0.86].some((r) => taken(place(i, outer * r))),
+  );
+  return shared(['hours', outer, free.join()], () => {
     const [from, to, half, high] = [outer * 0.7, outer * 0.86, outer * 0.017, outer * 0.022];
-    const bar = (x: number) =>
-      extrude(
-        [
-          [x - half, from],
-          [x + half, from],
-          [x + half, to],
-          [x - half, to],
-        ],
-        [],
-        0,
-        high,
-        half * 0.45,
-      );
+    const bar = (x: number) => {
+      const outline: Vec2[] = [
+        [x - half, from],
+        [x + half, from],
+        [x + half, to],
+        [x - half, to],
+      ];
+      return extrude(outline, [], 0, high, half * 0.45);
+    };
     return merged(
-      Array.from({ length: 12 }, (_, i) =>
-        i === 0 ? [bar(-half * 1.5), bar(half * 1.5)] : [bar(0)],
-      ).flatMap((bars, i) => bars.map((b) => b.rotateZ((-i / 12) * TAU))),
+      free.flatMap((i) =>
+        (i === 0 ? [bar(-half * 1.5), bar(half * 1.5)] : [bar(0)]).map((b) => b.rotateZ((-i / 12) * TAU)),
+      ),
     );
   });
+};
 
 /** A hand with a ridge along its middle, so that one side is always a little lighter than the other. */
 export const needle = (length: number, width: number, tail: number, thick: number) =>

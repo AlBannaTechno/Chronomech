@@ -46,7 +46,7 @@ export function workOf(design: Design, train: Train): Work[] {
     const e = escapementFor(design, train, root.id);
     if (!e) return [];
     const one = train.carry([{ arborId: e.arborId, torque: 1 }], root.id);
-    return one ? [{ mechanism, flow: one, faster: 0, stronger: fullPull(train, e) }] : [];
+    return one ? [{ mechanism, flow: one, faster: 0, stronger: fullPull(train, e, true) }] : [];
   });
 }
 

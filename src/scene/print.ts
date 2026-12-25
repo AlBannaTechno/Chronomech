@@ -9,8 +9,8 @@ import { bodiesOf, isBought } from '../engine/files/shape';
 import { type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
 import { wallsOf } from '../engine/housing';
-import { circle, plateOutline } from '../engine/outline';
-import { escapementSpec, senseOf } from '../engine/regulator';
+import { circle, plateOutline, windowsOf } from '../engine/outline';
+import { cageOf, escapementSpec, senseOf } from '../engine/regulator';
 import { along, axisOf } from '../engine/space';
 import { hand, type Train } from '../engine/train';
 
@@ -220,10 +220,13 @@ function wormSolid(solid: Solid, gear: GearPart, hole: Vec2[]): Solid {
 }
 
 /** A plate or bridge with its bearing holes, its underside at zero. */
-export const plateSolid = (plate: Plate, staffs: Staff[]): Solid =>
+export const plateSolid = (plate: Plate, staffs: Staff[], windows: Vec2[][] = []): Solid =>
   new Solid().prism(
     plateOutline(plate),
-    holesOf(plate, staffs).map((h) => circle(h.r, 48).map(([x, y]): Vec2 => [x + h.x, y + h.y])),
+    [
+      ...holesOf(plate, staffs).map((h) => circle(h.r, 48).map(([x, y]): Vec2 => [x + h.x, y + h.y])),
+      ...windows,
+    ],
     0,
     plate.thickness,
   );
@@ -232,7 +235,8 @@ export const plateSolid = (plate: Plate, staffs: Staff[]): Solid =>
 export function designSolid(design: Design, train: Train): Solid {
   const all = new Solid();
   const staffs = staffsOf(design);
-  for (const p of design.plates) all.add(plateSolid(p, staffs), ([x, y, z]) => [x + p.x, y + p.y, z + p.z]);
+  for (const p of design.plates)
+    all.add(plateSolid(p, staffs, windowsOf(design, p)), ([x, y, z]) => [x + p.x, y + p.y, z + p.z]);
   const walls = wallsOf(design);
   if (walls) {
     const { plate, outer, inner, low, high } = walls;
@@ -259,7 +263,7 @@ export function designSolid(design: Design, train: Train): Solid {
         -part.width / 2,
         part.width / 2,
       );
-      place(part.arborId, part.at, wheelAngle(spec, 0, way), wheel);
+      place(part.arborId, part.at, wheelAngle(spec, 0, way), wheel, cageOf(part)?.wheel);
     } else if (part.kind === 'planetary') {
       const { sun, ring, planets, orbit, out } = planetsOf(train, part);
       const pin = planetPin(part);

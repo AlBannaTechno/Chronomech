@@ -8,6 +8,7 @@ import {
   emptyDesign,
   type GearPart,
   type GearType,
+  type HandPart,
   halfHeight,
   isGear,
   isMachine,
@@ -41,9 +42,9 @@ import {
 } from './frame';
 import { PINION, pitchRadius, rootRadius, STANDARD_PRESSURE_ANGLE } from './gear';
 import { plateDistance, plateReach } from './outline';
-import { inLineWithIt, linksOf, relinked, specOf } from './parts';
+import { inLineWithIt, linksOf, PARTS, relinked, specOf } from './parts';
 import { bulk, sizeOf, tidy } from './parts/size';
-import { escapementPoints } from './regulator';
+import { cageOf, escapementPoints, storesOf, tooFar, usualSwing } from './regulator';
 import { cutsPlate, lyingDistance, type Solid, solidOf, solidsOf, solidsTouch } from './solids';
 import { add, along, axisOf, closest, dot, length, sub } from './space';
 import { type Link, type Node, Train } from './train';
@@ -100,7 +101,12 @@ export function freeHeight(
   // A thin wheel is met by a longer pinion, which needs room above the plate as well.
   const under = profile === 'watch' && width <= wheel * 1.5 ? Math.max(0, (pinion - width) / 2) : 0;
   const start = least + gap + under;
-  const steps = [start, ...others.map((d) => d.high + gap), ...plates.map((p) => top(p) + gap)]
+  const steps = [
+    start,
+    ...others.map((d) => d.high + gap),
+    ...plates.map((p) => top(p) + gap),
+    ...staffs.map((s) => s.to + gap),
+  ]
     .filter((z) => z >= start - 1e-9)
     .sort((a, b) => a - b);
   const free = steps.find((low) => {
@@ -115,7 +121,7 @@ export function freeHeight(
   return tidy((free ?? steps.at(-1) ?? start) + width / 2);
 }
 
-/** Motors and loads stand on top of everything else, outside the plates. */
+/** Motors, loads and what winds a watch stand on top of everything else, outside the plates. */
 const outsiders = (design: Design) =>
   design.parts.filter(
     (p) => specOf(p).outside === true && p.at > floorOf(design) && !arborOf(design, p.arborId).lying,
@@ -146,9 +152,9 @@ export function motionWorkOf(design: Design): { parts: Set<string>; arbors: Set<
 
 /** What lies in front of the front plate: the dial, the hands and their wheels, when they are read from above. */
 function frontOfPlate(design: Design): Set<string> {
-  if (!design.parts.some((p) => p.kind === 'hand' && p.faces === 'up')) return new Set();
+  if (!design.parts.some((p) => 'faces' in p && p.faces === 'up')) return new Set();
   const { parts } = motionWorkOf(design);
-  for (const p of design.parts) if (p.kind === 'hand') parts.add(p.id);
+  for (const p of design.parts) if ('faces' in p) parts.add(p.id);
   return parts;
 }
 
@@ -183,7 +189,10 @@ export function raise(design: Design, from: number, by: number, stay = new Set<s
     parts: design.parts.map((p) => {
       if (stay.has(p.id) || arborOf(design, p.arborId).lying) return p;
       const next = { ...p, at: lifted.has(p.id) ? tidy(p.at + by) : p.at };
-      if (next.kind === 'escapement' && next.balanceAt >= from) next.balanceAt = tidy(next.balanceAt + by);
+      // A cage goes up as a whole.
+      const rises =
+        next.kind === 'escapement' && (next.fixedTeeth ? lifted.has(p.id) : next.balanceAt >= from);
+      if (next.kind === 'escapement' && rises) next.balanceAt = tidy(next.balanceAt + by);
       return next;
     }),
   };
@@ -278,9 +287,17 @@ export function makeRoom(design: Design, ids: string[], before?: Design): Design
 /** Puts motors and loads that are in the way of something back on top. */
 function settleOutside(design: Design): Design {
   let next = design;
-  for (const p of design.parts) {
+  // A rotor swings over everything, so it comes last and is in nobody's way.
+  const late = (p: Part) => Number(p.kind === 'rotor');
+  for (const p of [...design.parts].sort((a, b) => late(a) - late(b))) {
     const arbor = arborOf(next, p.arborId);
     if (!specOf(p).outside || arbor.lying) continue;
+    const { settle } = specOf(p);
+    if (settle) {
+      const moved = settle(p, next);
+      if (moved !== p) next = { ...next, parts: next.parts.map((q) => (q.id === p.id ? moved : q)) };
+      continue;
+    }
     const disc = discOf(p, arbor);
     const blocked =
       solidPlates(next).some(
@@ -291,11 +308,15 @@ function settleOutside(design: Design): Design {
           ((q.z > floorOf(next) - 1e-6 && p.at > floorOf(next)) || disc.high > q.z),
       ) ||
       discsOf(next).some(
-        (d) => d.partId !== p.id && overlap(d, disc) > 0 && (d.staffId === p.arborId || cover(d, disc)),
+        (d) =>
+          d.partId !== p.id &&
+          (p.kind === 'rotor' || next.parts.find((q) => q.id === d.partId)?.kind !== 'rotor') &&
+          overlap(d, disc) > 0 &&
+          (d.staffId === p.arborId || cover(d, disc)),
       );
     if (!blocked) continue;
     const at = outside(
-      without(next, (q) => q.id === p.id),
+      without(next, (q) => q.id === p.id || q.kind === 'rotor'),
       arbor,
       reach(p),
       halfHeight(p),
@@ -393,7 +414,7 @@ const lift = (design: Design, by: number): Design => ({
 });
 
 /** The side that is read, and where the next thing on that side can go. */
-function frontOf(design: Design): { side: 'up' | 'down'; start: number } {
+export function frontOf(design: Design): { side: 'up' | 'down'; start: number } {
   const { gap } = KITS[design.kind];
   const plate = mainPlate(design);
   const discs = discsOf(design);
@@ -436,15 +457,27 @@ function feetFor(design: Design, points: Point[], z: number): Point[] {
   spots.sort((a, b) => a.score - b.score);
   // Staffs that belong to another bridge have to stay beside this one.
   const foreign = staffsOf(design).filter((s) => s.high > z && points.every((p) => !sameSpot(p, s)));
-  const clear = (list: Point[]) => {
+  // The cage of a tourbillon is there to be seen, so nothing covers more than its edge if that can be helped.
+  const cages = design.parts.flatMap((p) => {
+    const cage = p.kind === 'escapement' ? cageOf(p) : null;
+    return cage ? [{ ...arborOf(design, p.arborId), radius: cage.radius * 0.8 }] : [];
+  });
+  const clear = (list: Point[], open: boolean) => {
     const trial = { x: 0, y: 0, shape: { type: 'bridge', points: list, radius: kit.bridge.radius } } as Plate;
-    return foreign.every((s) => plateDistance(trial, s) > s.diameter);
+    return (
+      foreign.every((s) => plateDistance(trial, s) > s.diameter) &&
+      (!open || cages.every((c) => plateDistance(trial, c) > c.radius))
+    );
   };
-  for (const s of spots) {
-    if (feet.length === 2) break;
-    if (feet.every((f) => apart(f, s.p) > kit.bridge.radius * 3.2) && clear([...points, ...feet, s.p]))
-      feet.push(s.p);
-  }
+  for (const open of cages.length > 0 ? [true, false] : [false])
+    for (const s of spots) {
+      if (feet.length === 2 || (!open && cages.length > 0 && feet.length > 0)) break;
+      if (
+        feet.every((f) => apart(f, s.p) > kit.bridge.radius * 3.2) &&
+        clear([...points, ...feet, s.p], open)
+      )
+        feet.push(s.p);
+    }
   if (feet.length === 0 && spots[0]) feet.push(spots[0].p);
   return feet.length > 0 ? feet : [polar(middle, kit.bridge.radius * 3, 90)];
 }
@@ -1185,7 +1218,7 @@ export function linkedTo(design: Design, arborId: string): Set<string> {
 }
 
 /** Height for something bulky: outside the plates, on the end of the arbor that no other one is in line with. */
-function outside(design: Design, arbor: Arbor, radius: number, half: number): number {
+export function outside(design: Design, arbor: Arbor, radius: number, half: number): number {
   const { gap } = KITS[design.kind];
   // A part that joins two arbors has its own at the lower end and the other at the upper one.
   const middle = (id: string) =>
@@ -1363,7 +1396,12 @@ export function addWeight(design: Design, arborId: string): Made {
 /** Escape wheel, lever and balance, turned to where there is room for them. */
 export function addEscapement(design: Design, arborId: string): Made {
   const train = linkedTo(design, arborId);
-  const base = without(design, (p) => p.kind === 'escapement' && train.has(p.arborId));
+  const caged = design.parts.some((p) => p.kind === 'escapement' && p.arborId === arborId && p.fixedTeeth);
+  const base = {
+    ...without(design, (p) => p.kind === 'escapement' && train.has(p.arborId)),
+    // Without its cage the arbor goes up to a bridge again.
+    arbors: design.arbors.map((a) => (caged && a.id === arborId ? { ...a, hold: 'pivots' as const } : a)),
+  };
   const small = design.kind === 'watch';
   const size = bulk(design);
   const width = small ? 0.25 : 2.5 * size;
@@ -1377,6 +1415,49 @@ export function addEscapement(design: Design, arborId: string): Made {
   part.at = insideHeight(base, arborOf(base, arborId), part.radius, width, arborId);
   const made = addPart(base, 'Escapement', arborId, { ...part, ...seatOf(base, arborId, part) });
   return { ...made, design: makeRoom(made.design, [made.id]) };
+}
+
+/**
+ * A tourbillon: the whole escapement in a cage that its arbor carries around once a minute. It stands on the
+ * main plate alone, so that nothing hides it.
+ */
+export function addTourbillon(design: Design, arborId: string): Made {
+  const train = linkedTo(design, arborId);
+  const base = without(design, (p) => p.kind === 'escapement' && train.has(p.arborId));
+  const u = design.kind === 'watch' ? 1 : 10;
+  const part: Fresh<'escapement'> = {
+    ...{ kind: 'escapement', at: 0, type: 'lever', width: 0.25 * u, teeth: 20, radius: 0.9 * u },
+    ...{ direction: 0, balanceDirection: 50, hz: 4, balanceRadius: 2.7 * u, balanceAt: 0.75 * u },
+    ...{ pendulum: 248.2, bob: 26, fixedTeeth: 96, rollTeeth: 8 },
+  };
+  const { low, high, radius } = cageOf(part as EscapementPart) as NonNullable<ReturnType<typeof cageOf>>;
+  const middle = insideHeight(base, arborOf(base, arborId), radius, high - low, arborId);
+  const at = tidy(middle - (high + low) / 2);
+  const post = {
+    ...base,
+    arbors: base.arbors.map((a) =>
+      a.id === arborId && a.hold === 'pivots' && !a.lying ? { ...a, hold: 'post' as const } : a,
+    ),
+  };
+  const made = addPart(post, 'Tourbillon', arborId, { ...part, at, balanceAt: tidy(at + 0.75 * u) });
+  return { ...made, design: softened(makeRoom(made.design, [made.id]), made.id) };
+}
+
+/** Takes torque out of the mainsprings until the small balance of a cage no longer swings too far. */
+function softened(design: Design, id: string): Design {
+  let next = design;
+  for (let i = 0; i < 40; i++) {
+    const train = new Train(next);
+    const e = next.parts.find((p) => p.id === id) as EscapementPart;
+    const springs = storesOf(train, e.arborId).filter((s) => s.kind === 'spring');
+    if (springs.length === 0 || !tooFar(e, usualSwing(train, e))) return next;
+    const ids = new Set(springs.map((s) => s.id));
+    const parts = next.parts.map((p) =>
+      p.kind === 'spring' && ids.has(p.id) ? { ...p, torque: Number((p.torque * 0.8).toPrecision(2)) } : p,
+    );
+    next = { ...next, parts };
+  }
+  return next;
 }
 
 /** Where the lever and the balance have most room. */
@@ -1421,7 +1502,7 @@ function seatOf(design: Design, arborId: string, part: Fresh<'escapement'>): Par
 function settleBalance(design: Design, ids: string[]): Design {
   let next = design;
   for (const e of design.parts) {
-    if (e.kind !== 'escapement' || e.type !== 'lever' || ids.includes(e.id)) continue;
+    if (e.kind !== 'escapement' || e.type !== 'lever' || e.fixedTeeth || ids.includes(e.id)) continue;
     const bodies = solidsOf(next);
     const own = bodies.filter((s) => s.id === e.id && s.arborId !== e.arborId);
     const fresh = bodies.filter((s) => ids.includes(s.id));
@@ -1456,19 +1537,25 @@ function dialRadius(design: Design): number {
   return dial ? plateReach(dial) : KITS[design.kind].plate.radius;
 }
 
-export function addHand(design: Design, arborId: string, shows: 'hour' | 'minute' | 'second'): Made {
+export function addHand(design: Design, arborId: string, shows: HandPart['shows']): Made {
   const { side, start } = frontOf(design);
   const size = design.kind === 'watch' ? 1 : 10 * bulk(design);
-  const step = { hour: 0.45, minute: 0.8, second: 1.15 }[shows] * size;
-  const long = { hour: 0.55, minute: 0.82, second: 0.86 }[shows];
+  const step = { day: 0.25, hour: 0.45, minute: 0.8, second: 1.15 }[shows] * size;
+  const long = { day: 0.7, hour: 0.55, minute: 0.82, second: 0.86 }[shows];
   const base = without(design, (p) => p.kind === 'hand' && p.shows === shows);
-  const label = { hour: 'Hour hand', minute: 'Minute hand', second: 'Seconds hand' }[shows];
+  const label = { day: '24-hour hand', hour: 'Hour hand', minute: 'Minute hand', second: 'Seconds hand' }[
+    shows
+  ];
   const dial = design.plates.find((p) => p.role === 'dial');
   const face = dial ? (side === 'down' ? dial.z : top(dial)) : start;
   // Off the middle of the dial it has to be shorter, so that it stays on it.
   const off = dial ? apart(dial, arborOf(design, arborId)) : 0;
+  const reach = dialRadius(design);
+  const room = (reach - off) * long;
+  // Its ring of marks leaves the middle free for the other hands.
+  const small = Math.max(off - 0.17 * reach, 0.25 * reach) / 1.16;
   return addPart(base, label, arborId, {
-    ...{ kind: 'hand', shows, faces: side, length: tidy((dialRadius(design) - off) * long) },
+    ...{ kind: 'hand', shows, faces: side, length: tidy(off > 0.1 * reach ? Math.min(room, small) : room) },
     at: tidy(side === 'down' ? face - step : face + step),
   });
 }
@@ -1487,7 +1574,9 @@ export function addMotionWork(design: Design, arborId: string): Made {
   // Wheels, hands and dial from an earlier time make way.
   const old = motionWorkOf(design);
   const seconds = design.parts.find((p) => p.kind === 'hand' && p.shows === 'second');
-  const kept = without(design, (p) => p.kind === 'hand' || old.parts.has(p.id));
+  // What hangs behind the dial is moved by the hour pipe, so it comes back once that is there again.
+  const shown = design.parts.filter((p) => p.kind !== 'hand' && 'faces' in p && old.arbors.has(p.arborId));
+  const kept = without(design, (p) => p.kind === 'hand' || old.parts.has(p.id) || shown.includes(p));
   let next: Design = {
     ...kept,
     plates: kept.plates.filter((p) => p.role !== 'dial'),
@@ -1539,6 +1628,12 @@ export function addMotionWork(design: Design, arborId: string): Made {
   next = addHand(next, pipe.id, 'hour').design;
   next = addHand(next, arborId, 'minute').design;
   if (seconds) next = addHand(next, seconds.arborId, 'second').design;
+  for (const p of shown) {
+    const again = PARTS[p.kind].add?.(next, pipe.id);
+    if (!again) continue;
+    const { id: _id, at: _at, arborId: _arborId, ...same } = p;
+    next = updatePart(again.design, again.id, same);
+  }
   return { design: next, id };
 }
 

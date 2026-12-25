@@ -1,4 +1,12 @@
-import { addArbor, addHand, addMotionWork, gearSpot, type Made, placeGear } from '../engine/compose';
+import {
+  addArbor,
+  addHand,
+  addMotionWork,
+  addTourbillon,
+  gearSpot,
+  type Made,
+  placeGear,
+} from '../engine/compose';
 import { arborOf, type Design, type Part, type Point } from '../engine/design';
 import { PARTS } from '../engine/parts';
 import type { Load } from '../engine/target';
@@ -16,6 +24,8 @@ type Adder = {
 /** What a tool puts on an arbor, if it does. */
 export function adderOf(tool: Tool): Adder | undefined {
   if (tool === 'hands') return { load: 'gear', add: addMotionWork };
+  if (tool === 'day') return { load: 'hand', add: (d, arborId) => addHand(d, arborId, 'day') };
+  if (tool === 'tourbillon') return { load: 'escapement', add: addTourbillon };
   if (tool === 'seconds') return { load: 'hand', add: (d, arborId) => addHand(d, arborId, 'second') };
   if (!(tool in PARTS)) return undefined;
   const { add, join, refuse, tool: entry } = PARTS[tool as Part['kind']];

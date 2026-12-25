@@ -6,6 +6,8 @@ import { cam } from './cam';
 import { chain } from './chain';
 import { clutch } from './clutch';
 import { crank } from './crank';
+import { crown } from './crown';
+import { date } from './date';
 import { differential } from './differential';
 import { escapement } from './escapement';
 import { flywheel } from './flywheel';
@@ -14,9 +16,12 @@ import { gear } from './gear';
 import { geneva } from './geneva';
 import { hand } from './hand';
 import { millstone } from './millstone';
+import { moon } from './moon';
 import { motor } from './motor';
 import { planetary } from './planetary';
 import { rack } from './rack';
+import { reserve } from './reserve';
+import { rotor } from './rotor';
 import { sails } from './sails';
 import { shifter } from './shifter';
 import { slider } from './slider';
@@ -36,6 +41,7 @@ export const PARTS: { [K in Part['kind']]: SpecOf<K> } = {
   ...{ motor, crank, spring, weight, brake, escapement, hand },
   ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
+  ...{ crown, rotor, date, moon, reserve },
 };
 
 /** The spec that belongs to a part. The kind of the part ties the two together, which the types cannot say. */

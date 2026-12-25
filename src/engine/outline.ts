@@ -1,5 +1,6 @@
-import type { Plate, Point } from './design';
+import type { Design, Plate, Point } from './design';
 import type { Vec2 } from './gear';
+import { specOf } from './parts';
 
 const TAU = Math.PI * 2;
 
@@ -125,4 +126,17 @@ export function plateReach({ shape }: Plate): number {
   if (shape.type === 'round') return shape.radius;
   if (shape.type === 'rect') return Math.hypot(shape.width, shape.height) / 2;
   return Math.max(...shape.points.map((p) => Math.hypot(p.x, p.y))) + shape.radius;
+}
+
+/** Openings in a dial, counted from its own x and y. Other plates have none. */
+export function windowsOf(design: Design, dial: Plate): Vec2[][] {
+  if (dial.role !== 'dial') return [];
+  return design.parts.flatMap((part) => {
+    const arbor = design.arbors.find((a) => a.id === part.arborId);
+    const mirror = 'faces' in part && part.faces === 'down' ? -1 : 1;
+    if (!arbor || arbor.lying) return [];
+    return (specOf(part).windows?.(part) ?? []).map((w) =>
+      w.map(([x, y]): Vec2 => [arbor.x - dial.x + mirror * x, arbor.y - dial.y + y]),
+    );
+  });
 }

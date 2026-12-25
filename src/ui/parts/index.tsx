@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { type Design, type Part, spanOn } from '../../engine/design';
 import { specOf } from '../../engine/parts';
+import { date, moon, reserve } from './calendar';
 import { clutch, differential, flywheel, freewheel, shifter } from './coupling';
 import type { CutProps, Drawing } from './drawing';
 import { escapement } from './escapement';
@@ -11,6 +12,7 @@ import { brake } from './load';
 import { cam, geneva, rack, slider } from './motions';
 import { planetary } from './planetary';
 import { crank, motor, spring, weight } from './power';
+import { crown, rotor } from './winding';
 import { belt, chain } from './wrapped';
 
 /** How each kind of part looks on the drawings. */
@@ -19,6 +21,7 @@ export const DRAWINGS: { [K in Part['kind']]: Drawing<Extract<Part, { kind: K }>
   ...{ motor, crank, spring, weight, brake, escapement, hand },
   ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
+  ...{ crown, rotor, date, moon, reserve },
 };
 export const drawingOf = (part: Part) => DRAWINGS[part.kind] as unknown as Drawing<Part>;
 

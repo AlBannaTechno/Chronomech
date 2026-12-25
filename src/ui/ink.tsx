@@ -2,26 +2,46 @@ import { memo } from 'react';
 import { lyingSpan } from '../engine/compose';
 import type { Arbor, Design, Part, Plate } from '../engine/design';
 import type { Vec2 } from '../engine/gear';
-import { plateOutline, plateReach } from '../engine/outline';
+import { plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { crankPose } from '../engine/parts/steam';
 import { simulation } from '../state/simulation';
 import { drawingOf, PlanOf, SideOf } from './parts';
-import { FILL, path } from './parts/paint';
+import { FILL, hairspring, path } from './parts/paint';
 
 export { GearInk } from './parts/gear';
 export { FILL, path };
 
-export const PlateInk = memo(function PlateInk({ plate, inner }: { plate: Plate; inner?: Vec2[] }) {
+export const PlateInk = memo(function PlateInk({
+  plate,
+  design,
+  inner,
+}: {
+  plate: Plate;
+  design?: Design;
+  inner?: Vec2[];
+}) {
   const r = plateReach(plate);
+  const windows = design && plate.role === 'dial' ? windowsOf(design, plate) : [];
+  // Marks that would run over an opening are left out.
+  const open = (x: number, y: number) =>
+    windows.some((w) => {
+      const [xs, ys] = [w.map((p) => p[0]), w.map((p) => p[1])];
+      return x > Math.min(...xs) && x < Math.max(...xs) && y > Math.min(...ys) && y < Math.max(...ys);
+    });
   return (
     <g transform={`translate(${plate.x} ${plate.y})`}>
-      <path d={path(plateOutline(plate))} fill={plate.role === 'dial' ? '#f4ede1' : FILL[plate.material]} />
+      <path
+        d={path(plateOutline(plate), ...windows)}
+        fill={plate.role === 'dial' ? '#f4ede1' : FILL[plate.material]}
+        fillRule="evenodd"
+      />
       {inner && <path d={path(inner)} fill="none" />}
       {plate.role === 'dial' &&
         Array.from({ length: 60 }, (_, i) => {
           const a = (i / 60) * 2 * Math.PI;
           const from = r * (i % 5 === 0 ? 0.84 : 0.93);
           const [c, s] = [Math.cos(a), Math.sin(a)];
+          if (open(from * c, from * s)) return null;
           return (
             <line
               key={i}
@@ -111,6 +131,15 @@ export function pose(root: Element) {
       drawingOf(part).live?.(part, what, design, bodies),
     );
     if (place) e.setAttribute('transform', place);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-motion]')) {
+    const [id = '', name = ''] = (e.dataset.motion ?? '').split(' ');
+    const angle = simulation.motionOf(id)[name];
+    if (angle !== undefined) turn(e, angle);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-hairspring]')) {
+    const [id = '', arborId = '', radius] = (e.dataset.hairspring ?? '').split(' ');
+    e.setAttribute('d', hairspring(Number(radius), simulation.action({ id, arborId }).balance));
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-hand]')) {
     const [shows, arbor, faces] = (e.dataset.hand ?? '').split(' ') as ['hour', string, 'up' | 'down'];
