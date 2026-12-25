@@ -20,10 +20,14 @@ import {
   tell,
   useFiles,
 } from '../state/files';
+import { copyLink, copyText, linkTo } from '../state/share';
 import { useStore } from '../state/store';
 import { FileFrame } from './FileFrame';
 import { Icon } from './Icon';
+import { OpenWindow, pasted } from './Open';
 import { Sheet } from './Sheet';
+import { VideoWindow } from './Video';
+import './share.css';
 
 /** Lines of a drawing at real size, mm. A watch needs finer ones than a gearbox. */
 const LINES = { watch: 0.03, clock: 0.12, machine: 0.15, large: 2 } as const;
@@ -104,6 +108,7 @@ export function Files() {
       },
       { signal },
     );
+    window.addEventListener('paste', pasted, { signal });
     return () => cleanup.abort();
   }, []);
 
@@ -112,6 +117,8 @@ export function Files() {
       {open === 'files' && <Choices />}
       {open === 'parts' && <PartsList />}
       {open === 'sheet' && <Sheet />}
+      {open === 'video' && <VideoWindow />}
+      {open === 'open' && <OpenWindow />}
       {shown && <ByHand key={shown.name} {...shown} />}
       {over && (
         <div className="drop">
@@ -176,6 +183,8 @@ function Choices() {
     <FileFrame title="Files">
       <div className="scroll">
         <div className="choices">
+          <h2>Share</h2>
+          <ShareList design={design} />
           <h2>The design</h2>
           <ul>
             <Choice
@@ -207,12 +216,6 @@ function Choices() {
               text="Every part with its size, material and mass, equal ones counted. Also for a spreadsheet."
               act="Show"
               onAct={() => show('parts')}
-            />
-            <Choice
-              name="Picture"
-              text="The 3D view as it stands now, as a PNG with twice the dots."
-              act="Save"
-              onAct={() => void savePicture(design)}
             />
           </ul>
           <h2>For other programs</h2>
@@ -246,11 +249,69 @@ function Choices() {
   );
 }
 
+/** What can be passed on to anybody. A link where links work, and a code to paste where they do not. */
+function ShareList({ design }: { design: Design }) {
+  const [ready, setReady] = useState<Awaited<ReturnType<typeof linkTo>> | null>(null);
+  // Made beforehand, because some browsers only copy in the same moment as the click.
+  useEffect(() => {
+    let current = true;
+    void linkTo(design).then((made) => current && setReady(made));
+    return () => {
+      current = false;
+    };
+  }, [design]);
+  const link = ready?.kind !== 'code';
+  return (
+    <>
+      <ul>
+        <Choice
+          name={link ? 'Copy a link' : 'Copy a code'}
+          text={
+            link
+              ? 'The whole design is inside the link. Whoever opens it can look at it, run it, and change a copy of their own. Nobody needs an account.'
+              : 'The whole design as a line of letters. Your friend pastes it on the start page, under "Open a file or a code".'
+          }
+          act="Copy"
+          first
+          onAct={() => void (ready ? copyText(ready.text, ready.kind) : copyLink(design))}
+        />
+        <Choice
+          name="Make a video"
+          text="The 3D model while it runs, for a chat, a post or a talk."
+          act="Choose…"
+          onAct={() => show('video')}
+        />
+        <Choice
+          name="Picture"
+          text="The 3D view as it stands now, as a PNG with twice the dots."
+          act="Save"
+          onAct={() => void savePicture(design)}
+        />
+      </ul>
+      {ready?.kind === 'link' && (
+        <details className="more-ways">
+          <summary>More</summary>
+          <ul>
+            <Choice
+              name="Copy a code"
+              text='If a chat breaks the link, send this line of letters. It is pasted on the start page, under "Open a file or a code".'
+              act="Copy"
+              onAct={() => void copyText(ready.code, 'code')}
+            />
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 function Choice(props: {
   name: string;
   text: string;
   act: string;
   title?: string;
+  /** The one that most people come for. */
+  first?: boolean;
   onAct: () => void;
   children?: ReactNode;
 }) {
@@ -263,7 +324,7 @@ function Choice(props: {
       {props.children}
       <button
         type="button"
-        className="act"
+        className={props.first ? 'main' : 'act'}
         title={props.title}
         aria-label={`${props.name}: ${props.act}`}
         onClick={props.onAct}
@@ -372,10 +433,15 @@ function PartsList() {
   );
 }
 
-/** Where the page may not save files, their text can still be copied. */
-function ByHand({ name, text }: { name: string; text: string }) {
+/** Where the page may not save files or use the clipboard, the text can still be copied. */
+function ByHand({ name, text, what }: { name: string; text: string; what?: string }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!what) return;
+    area.current?.focus();
+    area.current?.select();
+  }, [what]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -390,10 +456,16 @@ function ByHand({ name, text }: { name: string; text: string }) {
       <section aria-label={name}>
         <h2>{name}</h2>
         <p>
-          This page may not save files on your computer. Copy the text, paste it into an empty text file and
-          give that file the name above.
+          {what
+            ? `This page may not use the clipboard by itself. The ${what} is selected already: press Ctrl or Cmd C, or hold it down and choose Copy.`
+            : 'This page may not save files on your computer. Copy the text, paste it into an empty text file and give that file the name above.'}
         </p>
-        <textarea ref={area} readOnly value={text} aria-label="Content of the file" />
+        <textarea
+          ref={area}
+          readOnly
+          value={text}
+          aria-label={what ? `The ${what}` : 'Content of the file'}
+        />
         <p className="acts-line">
           <button type="button" className="main" onClick={() => void copy()}>
             {copied ? 'Copied' : 'Copy'}

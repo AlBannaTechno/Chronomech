@@ -36,6 +36,7 @@ export function Model() {
         if (!current) return;
         setStatus('ready');
         camera.take = () => viewport.picture();
+        camera.film = (film) => viewport.shoot(film);
       },
       (error: unknown) => {
         console.error(error);
@@ -45,6 +46,7 @@ export function Model() {
     return () => {
       current = false;
       camera.take = null;
+      camera.film = null;
       viewport.dispose();
     };
   }, [forceWebGL]);

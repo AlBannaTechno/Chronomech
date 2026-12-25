@@ -12,9 +12,11 @@ const WHOLE = new Set(['teeth', 'sun', 'planet', 'planets', 'spokes', 'step', 'm
 const FAR = 1e6;
 const MOST = 5000;
 
-export function toFile(design: Design): string {
+/** A design as text. A file is set out to be read, a link is as short as it can be. */
+export function toFile(design: Design, indent = 2): string {
   const { id: _id, ...rest } = design;
-  return `${JSON.stringify({ format: FORMAT, version: VERSION, design: rest }, null, 2)}\n`;
+  const text = JSON.stringify({ format: FORMAT, version: VERSION, design: rest }, null, indent);
+  return indent > 0 ? `${text}\n` : text;
 }
 
 /** A file name that every system accepts. */

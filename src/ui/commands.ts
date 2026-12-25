@@ -4,6 +4,7 @@ import { mainPlate } from '../engine/frame';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
+import { copyLink } from '../state/share';
 import { centreOnSelection, useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
 import { goHome } from './navigate';
@@ -53,6 +54,16 @@ export function commands(): Command[] {
       ...{ label: 'Drawing sheet', icon: 'file', keys: 'Ctrl P', words: 'pdf print paper a4 a3 engineering' },
       text: 'A page with all views, sizes and the parts list, to print or to keep as a PDF',
       run: () => show('sheet'),
+    },
+    {
+      ...{ label: 'Share: copy a link', icon: 'copy', words: 'send friend url address code publish post' },
+      text: 'The whole design inside a link. Whoever opens it can look at it, run it and change a copy',
+      run: () => void copyLink(design),
+    },
+    {
+      ...{ label: 'Make a video', icon: 'play', words: 'share film movie record mp4 clip animation gif' },
+      text: 'Films the 3D model while it runs, for a chat, a post or a talk',
+      run: () => show('video'),
     },
     {
       ...{ label: 'Files: open, save, export', icon: 'file', keys: 'Ctrl E' },

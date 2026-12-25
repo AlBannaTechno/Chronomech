@@ -1,0 +1,201 @@
+/* Sharing: links, videos, opening a code, and the view of a design on a phone. */
+.choices .main {
+  width: 72px;
+  justify-content: center;
+}
+.more-ways {
+  padding-top: 8px;
+}
+.more-ways summary {
+  width: max-content;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.more-ways summary:hover {
+  background: var(--hover);
+}
+.more-ways[open] summary {
+  margin-bottom: 6px;
+}
+
+.opening {
+  display: grid;
+  gap: 16px;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+.opening section {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 16px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+.opening h2 {
+  font: var(--title);
+}
+.opening textarea {
+  width: 100%;
+  height: 120px;
+  padding: 8px;
+  border: 1px solid var(--strong-line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: inherit;
+  font: var(--small);
+  word-break: break-all;
+  resize: none;
+}
+.opening .act {
+  border: 1px solid var(--strong-line);
+}
+
+.filming {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  padding: 24px;
+}
+.film-stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  height: calc(100dvh - 92px);
+}
+/* As large as fits, whatever its shape. */
+.film-stage canvas,
+.film-stage video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+}
+.film-side section {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.film-side h2 {
+  font: var(--title);
+}
+.film-side legend,
+.film-side label span {
+  padding-bottom: 4px;
+  color: var(--quiet);
+}
+.film-side label {
+  display: grid;
+  justify-items: start;
+  padding-top: 12px;
+}
+.film-side .act {
+  border: 1px solid var(--strong-line);
+}
+.film-side select {
+  height: 30px;
+}
+.film-side progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--petrol);
+}
+.film-side .more-ways {
+  padding: 0;
+}
+.film-problem {
+  color: var(--sienna);
+}
+
+main.viewer {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 0;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.viewer header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 8px;
+}
+.viewer h1 {
+  flex: 1;
+  overflow: hidden;
+  font: var(--title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer .pane {
+  position: relative;
+  border: 0;
+}
+/* These need a pointer and more room. The sides stay, because a finger easily gets lost. */
+.viewer .model-foot,
+.viewer .named-tag {
+  display: none;
+}
+.viewer footer {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.viewer footer div {
+  display: flex;
+  gap: 8px;
+}
+.viewer footer div button {
+  flex: 1;
+  height: 44px;
+  padding: 0 6px;
+  justify-content: center;
+}
+.viewer footer .act {
+  border: 1px solid var(--strong-line);
+}
+.viewer footer .act[aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--petrol);
+}
+.viewer footer p {
+  color: var(--quiet);
+}
+.viewer footer b {
+  color: var(--ink);
+}
+@media (max-width: 700px) {
+  .filming {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .film-stage {
+    height: 50dvh;
+  }
+  /* These say "body" to count for more than the rules for a computer. */
+  body .start > div {
+    padding: 20px 16px 32px;
+  }
+  body .start header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .start header h1 {
+    width: 100%;
+  }
+  body .toast {
+    left: 16px;
+    right: 16px;
+    max-width: none;
+    translate: none;
+  }
+  .toast span {
+    flex: 1;
+  }
+}
