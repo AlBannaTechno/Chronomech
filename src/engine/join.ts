@@ -28,7 +28,7 @@ import {
   partsOn,
   type SourcePart,
 } from './design';
-import { linksOf, PARTS } from './parts';
+import { linksOf, PARTS, specOf } from './parts';
 import { reviewOf } from './review';
 import { along, axisOf } from './space';
 import { Train } from './train';
@@ -104,8 +104,13 @@ export function adviceFor(design: Design, train: Train): Advice | null {
     };
   }
 
+  // A part can know better than anything general why it stands still.
+  const own = design.parts.flatMap((part) => specOf(part).advice?.(part, design, train) ?? []);
+  const why = own.find((a) => a.stuck);
+  if (why) return why;
   const still = stillParts(design, train);
   if (still.length > 0) return joining(design, train, source, still);
+  if (own[0]) return own[0];
 
   const [gear] = gears;
   const alone = linkedTo(design, source.arborId).size === 1;

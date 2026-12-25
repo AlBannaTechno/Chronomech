@@ -28,6 +28,8 @@ export interface CutProps<P> {
 export interface Bodies {
   angle: (id: string) => number;
   turned: (id: string) => number;
+  /** What swings inside a part, by its id, if anything does. */
+  inside: <T extends object>(id: string) => T | undefined;
 }
 
 /** How one kind of part looks on the drawings. */
@@ -48,6 +50,8 @@ export interface Drawing<P> {
    * are now.
    */
   live?: (part: P, what: string, design: Design, bodies: Bodies) => string;
+  /** The same for the outline of a path with `data-shape`, for something that bends. */
+  shape?: (part: P, what: string, design: Design, bodies: Bodies) => string;
   /** For its button, 24 units wide. */
   icon?: ReactNode;
 }

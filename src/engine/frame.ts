@@ -110,6 +110,15 @@ const inLine = (a: Arbor, b: Arbor) =>
 const escapements = (design: Design) =>
   design.parts.filter((p): p is EscapementPart => p.kind === 'escapement');
 
+/** Halfway to the nearest part below and above on another arbor in the same place. */
+function besides(design: Design, s: { id: string; x: number; y: number; low: number; high: number }) {
+  const others = design.arbors.filter((a) => a.id !== s.id && !a.lying && sameSpot(a, s));
+  const spans = others.flatMap((a) => partsOn(design, a.id).map((p) => spanOn(p, a.id)));
+  const below = Math.max(...spans.filter((o) => o.high <= s.low).map((o) => o.high));
+  const above = Math.min(...spans.filter((o) => o.low >= s.high).map((o) => o.low));
+  return [(below + s.low) / 2, (above + s.high) / 2] as const;
+}
+
 /** Every upright axis, with its ends and what holds it. */
 export function staffsOf(design: Design): Staff[] {
   const kit = KITS[design.kind];
@@ -121,7 +130,13 @@ export function staffsOf(design: Design): Staff[] {
     if (a.lying) continue;
     const parts = partsOn(design, a.id);
     const spans = parts.map((p) => spanOn(p, a.id));
-    const low = Math.min(...spans.map((p) => p.low));
+    // A rod with pipes around it goes down through all of them.
+    const pipes =
+      a.hold === 'sleeve' ? [] : design.arbors.filter((o) => o.hold === 'sleeve' && sameSpot(o, a));
+    const low = Math.min(
+      ...spans.map((p) => p.low),
+      ...pipes.flatMap((o) => partsOn(design, o.id).map((p) => spanOn(p, o.id).low)),
+    );
     const high = Math.max(...spans.map((p) => p.high));
     const empty = parts.length === 0;
     list.push({
@@ -180,14 +195,21 @@ export function staffsOf(design: Design): Staff[] {
     const stub = kit.gap * 2;
     // A sleeve is as long as what it carries. The others reach into the plates that hold them.
     const rides = s.hold === 'sleeve';
+    // It ends before whatever stands next on a pipe inside or around it.
+    const [under, next] = rides ? besides(design, s) : [-1 / 0, 1 / 0];
     const from =
       own.from ??
-      Math.max(rides ? -1 / 0 : floor, below && !rides ? top(below) - below.thickness * 0.75 : s.low - stub);
+      Math.max(
+        rides ? -1 / 0 : floor,
+        below && !rides ? top(below) - below.thickness * 0.75 : Math.max(under, s.low - stub),
+      );
     const to =
       own.to ??
       Math.min(
         rides ? 1 / 0 : roof,
-        above && !rides && (s.hold !== 'post' || !below) ? above.z + above.thickness * 0.75 : s.high + stub,
+        above && !rides && (s.hold !== 'post' || !below)
+          ? above.z + above.thickness * 0.75
+          : Math.min(next, s.high + stub),
       );
     // Nothing but the arbors of the hands comes through a dial.
     const shown = partsOn(design, s.id).some((p) => 'faces' in p && p.faces === 'down');
@@ -244,7 +266,7 @@ export function discsOf(design: Design): Disc[] {
 const bodyEnds = (design: Design) =>
   design.parts.flatMap((part) => {
     const arbor = design.arbors.find((a) => a.id === part.arborId);
-    const bodies = (arbor && specOf(part).still?.(part, arbor)) ?? [];
+    const bodies = (arbor && specOf(part).still?.(part, arbor, design)) ?? [];
     return bodies.flatMap((b) => [
       { at: along(b.axis, b.low), r: b.wide[0] },
       { at: along(b.axis, b.high), r: b.wide[1] },

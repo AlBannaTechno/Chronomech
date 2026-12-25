@@ -1,5 +1,6 @@
 import { addHand, addMotionWork, addPlate } from '../compose';
 import type { Design, Kind, Part } from '../design';
+import { cutGears } from '../orrery';
 import { Drawing } from './drawing';
 import { EXAMPLES } from './index';
 
@@ -96,6 +97,30 @@ const hand = (shows?: 'day'): Demo => {
   return { design: d.design, frame: true };
 };
 
+/** The inner planets on their pipes, turned by gears that are not shown. */
+const planets = (): Demo => {
+  const d = start();
+  const axis = d.arbor(0, 0, 'Axis');
+  const show = ['Sun', 'Mercury', 'Venus', 'Earth'].map((name) => {
+    d.part('planet', axis);
+    return name;
+  });
+  d.part('crank', d.arbor(60, 0, 'Shaft'));
+  const made = cutGears(d.design);
+  return { design: made?.design ?? d.design, show, pace: 0.5 };
+};
+
+/** Balls that swing out as their motor comes up to speed, in slow motion. */
+const balls = (): Demo => {
+  const d = start();
+  d.design = { ...d.design, pose: 'upright' };
+  const arbor = d.arbor(0, 0, 'Arbor');
+  d.part('motor', arbor, 'Motor', { rpm: 400, torque: 0.15 });
+  d.part('flywheel', arbor);
+  d.part('governor', arbor, 'Governor', { rpm: 250 });
+  return { design: d.design, show: ['Governor'], pace: 0.15 };
+};
+
 const DEMOS: Record<string, () => Demo> = {
   plate: () => plates('round'),
   rect: () => plates('rect'),
@@ -155,6 +180,11 @@ const DEMOS: Record<string, () => Demo> = {
   reserve: () => from('moon', ['Power reserve'], 6000),
   brake: () => geared('brake', [48, 16]),
   millstone: () => alone('millstone', 'large'),
+  planet: planets,
+  harmonic: () => alone('harmonic', 'machine', false, 4),
+  cycloidal: () => alone('cycloidal', 'machine', false, 4),
+  lever: () => alone('lever'),
+  governor: balls,
 };
 
 /** The demo of a tool, by its key. Tools that make nothing have none. */

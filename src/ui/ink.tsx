@@ -109,6 +109,7 @@ export function pose(root: Element, from: Simulation = simulation) {
   const bodies = {
     angle: (id: string) => from.position(id),
     turned: (id: string) => from.turned(id),
+    inside: <T extends object>(id: string) => from.inside<T>(id),
   };
   const turn = (e: Element, radians: number) =>
     e.setAttribute('transform', `rotate(${((radians * DEG) % 360).toFixed(3)})`);
@@ -137,6 +138,13 @@ export function pose(root: Element, from: Simulation = simulation) {
       drawingOf(part).live?.(part, what, design, bodies),
     );
     if (place) e.setAttribute('transform', place);
+  }
+  for (const e of root.querySelectorAll<SVGElement>('[data-shape]')) {
+    const [id, what = ''] = (e.dataset.shape ?? '').split(' ');
+    const shape = from.place(id as string, (part, design) =>
+      drawingOf(part).shape?.(part, what, design, bodies),
+    );
+    if (shape) e.setAttribute('d', shape);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-motion]')) {
     const [id = '', name = ''] = (e.dataset.motion ?? '').split(' ');

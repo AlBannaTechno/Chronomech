@@ -7,16 +7,21 @@ import type { ChainPart } from './parts/chain';
 import type { ClutchPart } from './parts/clutch';
 import type { CrankPart } from './parts/crank';
 import type { CrownPart } from './parts/crown';
+import type { CycloidalPart } from './parts/cycloidal';
 import type { DatePart } from './parts/date';
 import type { DifferentialPart } from './parts/differential';
 import type { EscapementPart } from './parts/escapement';
 import type { FlywheelPart } from './parts/flywheel';
 import type { FreewheelPart } from './parts/freewheel';
 import type { GenevaPart } from './parts/geneva';
+import type { GovernorPart } from './parts/governor';
 import type { HandPart } from './parts/hand';
+import type { HarmonicPart } from './parts/harmonic';
+import type { LeverPart } from './parts/lever';
 import type { MillstonePart } from './parts/millstone';
 import type { MoonPart } from './parts/moon';
 import type { MotorPart } from './parts/motor';
+import type { PlanetPart } from './parts/planet';
 import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
 import type { RackPart } from './parts/rack';
 import type { ReservePart } from './parts/reserve';
@@ -39,18 +44,23 @@ export type {
   ClutchPart,
   CrankPart,
   CrownPart,
+  CycloidalPart,
   DatePart,
   DifferentialPart,
   EscapementPart,
   FlywheelPart,
   FreewheelPart,
   GenevaPart,
+  GovernorPart,
   HandPart,
+  HarmonicPart,
+  LeverPart,
   MillstonePart,
   MoonPart,
   MotorPart,
   OnArbor,
   PlanetaryPart,
+  PlanetPart,
   RackPart,
   ReservePart,
   RotorPart,
@@ -161,7 +171,8 @@ export type Part =
   | (BeltPart | ChainPart | RackPart | SliderPart | CamPart | GenevaPart)
   | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart)
   | (WaterWheelPart | SailsPart | TurbinePart | SteamPart | MillstonePart)
-  | (CrownPart | RotorPart | DatePart | MoonPart | ReservePart);
+  | (CrownPart | RotorPart | DatePart | MoonPart | ReservePart)
+  | (PlanetPart | HarmonicPart | CycloidalPart | LeverPart | GovernorPart);
 
 /** Arbors and plates that move together. */
 export interface Group {

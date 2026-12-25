@@ -228,6 +228,11 @@ export class Simulation {
     return this.train?.turned(body) ?? 0;
   }
 
+  /** What swings inside a part, such as the balls of a governor. */
+  inside<T extends object>(id: string): T | undefined {
+    return this.train?.insideOf(id) as T | undefined;
+  }
+
   /** Angle of a hand from twelve, clockwise as it is read, radians. */
   hand(shows: HandPart['shows'], arborId: string, faces: 'up' | 'down'): number {
     const clockwise = this.turned(arborId) * (faces === 'up' ? -1 : 1);

@@ -8,7 +8,18 @@ const FORMAT = 'chronomech design';
 const VERSION = 1;
 export const EXTENSION = '.chronomech.json';
 
-const WHOLE = new Set(['teeth', 'sun', 'planet', 'planets', 'spokes', 'step', 'mateTeeth', 'side', 'spider']);
+const WHOLE = new Set([
+  'teeth',
+  'sun',
+  'planet',
+  'planets',
+  'spokes',
+  'step',
+  'mateTeeth',
+  'side',
+  'spider',
+  'pins',
+]);
 const FAR = 1e6;
 const MOST = 5000;
 

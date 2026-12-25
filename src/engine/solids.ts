@@ -66,7 +66,7 @@ export function solidsOf(design: Design): Solid[] {
       }
     if (arbor.lying || (isGear(part) && part.type === 'bevel')) list.push(solidOf(part, arbor));
     else upright.add(part.id);
-    list.push(...(specOf(part).still?.(part, arbor) ?? []));
+    list.push(...(specOf(part).still?.(part, arbor, design) ?? []));
   }
   for (const d of discsOf(design)) {
     if (!upright.has(d.partId)) continue;

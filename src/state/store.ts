@@ -103,7 +103,7 @@ export const PACES = {
   clock: [0.1, 1, 10, 60, 600],
 };
 /** What goes to and fro is geared down so far that it can be watched as it is. */
-const SEEN: Part['kind'][] = ['rack', 'slider', 'cam', 'geneva'];
+const SEEN: Part['kind'][] = ['rack', 'slider', 'cam', 'geneva', 'lever', 'planet'];
 const paceFor = (design: Design) =>
   design.parts.some((p) => p.kind === 'motor') && !design.parts.some((p) => SEEN.includes(p.kind))
     ? 1 / 60

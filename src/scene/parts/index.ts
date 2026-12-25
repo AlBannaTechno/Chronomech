@@ -7,15 +7,20 @@ import { cam } from './cam';
 import { chain } from './chain';
 import { clutch } from './clutch';
 import { crank } from './crank';
+import { cycloidal } from './cycloidal';
 import { differential } from './differential';
 import { escapement } from './escapement';
 import { flywheel } from './flywheel';
 import { freewheel } from './freewheel';
 import { gear } from './gear';
 import { geneva } from './geneva';
+import { governor } from './governor';
 import { hand } from './hand';
+import { harmonic } from './harmonic';
+import { lever } from './lever';
 import { millstone } from './millstone';
 import { motor } from './motor';
+import { planet } from './planet';
 import { planetary } from './planetary';
 import { rack } from './rack';
 import { sails } from './sails';
@@ -35,6 +40,7 @@ export const BUILDERS: { [K in Part['kind']]: Builder<Extract<Part, { kind: K }>
   ...{ belt, chain, rack, slider, cam, geneva },
   ...{ waterwheel, sails, turbine, steam, millstone },
   ...{ crown, rotor, date, moon, reserve },
+  ...{ planet, harmonic, cycloidal, lever, governor },
 };
 export const builderOf = (part: Part) => BUILDERS[part.kind] as unknown as Builder<Part>;
 export type { Bench, Builder };

@@ -247,7 +247,8 @@ describe('drawing sheet', () => {
           flipped: false,
         });
         expect(made.scales).toContain(made.scale);
-        expect(made.pages).toHaveLength(paper === 'A3' ? 1 : 2);
+        // The planetarium has so many parts that their list goes on a sheet of its own.
+        expect(made.pages).toHaveLength(paper === 'A3' && design.name !== 'Planetarium' ? 1 : 2);
         for (const page of made.pages)
           for (const m of page.marks) {
             const points = m.type === 'path' ? m.loops.flat() : [[m.x, m.y]];

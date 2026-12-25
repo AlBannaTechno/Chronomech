@@ -9,6 +9,9 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Other ways to drive**: belts, chains, racks, cranks with a slider, cams, Geneva drives, differentials, shifters, clutches, freewheels and flywheels.
 - **Watch and clock parts**: mainspring or weight, lever or deadbeat escapement, tourbillon, hands with their motion work, dial, date, moon phase, power reserve, winding crown and automatic rotor.
 - **Large machines**: water wheels, windmill sails, wind rotors, steam engines and millstones, each with a real curve of torque over speed.
+- **Planetarium**: planet arms on nested pipes, each measured against the true period of its planet, in degrees a year. One button cuts all gears from the shaft beside them, and a second shaft for the far planets.
+- **Robot joints**: strain wave drives, cycloidal reducers, and arms with a weight that pulls more the further out it stands.
+- **Governors**: two spinning balls that close the valve of a steam engine, a motor or a water wheel. Droop and hunting follow from their weights, the oil that damps them and the flywheel.
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
@@ -50,8 +53,9 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `housing.ts` makes the walls around a main plate.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
+- `orrery.ts` finds the two gears that give a planet its period between two fixed arbors, and cuts those for a whole planetarium.
 - `KITS` in `design.ts` holds the usual sizes for a watch, a clock, a gearbox and a large machine.
-- `joint.ts` and `dynamics.ts` hold the physics of everything that turns: rules between speeds (`Joint`), some of which slip or let go, and torques that depend on speed and angle (`Effort`).
+- `joint.ts` and `dynamics.ts` hold the physics of everything that turns: rules between speeds (`Joint`), some of which slip or let go, and torques that depend on speed and angle (`Effort`). A part with something that moves by its own law, like the balls of a governor, keeps that in `own` and moves it in `after`.
 - `files/` writes a design out. All drawings are one list of marks in millimetres (`drawing.ts`), which becomes SVG, DXF or PDF, so they always agree. `sheet.ts` lays out the paper, `file.ts` saves a design and checks a file before it is opened. The closed bodies for STL are in `src/scene/print.ts`. A new kind of part is drawn and printed from its `discs`, or from `bodies` if its entry gives them (`shape.ts`).
 - `src/state/files.ts` hands files over: as a download, through the `downloads` capability of a page on claude.ai (a DXF goes there in a ZIP), or as text to copy where neither is allowed.
 
@@ -81,5 +85,10 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - Arbors, plates and teeth are rigid. A spur mesh keeps 98% of the power it carries, a planetary stage 97%, and a worm what its thread angle allows.
 - Playback speed slows the picture of a gearbox, not its physics.
 - The wheels between a rotor and the mainspring, before a power reserve hand and before a moon disc are counted but not drawn. The rotor turns as much as it would on an average wrist.
-- The governor of a steam engine is a range of speeds, not a mechanism. The stone under a mill is drawn by itself and is not a part.
+- A steam engine without a governor on its train keeps its speed within a set range, as if one were inside. With one, the balls alone hold it. They act on the push at once, without the steam that is still in the chest, and only on steam engines, motors and water wheels. Their weight on the shaft is counted as if they stood still at the middle of their way. The rod to the valve is drawn for steam engines only.
+- Whether a governor hunts is judged by the rule of Vyshnegradsky, which leaves out the uneven push of a crank. The simulation has it.
+- Planets go around in circles at their mean speed. Sizes and distances are chosen to look right, not to scale. The Earth does not spin or lean, and the wheel that stands still under the Moon is drawn without what holds it.
+- Strain wave and cycloidal drives lose what catalogues give as typical. The stress in the thin cup is a simple bending formula, and the teeth of both drives are taken to be stiff.
+- Arbors do not travel, so a robot arm has one joint. An elbow at the end of an arm is not possible yet.
+- The stone under a mill is drawn by itself and is not a part.
 - The pull of a belt or chain does not bend its arbors yet.

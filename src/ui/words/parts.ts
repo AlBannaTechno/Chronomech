@@ -223,4 +223,29 @@ export const MEANINGS: Record<string, Meaning> = {
     does: 'The upper one turns and grinds the grain between them. It is the usual load of a water mill or windmill.',
     seen: 'Old flour mills',
   },
+  planet: {
+    what: 'An arm that carries a ball around an axis, as a planet goes around the Sun. The Sun is a ball without an arm.',
+    does: 'Click the same axis once for each planet: every arm gets a pipe of its own around the last one, so that all turn on one line at their own speeds. The panel says how close the gears come to the true year of the planet.',
+    seen: 'The brass planetariums of old observatories and museums',
+  },
+  harmonic: {
+    what: 'An oval disc inside a thin steel cup with teeth. It bends the cup, so that its teeth meet a ring around it at two places only.',
+    does: 'The ring has two teeth more than the cup, so a whole turn of the oval moves the cup by just two teeth. That makes one slow, strong turn out of many quick ones, without any play.',
+    seen: 'Inside the joints of robot arms, where nobody sees it',
+  },
+  cycloidal: {
+    what: 'Two discs with a wavy edge that roll around inside a ring of round pins.',
+    does: 'Each turn of the shaft moves the discs on by one wave only. Many pins carry the load at the same time, so it takes hard knocks that would break teeth.',
+    seen: 'The heavy joints of large robots, and conveyor drives',
+  },
+  lever: {
+    what: 'A bar that swings around an arbor, with a weight at its end.',
+    does: 'It is the hardest work for a joint: the weight pulls most when the bar lies level, and not at all when it hangs or stands. Stand the design up to feel it.',
+    seen: 'A robot arm, a crane, or your own arm with a full bag',
+  },
+  governor: {
+    what: 'Two balls on arms that spin around a rod. The faster it turns, the farther they fly out, and they lift a sleeve.',
+    does: 'The sleeve closes the valve of the engine. When it runs too fast it gets less steam, and under a heavy load it gets more. So the engine holds its speed by itself.',
+    seen: 'On top of old steam engines',
+  },
 };

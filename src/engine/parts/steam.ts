@@ -3,7 +3,8 @@ import { type Arbor, type Design, isMachine } from '../design';
 import { solidPlates } from '../frame';
 import { plateDistance } from '../outline';
 import type { Solid } from '../solids';
-import { along, axisOf } from '../space';
+import { add, along, axisOf, type Vec3 } from '../space';
+import { governorOf } from './governor';
 import { discInertia, plain, tidy } from './size';
 import type { OnArbor, SpecOf } from './types';
 
@@ -103,6 +104,18 @@ export const steamAngle = (p: SteamPart, arbor: Arbor) =>
       : Math.PI / 2
     : (p.direction * Math.PI) / 180;
 
+/** Which side of the cylinder the steam comes in, seen along it: up, for a cylinder that lies. */
+export const steamSide = (p: SteamPart, arbor: Arbor) => (arbor.lying ? -Math.sign(steamAngle(p, arbor)) : 1);
+/** Where the pipe with the valve stands. */
+export function valveAt(p: SteamPart, arbor: Arbor): Vec3 {
+  const home = axisOf(arbor);
+  const a = steamAngle(p, arbor);
+  const { from, to } = steamSizes(p);
+  const [x, y] = [(from + to) / 2, steamSide(p, arbor) * p.bore * 1.36];
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  return add(add(along(home, p.at), home.u, x * c - y * s), home.v, x * s + y * c);
+}
+
 function cylinder(p: SteamPart, arbor: Arbor): Solid {
   const home = axisOf(arbor);
   const a = steamAngle(p, arbor);
@@ -167,7 +180,9 @@ export const steam: SpecOf<'steam'> = {
   still: (p, arbor) => [cylinder(p, arbor)],
   inertia: (p) => discInertia(p.stroke * 0.6, p.bore * 0.3, 7200),
   source: (p) => ({ torque: Math.max(1e-6, meanTorque(p)), speed: p.rpm * RAD }),
-  efforts: (p, { way }) => {
+  efforts: (p, { way, governed }) => {
+    // Balls on the arbor take the place of the governor that the engine brings along.
+    const own = !governed(p.arborId);
     const turns = way(p.arborId);
     const mean = Math.max(0, meanTorque(p));
     return [
@@ -175,7 +190,7 @@ export const steam: SpecOf<'steam'> = {
         ...{ terms: [{ body: p.arborId, k: 1 }], part: p },
         at: (speed, angle) => {
           const push = angle === null ? mean : steamTorque(p, angle * turns + START);
-          const [share, slope] = governor(p, speed * turns);
+          const [share, slope] = own ? governor(p, speed * turns) : [1, 0];
           // Where the piston would have to suck, the valve lets go.
           const full = Math.max(0, push);
           return [full * share * turns, full * slope];
@@ -208,17 +223,20 @@ export const steam: SpecOf<'steam'> = {
   },
   fields: (p, design) => {
     const lying = design.arbors.find((a) => a.id === p.arborId)?.lying !== undefined;
+    const balls = governorOf(design, p.arborId);
     return [
       {
         type: 'number',
         ...{ label: 'Steam pressure', value: p.pressure, unit: 'bar', min: 0, max: 30, step: 0.5 },
         to: (pressure) => ({ pressure }),
       },
-      {
-        type: 'number',
-        ...{ label: 'Speed it keeps', value: p.rpm, unit: 'rpm', min: 5, max: 3000, step: 5 },
-        to: (rpm) => ({ rpm }),
-      },
+      balls
+        ? { type: 'fact', label: 'Speed it keeps', text: `As ${balls.name} holds it` }
+        : {
+            type: 'number',
+            ...{ label: 'Speed it keeps', value: p.rpm, unit: 'rpm', min: 5, max: 3000, step: 5 },
+            to: (rpm) => ({ rpm }),
+          },
       {
         type: 'number',
         ...{ label: 'Inside of the cylinder', value: p.bore, unit: 'mm', min: 2, max: 3000, step: 5 },

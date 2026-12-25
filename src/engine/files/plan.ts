@@ -38,7 +38,12 @@ const TINT = { plate: '#f7f2e8', gear: '#ffffff', steel: '#f1efeb', dial: '#fdfa
 /** Holes for the arbors that turn in a plate, counted from the plate's own x and y. */
 export function holesOf(plate: Plate, staffs: Staff[]): { x: number; y: number; r: number }[] {
   const holes: { x: number; y: number; r: number }[] = [];
-  const inside = staffs.filter((s) => s.bearings.some((b) => b.id === plate.id));
+  // A pipe is not held by the plate, but it needs room to pass.
+  const inside = staffs.filter(
+    (s) =>
+      s.bearings.some((b) => b.id === plate.id) ||
+      (s.hold === 'sleeve' && s.from < plate.z + plate.thickness - 1e-6 && s.to > plate.z + 1e-6),
+  );
   // Arbors in line share the widest hole.
   for (const s of inside.sort((a, b) => b.diameter - a.diameter)) {
     const hole = { x: s.x - plate.x, y: s.y - plate.y, r: s.diameter / 2 };
@@ -366,6 +371,7 @@ function partMarks(design: Design, train: Train, part: Part, home: Point, pen: P
       // Bought in, like a motor. It stands on top, so only its edge is shown.
       if (isBought(part)) return [round(reach(part), [weight * 26, weight * 12])];
       return bodiesOf(design, part)
+        .filter((b) => !b.slice)
         .sort((a, b) => a.high - b.high)
         .map((b) => area('PARTS', ...[b.outline, ...b.holes].map((l) => set(l, at.x, at.y))));
   }

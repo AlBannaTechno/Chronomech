@@ -44,11 +44,15 @@ export interface Effort {
   knee?: number;
   /** The angle it asks for is where its body stands, and not how far it has come. */
   stands?: boolean;
+  /** With that, its angle is counted from where the body stood at the start. */
+  start?: boolean;
   /**
    * A mass that moves unevenly as the body turns: what it adds to the moment of inertia at an angle, kg·m²,
    * and how fast that changes, per radian.
    */
   swing?: (angle: number) => [inertia: number, change: number];
+  /** Moves on what swings inside the part, once its body has this speed, rad/s. */
+  after?: (dt: number, speed: number) => void;
   /** The terms for the next moment, when they change, and the speed at which to make up for being off. */
   pose?: (
     angleOf: (body: string) => number,
