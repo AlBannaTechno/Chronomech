@@ -49,6 +49,8 @@ export interface PartTool {
   usual?: readonly Kind[];
   /** For a part between two arbors: what to do after the first click. */
   second?: string;
+  /** Stays in the hand, because people put several of it, one after the other. */
+  stays?: boolean;
 }
 
 /** A change to the part, or to the whole design when more than the part is involved. */

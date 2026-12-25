@@ -133,6 +133,8 @@ describe('a planetarium', () => {
       [60, 0],
       [-45, 45],
       [0, -75],
+      [-90, 0],
+      [30, 10],
     ] as const) {
       const made = shaft(Array(7).fill('planet'), 'flat');
       let design = addPlate(made.design, { type: 'round', radius: 130 }, { x: 0, y: 0 }).design;
@@ -146,6 +148,14 @@ describe('a planetarium', () => {
         expect(Math.abs(aheadIn(daysOf(cut, train, p) ?? 0, p.days))).toBeLessThan(2);
       }
       expect(texts(cut).filter((t) => !t.includes('held'))).toEqual([]);
+      // A bare motor makes them race. The next button gives the Earth a quarter of a minute.
+      const slower = adviceFor(cut, train)?.fix;
+      expect(slower?.label).toBe('Slow the motor down');
+      const calmed = slower?.make()?.design as Design;
+      const earth = new Train(calmed).steadyOf(find2(calmed, 'earth').arborId);
+      expect(earth).toBeGreaterThan(3);
+      expect(earth).toBeLessThan(5);
+      expect(adviceFor(calmed, new Train(calmed))).toBeNull();
     }
   });
 });

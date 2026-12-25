@@ -14,6 +14,7 @@ import {
 import { floorOf } from './frame';
 import { PINION, pitchRadius, STANDARD_PRESSURE_ANGLE } from './gear';
 import type { Advice } from './join';
+import type { MotorPart } from './parts/motor';
 import { arranged, measureOf, type PlanetPart } from './parts/planet';
 import { sizeOf, tidy } from './parts/size';
 import { reviewOf } from './review';
@@ -155,7 +156,7 @@ export function gearAdvice(design: Design, train: Train, p: PlanetPart): Advice 
     }
     const arms = waiting(design, train);
     // One word for all of them, at the first.
-    if (arms[0]?.id !== p.id || !shaftBeside(design, train, arms)) return null;
+    if (arms[0]?.id !== p.id) return null;
     const near = drawnNear(design, train);
     const plan = planOf(near.design, train);
     if (!plan) return null;
@@ -168,7 +169,7 @@ export function gearAdvice(design: Design, train: Train, p: PlanetPart): Advice 
       .filter(Boolean);
     return {
       ...{ stuck: false, title: `${all ? `${arms.length} planet arms have` : `${p.name} has`} no gears yet` },
-      text: `${how.join(', ')}${plan.length > 3 ? ' and so on' : ''}. The first gear goes on the shaft beside them.${near.by > 0 ? ` It moves ${tidy(near.by)} mm, so that whole teeth fit.` : ''}${left.length > 0 ? ` There is no room for ${left.join(' and ')}. That takes a shaft farther from the axis.` : ''}`,
+      text: `${how.join(', ')}${plan.length > 3 ? ' and so on' : ''}. The first gear goes on the shaft beside them.${near.by > 0 ? ` It moves ${tidy(near.by)} mm, so that whole teeth fit there.` : ''}${left.length > 0 ? ` There is no room for ${left.join(' and ')}. That takes a shaft farther from the axis.` : ''}`,
       parts: arms.map((a) => a.id),
       fix: {
         label: left.length
@@ -181,7 +182,8 @@ export function gearAdvice(design: Design, train: Train, p: PlanetPart): Advice 
     };
   }
   const by = measureOf(design, train);
-  if (!by || by.id === p.id) return null;
+  if (by?.id === p.id) return calmer(design, train, p);
+  if (!by) return null;
   const days = (by.days * train.ratio(by.arborId)) / own;
   const wrong = Math.abs(p.days / days - 1);
   if (days < 0 || wrong <= 0.01) return null;
@@ -195,6 +197,31 @@ export function gearAdvice(design: Design, train: Train, p: PlanetPart): Advice 
   return {
     ...{ stuck: false, title: `${p.name} turns at the wrong speed`, text: rightTeeth(better) },
     ...{ parts: [p.id, better.driver.id, better.driven.id], fix: recutting(design, better) },
+  };
+}
+
+/** Planets that race around their Sun show nothing. Their motor can turn slowly by itself. */
+function calmer(design: Design, train: Train, p: PlanetPart): Advice | null {
+  const speed = train.steadyOf(p.arborId);
+  const motor = design.parts.find(
+    (q): q is MotorPart => q.kind === 'motor' && train.mechanism(q.arborId) === train.mechanism(p.arborId),
+  );
+  if (!motor || speed < 30) return null;
+  const rpm = Math.max(1, Math.round((motor.rpm * 4) / speed));
+  return {
+    ...{
+      stuck: false,
+      title: `The planets race: ${p.name} goes around in ${Number((60 / speed).toPrecision(1))} seconds`,
+    },
+    text: `At ${rpm} rpm it takes a quarter of a minute, and the eye can follow. Motors with a gearbox of their own turn so slowly.`,
+    parts: [p.id, motor.id],
+    fix: {
+      label: 'Slow the motor down',
+      make: () => ({
+        design: { ...design, parts: design.parts.map((q) => (q.id === motor.id ? { ...motor, rpm } : q)) },
+        id: p.id,
+      }),
+    },
   };
 }
 
@@ -221,15 +248,15 @@ const waiting = (design: Design, train: Train) =>
     .filter((p) => !hasWheel(design, p))
     .sort((a, b) => arborOf(design, a.arborId).diameter - arborOf(design, b.arborId).diameter);
 
-/** A standing arbor that turns beside the axis of the arms, not too close and not too far. */
-function shaftBeside(design: Design, train: Train, arms: PlanetPart[]): Arbor | undefined {
+/** A standing arbor that turns beside the axis of the arms, not too close and not too far, in units of the kit. */
+function shaftBeside(design: Design, train: Train, arms: PlanetPart[], [near, far] = [40, 90]) {
   const [first] = arms;
   if (!first) return undefined;
   const home = arborOf(design, first.arborId);
   const u = sizeOf(design);
   return design.arbors
     .filter((a) => !a.lying && !sameSpot(a, home) && train.ratio(a.id) !== 0)
-    .filter((a) => apart(a, home) > 40 * u && apart(a, home) < 90 * u)
+    .filter((a) => apart(a, home) > near * u && apart(a, home) < far * u)
     .sort((a, b) => apart(a, home) - apart(b, home))[0];
 }
 
@@ -240,12 +267,12 @@ function shaftBeside(design: Design, train: Train, arms: PlanetPart[]): Arbor | 
 function drawnNear(design: Design, train: Train): { design: Design; by: number } {
   const same = { design, by: 0 };
   const arms = waiting(design, train);
-  const shaft = shaftBeside(design, train, arms);
+  const shaft = shaftBeside(design, train, arms) ?? shaftBeside(design, train, arms, [5, 300]);
   if (!shaft || !arms[0]) return same;
   const home = arborOf(design, arms[0].arborId);
   const now = apart(shaft, home);
   const step = sizeOf(design);
-  const by = Math.round(now / step) * step - now;
+  const by = Math.min(85, Math.max(60, Math.round(now / step))) * step - now;
   if (Math.abs(by) < 1e-3) return same;
   const { arbors } = movedBy(design, [shaft.id], true);
   if (arbors.has(home.id) || !arbors.has(shaft.id)) return same;

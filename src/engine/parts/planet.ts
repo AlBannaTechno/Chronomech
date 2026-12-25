@@ -281,7 +281,7 @@ export const planet: SpecOf<'planet'> = {
   label: 'Planet arm',
   tool: {
     label: 'Planet arm',
-    shelf: 'Special motions',
+    ...{ shelf: 'Special motions', stays: true },
     text: 'A planet on an arm. Click the same axis again for the Sun and all planets, each on a pipe of its own',
     words: 'planetarium orrery solar system sun moon earth mars jupiter saturn astronomy space tellurion',
   },

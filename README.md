@@ -87,7 +87,7 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - The wheels between a rotor and the mainspring, before a power reserve hand and before a moon disc are counted but not drawn. The rotor turns as much as it would on an average wrist.
 - A steam engine without a governor on its train keeps its speed within a set range, as if one were inside. With one, the balls alone hold it. They act on the push at once, without the steam that is still in the chest, and only on steam engines, motors and water wheels. Their weight on the shaft is counted as if they stood still at the middle of their way. The rod to the valve is drawn for steam engines only.
 - Whether a governor hunts is judged by the rule of Vyshnegradsky, which leaves out the uneven push of a crank. The simulation has it.
-- Planets go around in circles at their mean speed. Sizes and distances are chosen to look right, not to scale. The Earth does not spin or lean, and the wheel that stands still under the Moon is drawn without what holds it.
+- Planets go around in circles at their mean speed. Sizes and distances are chosen to look right, not to scale. The Earth does not spin or lean, and the wheel that stands still under the Moon is drawn without what holds it. On paper and in files all planets stand in one line, and their balls are made of thin steps.
 - Strain wave and cycloidal drives lose what catalogues give as typical. The stress in the thin cup is a simple bending formula, and the teeth of both drives are taken to be stiff.
 - Arbors do not travel, so a robot arm has one joint. An elbow at the end of an arm is not possible yet.
 - The stone under a mill is drawn by itself and is not a part.
