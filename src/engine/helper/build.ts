@@ -60,21 +60,53 @@ export function titleOf(wish: Wish): string {
   }
 }
 
-/**
- * A complete design for a wish, with what it does and where it falls short. Null when no way of building it
- * came out right: a design with an error is never handed out.
- */
-export function build(wish: Wish): Made | null {
-  const full = settle(wish).wish;
-  let made: Made | null;
+/** What to give up when nothing came out right, the least important first, and how to say it. */
+const YIELDS: { key: Key; text: string }[] = [
+  { key: 'size', text: 'It did not work in the size you wanted, so it has a usual one.' },
+  { key: 'reserve', text: 'There was no room for the power reserve.' },
+  { key: 'moon', text: 'There was no room for the moon.' },
+  { key: 'beats', text: 'It did not work with that beat, so it has a usual one.' },
+  { key: 'compact', text: 'It could not be made smaller than usual.' },
+  { key: 'turning', text: 'The output could not be made to turn that way.' },
+  { key: 'shafts', text: 'The output could not be put where you wanted it.' },
+  { key: 'gears', text: 'It did not work with that kind of gears.' },
+  { key: 'locks', text: 'It could not be made to hold its load when the motor stops. That takes a brake.' },
+  { key: 'load', text: 'The gears could not carry that load, so it has a usual one.' },
+  { key: 'power', text: 'The gears could not carry that power, so it has a usual load.' },
+  { key: 'lift', text: 'The gears could not lift that much, so it has a lighter load.' },
+  { key: 'hours', text: 'It could not be made to run that long.' },
+];
+
+/** A design that is fit to be handed out, or null. */
+function sound(full: Wish): Made | null {
   try {
-    made = makers[full.what](full);
+    const made = makers[full.what](full);
+    return made && !flaw(made.design) ? made : null;
   } catch {
     // A wish at the edge of what the parts allow. Nothing is better than half a design.
     return null;
   }
-  if (!made || flaw(made.design)) return null;
+}
+
+/**
+ * A complete design for a wish, with what it does and where it falls short. When no way of building it comes
+ * out right, one thing after the other is given up. Null when that does not help either: a design with an
+ * error is never handed out.
+ */
+export function build(wish: Wish): Made | null {
+  const given: string[] = [];
+  let asked = wish;
+  let made = sound(settle(asked).wish);
+  for (const { key, text } of YIELDS) {
+    if (made) break;
+    if (!asked[key]) continue;
+    asked = { ...asked, [key]: undefined };
+    given.push(text);
+    made = sound(settle(asked).wish);
+  }
+  if (!made) return null;
+  const { wish: full } = settle(asked);
   const lost = lacking(full, made.design);
-  const misses = [...made.misses, ...(lost.length ? [`There was no room for ${lost.join(' and ')}.`] : [])];
-  return { ...made, misses, design: { ...made.design, name: titleOf(full) } };
+  if (lost.length > 0) given.push(`There was no room for ${lost.join(' and ')}.`);
+  return { ...made, misses: [...given, ...made.misses], design: { ...made.design, name: titleOf(full) } };
 }

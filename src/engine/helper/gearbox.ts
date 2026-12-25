@@ -611,8 +611,11 @@ export function gearbox(wish: Wish): Made | null {
     const close = Math.max(0.01, Math.min(...plans.map(off)) * 1.5);
     const sorted = [...plans.filter((w) => off(w) <= close), ...plans.filter((w) => off(w) > close)];
     const found = best(sorted, (way) => build(way, task));
-    if (found && (!made || found.faults < made.faults)) made = found;
-    if (made?.faults === 0) break;
+    if (!found) continue;
+    const nearer = made?.faults === found.faults && off(found.plan) < off(made.plan) * 0.5;
+    if (!made || found.faults < made.faults || nearer) made = found;
+    // Another kind of gears can come nearer to the speed, unless this kind was asked for.
+    if (made.faults === 0 && (wish.gears || off(made.plan) < 0.02)) break;
   }
   return made && { design: made.design, ...told(made.design, task) };
 }

@@ -13,6 +13,7 @@ import { arborOf, type Design, find, type HandPart, type Point, type SpringPart 
 import { Drawing } from '../examples/drawing';
 import { findMovements, type Pair } from '../finder';
 import { layTrain } from '../layTrain';
+import { dateRing } from '../parts/date';
 import { moonWorks } from '../parts/moon';
 import {
   escapementFor,
@@ -47,6 +48,8 @@ const SHAFT = { watch: 0.36, clock: 2.4 };
 const DROP = 1500;
 /** Slowest beat of a clock on a table, with a pendulum of 25 cm. */
 const SHELF = 7200;
+/** Radius of the largest dial that a ring for the date is made for, mm. */
+const DATED = { watch: 17, clock: 120 };
 const USUAL_BEATS = {
   watch: [18000, 19800, 21600, 25200, 28800, 36000],
   clock: [3600, 5400, 7200, 9000, 10800, 14400],
@@ -67,24 +70,39 @@ interface Plan {
 }
 type Known = 'kind' | 'wish' | 'scale';
 
+/** Up to here one pair from the barrel to the minute hand is enough, h. */
+const SHORT = 111;
+
 /** Turns of a barrel or drum: few enough for a spring, and as many as a weight has way to fall. */
 const turnsFor = (hours: number, spring: boolean) =>
-  spring ? Math.min(9, Math.max(4, hours / 8)) : Math.min(18, Math.max(3, hours / 12));
+  // With two pairs before the hands, fewer turns let the first wheel grow past the barrel.
+  spring && hours > SHORT ? Math.min(9, hours / 21.3) : spring ? Math.min(9, Math.max(4, hours / 8)) : Math.min(18, Math.max(3, hours / 12));
+
+/** How often a list of trains is worked out before the best movement so far has to do. */
+const SEARCHES = 14;
 
 /** Trains that beat as wanted, the most usual ones first. */
-function* trainsFor(plan: Pick<Plan, Known>, beats: number, modules: number[]): Generator<Plan> {
+function* trainsFor(
+  plan: Pick<Plan, Known>,
+  beats: number,
+  modules: number[],
+  left: { searches: number },
+): Generator<Plan> {
   const { wish, kind } = plan;
   const watch = kind === 'watch';
   const hours = wish.hours as number;
   const spring = watch || wish.what === 'table';
   const turns = turnsFor(hours, spring);
   // One pair from the barrel to the arbor of the minute hand is enough for three or four days.
-  const long = spring && hours / turns > 12.4;
+  const long = hours / turns > 12.4;
+  const starts = long ? slowStart(hours / turns, kind) : [];
+  if (long && watch && starts.length === 0) return;
   // A pendulum of a second lets a wheel with thirty teeth turn once a minute.
   const direct = !watch && beats === 3600;
   const seconds = (wish.seconds || wish.tourbillon) === true && !direct;
-  const search = (escape: number, least: number, time: number): Plan[] =>
-    findMovements(
+  const search = (escape: number, least: number, time: number): Plan[] => {
+    if (left.searches-- <= 0) return [];
+    return findMovements(
       {
         ...{ beats, escape, seconds, turns, least, modules, shaft: SHAFT[kind] },
         ...{ hours: time, most: watch ? 100 : 120 },
@@ -96,14 +114,15 @@ function* trainsFor(plan: Pick<Plan, Known>, beats: number, modules: number[]): 
         minute: direct ? pairs.length : fourth,
       }))
       .filter((p) => wish.tourbillon || clears(p));
+  };
   const usual = watch ? (beats >= 36000 ? 25 : beats >= 25200 ? 20 : 15) : 30;
   const wheels = [usual, ...[15, 16, 18, 20, 21, 24, 25, 28, 30, 32, 36, 40].filter((n) => n !== usual)];
   for (const escape of wheels)
     for (const least of escape === usual ? [8, 7, 10, 9] : [8]) {
       if (!long || !watch) yield* search(escape, least, hours);
-      if (!long) continue;
+      if (starts.length === 0) continue;
       const trains = search(escape, least, turns * 8);
-      for (const start of slowStart(hours / turns, kind))
+      for (const start of starts)
         for (const t of trains)
           yield {
             ...t,
@@ -133,9 +152,9 @@ const slowStart = (ratio: number, kind: Kind): Pair[][] =>
   (kind === 'watch' ? [18, 16, 20] : [20, 22])
     .flatMap((pinion) =>
       [
-        [80, 10],
         [72, 10],
         [72, 9],
+        [80, 10],
       ].map(([wheel, next]): Pair[] => {
         const second = { driver: wheel as number, driven: next as number };
         return [{ driver: Math.round((pinion * ratio * second.driven) / second.driver), driven: pinion }, second];
@@ -178,7 +197,8 @@ function movement(plan: Plan): Design {
     const e = d.take(addEscapement(d.design, last));
     // A balance twice as fast takes four times the work, so fast ones are small, and
     // those that have to last on one spring as well.
-    const lasting = Math.min(1, (90 / (wish.hours as number)) ** 0.35);
+    const hours = wish.hours as number;
+    const lasting = Math.min(1, (90 / (hours > SHORT ? Math.max(192, hours) : hours)) ** 0.35);
     const size = Math.min(1.05, scale) * Math.min(1, (21600 / plan.beats) ** 0.4) * lasting;
     d.design = updatePart(d.design, e, {
       ...{ teeth: plan.escape, radius: wheelRadius(plan) },
@@ -204,11 +224,11 @@ function movement(plan: Plan): Design {
 
   const centre = laid.arbors[plan.centre] as string;
   d.take(addMotionWork(d.design, centre));
+  const pipe = d.idOf('Hour pipe');
+  if (wish.date) dated(d, pipe);
   faced(d, wish, centre);
   if (wish.seconds && plan.minute !== undefined && !caged)
     d.take(addHand(d.design, laid.arbors[plan.minute] as string, 'second'));
-  const pipe = d.idOf('Hour pipe');
-  if (wish.date) d.part('date', pipe);
   if (wish.moon) d.part('moon', pipe);
   if (wish.reserve) gauge(d);
   if (watch) d.part('crown', first);
@@ -224,6 +244,15 @@ function nameGears(d: Drawing, arbors: string[], names: string[]) {
   });
 }
 
+/** A ring with the days, no larger than the wheels behind the dial leave room for. */
+function dated(d: Drawing, pipe: string) {
+  const dial = d.design.plates.find((p) => p.role === 'dial');
+  const small = Math.min(dial?.shape.type === 'round' ? dial.shape.radius : Infinity, DATED[d.design.kind as Kind]);
+  if (dial && small < Infinity) d.design = updatePlate(d.design, dial.id, { shape: { type: 'round', radius: small } });
+  d.part('date', pipe);
+  if (dial) d.design = updatePlate(d.design, dial.id, { shape: dial.shape });
+}
+
 /** The dial of a clock is often larger than its movement. */
 function faced(d: Drawing, wish: Wish, centre: string) {
   const dial = d.design.plates.find((p) => p.role === 'dial');
@@ -237,7 +266,8 @@ function faced(d: Drawing, wish: Wish, centre: string) {
 /** A small hand for what is left of the wind, on the free spot of the dial that is farthest from the rest. */
 function gauge(d: Drawing) {
   const dial = d.design.plates.find((p) => p.role === 'dial');
-  const size = dial?.shape.type === 'round' ? dial.shape.radius : PLATE.watch;
+  // Its arbor turns in the main plate, which can be smaller than the dial.
+  const size = Math.min(...[dial, d.design.plates[0]].map((p) => (p?.shape.type === 'round' ? p.shape.radius : Infinity)));
   const busy: Point[] = d.design.parts.flatMap((p) => {
     const at = arborOf(d.design, p.arborId);
     if (p.kind === 'hand' && p.shows === 'second') return [at];
@@ -246,8 +276,12 @@ function gauge(d: Drawing) {
     const { disc } = moonWorks(p);
     return [{ x: at.x + (p.faces === 'up' ? 1 : -1) * disc.x, y: at.y + disc.y }];
   });
+  // The ring with the days is in the way further out.
+  const ring = find(d.design, 'date');
+  const free = ring ? dateRing(ring).inner * 0.88 : Infinity;
+  const out = Math.min(size * 0.53, free);
   const tries = Array.from({ length: 12 }, (_, i) => {
-    const at = { x: size * 0.53 * Math.cos((90 + i * 30) * DEG), y: size * 0.53 * Math.sin((90 + i * 30) * DEG) };
+    const at = { x: out * Math.cos((90 + i * 30) * DEG), y: out * Math.sin((90 + i * 30) * DEG) };
     const room = Math.min(size, ...busy.map((b) => Math.hypot(b.x - at.x, b.y - at.y)));
     return { at, room: room - (i === 0 ? 0 : 1e-3) };
   }).sort((a, b) => b.room - a.room);
@@ -326,12 +360,15 @@ export function timepiece(wish: Wish): Made | null {
   const scale = Math.min(SCALE[kind][1], Math.max(SCALE[kind][0], natural));
   const modules = MODULES[kind].map((m) => round(m * scale, kind === 'watch' ? 2 : 1));
   const long = (wish.hours as number) > 48;
+  // A watch that stops before the next morning is no use to anybody.
+  const least = kind === 'watch' ? 24 : 1;
   // A pendulum longer than this does not hang on a clock that stands on a table.
   const swift = wish.what === 'table' ? Math.max(SHELF, wish.beats as number) : (wish.beats as number);
   let almost: { design: Design; faults: number; beats: number } | null = null;
-  for (const hours of long ? nearest(LASTING, wish.hours as number) : [wish.hours as number])
+  const left = { searches: SEARCHES };
+  for (const hours of long ? nearest(LASTING, wish.hours as number) : [Math.max(least, wish.hours as number)])
     for (const beats of nearest(USUAL_BEATS[kind], swift).slice(0, 4)) {
-      const made = best(trainsFor({ kind, scale, wish: { ...wish, hours } }, beats, modules), movement);
+      const made = best(trainsFor({ kind, scale, wish: { ...wish, hours } }, beats, modules, left), movement);
       if (!made) continue;
       if (made.faults === 0) return { design: made.design, ...told(wish, made.design, beats) };
       if (!almost || made.faults < almost.faults) almost = { ...made, beats };

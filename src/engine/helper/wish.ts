@@ -57,12 +57,12 @@ export const LINES: Record<What, Key[]> = {
 };
 
 type Range = readonly [least: number, most: number];
-const TIMED: Partial<Record<Key, Range>> = { hours: [1, 2400], beats: [1800, 72000] };
+const LONG: Range = [1, 2400];
 /** Numbers that make sense to ask for. The builder may still fall short of some, and then says so. */
 export const RANGES: Record<What, Partial<Record<Key, Range>>> = {
-  watch: { ...TIMED, size: [10, 80] },
-  wall: { ...TIMED, size: [60, 1500] },
-  table: { ...TIMED, size: [60, 1000] },
+  watch: { hours: LONG, beats: [7200, 36000], size: [10, 80] },
+  wall: { hours: LONG, beats: [1800, 18000], size: [60, 1500] },
+  table: { hours: LONG, beats: [1800, 18000], size: [60, 1000] },
   gearbox: {
     ...{ input: [1e-4, 1e5], output: [1e-4, 1e5], ratio: [1e-5, 1e4] },
     ...{ load: [1e-3, 1e4], power: [0.1, 1e5], lift: [0.1, 5000] },
@@ -100,6 +100,10 @@ export interface Settled {
   chosen: Set<Key>;
 }
 
+/** A motor that suits an output, rpm. Very slow ones start from a motor that has gears of its own. */
+const usualMotor = (output: number) =>
+  output >= 600 && output < 1500 ? 3000 : output === 0 || output >= 0.5 ? 1500 : output >= 0.01 ? 30 : 1;
+
 const usual = (w: Wish): Omit<Wish, 'what'> => {
   switch (w.what) {
     case 'watch':
@@ -110,9 +114,8 @@ const usual = (w: Wish): Omit<Wish, 'what'> => {
     case 'table':
       return { hours: 192, beats: 10800, size: 200, seconds: false };
     case 'gearbox': {
-      // A motor that people have runs at one of a few speeds.
       const { output: out = 0 } = w;
-      const alone = w.ratio !== undefined && out > 0 ? out / w.ratio : out >= 600 && out < 1500 ? 3000 : 1500;
+      const alone = w.ratio !== undefined && out > 0 ? out / w.ratio : usualMotor(out);
       const input = w.input ?? alone;
       const output = w.output ?? input * (w.ratio ?? 1 / 20);
       return { input, output, load: torqueFor(w.power ?? POWER.usual, output) };
