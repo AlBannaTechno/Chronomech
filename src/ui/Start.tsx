@@ -8,6 +8,7 @@ import {
   loadDesigns,
   newId,
   onStorage,
+  restoreDesign,
   saveDesign,
   storeCurrent,
 } from '../state/designs';
@@ -43,7 +44,7 @@ export function Start() {
     set({ opened: false });
   };
   const restore = (d: Design) => {
-    saveDesign(d);
+    restoreDesign(d);
     setDesigns(loadDesigns());
     setDeleted(null);
     if (d.id !== design.id) return;

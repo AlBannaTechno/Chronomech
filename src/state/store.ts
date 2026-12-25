@@ -3,8 +3,9 @@ import { type GearSettings, gearSettings } from '../engine/compose';
 import { type Design, emptyDesign, type GearType, type Kind, type Part, type Point } from '../engine/design';
 import type { ClockReading } from '../engine/regulator';
 import type { Reading } from '../engine/train';
-import { freeName, loadCurrent, newId, saveDesign, storeCurrent } from './designs';
+import { freeName, loadCurrent, loadSteps, newId, saveDesign, saveSteps, storeCurrent } from './designs';
 import type { Paint } from './flow';
+import { madeAt, pack, stamp, unpack } from './steps';
 
 /** What a click on the drawing does. */
 export type Tool =
@@ -85,8 +86,10 @@ interface State {
   pick: (tool: Tool, type?: GearType) => void;
   undo: () => void;
   redo: () => void;
+  /** Goes to a version in the history, counted from the oldest one. */
+  goTo: (index: number) => void;
 }
-type Actions = 'set' | 'edit' | 'open' | 'begin' | 'select' | 'pick' | 'undo' | 'redo';
+type Actions = 'set' | 'edit' | 'open' | 'begin' | 'select' | 'pick' | 'undo' | 'redo' | 'goTo';
 type Settings = Omit<State, 'design' | 'past' | 'future' | Actions>;
 
 const HISTORY = 200;
@@ -102,9 +105,11 @@ const paceFor = (design: Design) =>
     ? 1 / 60
     : 1;
 
+const noSteps = { past: [] as Design[], future: [] as Design[] };
 const has = (d: Design, id: string) =>
   [d.plates, d.arbors, d.parts, d.groups].some((list) => list.some((p) => p.id === id));
 const stored = loadCurrent();
+const before = stored?.id ? unpack(loadSteps(stored.id), stored) : { past: [], future: [] };
 
 export const useStore = create<State>()((set) => {
   const swap = (s: State, design: Design, past: Design[], future: Design[], selection = s.selection) => {
@@ -121,8 +126,8 @@ export const useStore = create<State>()((set) => {
       ...(motor(design) !== motor(s.design) ? { pace: paceFor(design) } : {}),
     };
   };
-  const fresh = (s: State, design: Design): Partial<State> => ({
-    ...swap(s, design, [], [], []),
+  const fresh = (s: State, design: Design, { past, future } = noSteps): Partial<State> => ({
+    ...swap(s, design, past, future, []),
     ...{
       opened: true,
       start: false,
@@ -139,8 +144,8 @@ export const useStore = create<State>()((set) => {
   return {
     design: stored ?? emptyDesign('watch'),
     draft: null,
-    past: [],
-    future: [],
+    past: before.past,
+    future: before.future,
     selection: [],
     hovered: null,
     tool: 'select',
@@ -174,14 +179,20 @@ export const useStore = create<State>()((set) => {
               ...{ ...design, id: newId() },
               name: freeName(design.name === s.design.name ? `My ${lower(design.name)}` : design.name),
             };
+        stamp(own, Date.now());
         return { ...swap(s, own, [...s.past, s.design].slice(-HISTORY), [], selection), notice: null };
       }),
-    open: (design) => set((s) => fresh(s, design)),
-    begin: (kind) =>
+    open: (design) => {
+      keepSteps();
+      set((s) => fresh(s, design, design.id ? unpack(loadSteps(design.id), design) : noSteps));
+    },
+    begin: (kind) => {
+      keepSteps();
       set((s) => {
         const made = emptyDesign(kind);
-        return fresh(s, { ...made, id: newId(), name: freeName(made.name) });
-      }),
+        return fresh(s, stamp({ ...made, id: newId(), name: freeName(made.name) }, Date.now()));
+      });
+    },
     select: (id, add) =>
       set((s) => {
         if (id === null) return { selection: [] };
@@ -197,21 +208,42 @@ export const useStore = create<State>()((set) => {
         ...(tool === 'select' ? {} : { view: s.view === 'all' ? 'all' : 'plan' }),
         ...(type && type !== s.gear.type ? { gear: gearSettings(s.design, type) } : {}),
       })),
-    undo: () =>
+    undo: () => useStore.getState().goTo(useStore.getState().past.length - 1),
+    redo: () => useStore.getState().goTo(useStore.getState().past.length + 1),
+    goTo: (index) =>
       set((s) => {
-        const before = s.past.at(-1);
-        if (!before) return s;
-        // The first change made a copy. Undoing it keeps the copy, so nothing jumps to another design.
-        const design = { ...before, id: s.design.id, name: before.id ? before.name : s.design.name };
-        return swap(s, design, s.past.slice(0, -1), [s.design, ...s.future]);
-      }),
-    redo: () =>
-      set((s) => {
-        const [design, ...rest] = s.future;
-        return design ? swap(s, design, [...s.past, s.design], rest) : s;
+        const all = [...s.past, s.design, ...s.future];
+        const to = all[index];
+        if (!to || index === s.past.length) return s;
+        // The first change made a copy. Going back over it keeps the copy, so nothing jumps to another design.
+        const design = to.id ? to : { ...to, id: s.design.id, name: s.design.name };
+        const at = madeAt(to);
+        if (at !== null) stamp(design, at);
+        return { ...swap(s, design, all.slice(0, index), all.slice(index + 1)), notice: null };
       }),
   };
 });
+
+/** A history is written down once the hand rests, because a drag or a button that is held makes many steps. */
+const REST = 700;
+let waiting = 0;
+let due: Pick<State, 'design' | 'past' | 'future'> | null = null;
+function keepSteps() {
+  window.clearTimeout(waiting);
+  if (due?.design.id && due.past.length + due.future.length > 0)
+    saveSteps(due.design.id, pack(due, due.design));
+  due = null;
+}
+useStore.subscribe((s, was) => {
+  if (s.design === was.design && s.past === was.past) return;
+  due = s;
+  window.clearTimeout(waiting);
+  waiting = window.setTimeout(keepSteps, REST);
+});
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', keepSteps);
+  window.addEventListener('pagehide', keepSteps);
+}
 
 /** Tools that do not look for an arbor. */
 const FREE: Tool[] = ['plate', 'rect', 'bridge', 'arbor', 'measure'];

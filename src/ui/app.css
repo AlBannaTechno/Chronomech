@@ -309,6 +309,54 @@ input.naming:not(:hover, :focus) {
 .tree .none {
   padding: 0 12px;
 }
+.tree > .segments {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 8px;
+}
+.tree > .segments button {
+  flex: 1;
+  height: 26px;
+  padding: 0 4px;
+}
+.tree > .none {
+  padding: 4px 12px 8px;
+}
+.history button {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 10px 5px 8px;
+  text-align: left;
+}
+.history button:hover {
+  background: var(--hover);
+}
+.history button[aria-current] {
+  background: var(--chosen);
+}
+.history [data-undone="true"] {
+  opacity: 0.72;
+}
+.history i {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  color: var(--petrol);
+}
+.history i .icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.history span {
+  flex: 1;
+  min-width: 0;
+}
 .row {
   display: flex;
   align-items: center;
@@ -972,6 +1020,69 @@ p.legend {
   border-radius: 6px;
   background: rgb(253 250 245 / 0.94);
 }
+.advice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+  padding: 9px 10px 9px 12px;
+  border: 1px solid var(--petrol);
+  border-radius: 8px;
+  background: var(--panel);
+  pointer-events: auto;
+}
+.advice[data-stuck="true"] {
+  border-color: var(--bronze);
+}
+.advice > .icon {
+  flex: none;
+  color: var(--petrol);
+}
+.advice[data-stuck="true"] > .icon {
+  color: var(--bronze);
+}
+.advice > div {
+  flex: 1;
+  min-width: 0;
+}
+.advice p {
+  color: var(--quiet);
+}
+.advice :is(.act, .main) {
+  flex: none;
+  height: 32px;
+}
+.advice .act {
+  border-color: var(--petrol);
+}
+.fix {
+  padding: 6px 0;
+}
+.advice .round {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+}
+/* What can be done next is said once. */
+.advice + .hint[data-idle="true"] {
+  display: none;
+}
+/* A narrow plan has the button below the words. */
+@container (max-width: 760px) {
+  .advice {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 8px;
+  }
+  .advice > div {
+    flex-basis: calc(100% - 64px);
+  }
+  .advice :is(.act, .main) {
+    order: 1;
+    margin-left: 30px;
+  }
+}
 .where {
   right: 10px;
   bottom: 40px;
@@ -1188,6 +1299,9 @@ svg text {
   stroke-linejoin: round;
   fill: var(--ink);
   pointer-events: none;
+}
+.labels .still {
+  fill: var(--bronze);
 }
 .labels .named {
   font: var(--strong);

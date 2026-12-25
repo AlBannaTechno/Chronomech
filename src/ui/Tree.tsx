@@ -1,16 +1,41 @@
 import type { ReactNode } from 'react';
 import { type Design, partsOn } from '../engine/design';
 import { analyse } from '../state/analysis';
+import { usePanels } from '../state/panels';
 import { useStore } from '../state/store';
+import { History } from './History';
 import { Icon } from './Icon';
 import { placeOn, wantsArbor } from './place';
 
-/** Everything on the drawing by name: the frame, the arbors with what they carry, and the groups. */
+/** What the design is made of, or how it came about. */
 export function Tree() {
+  const { history, set } = usePanels();
+  return (
+    <aside className="tree scroll" aria-label={history ? 'History' : 'Parts'}>
+      <div className="segments">
+        <button type="button" aria-pressed={!history} onClick={() => set({ history: false })}>
+          Parts
+        </button>
+        <button
+          type="button"
+          aria-pressed={history}
+          title="Every step you have made, to go back to any of them"
+          onClick={() => set({ history: true })}
+        >
+          History
+        </button>
+      </div>
+      {history ? <History /> : <Parts />}
+    </aside>
+  );
+}
+
+/** Everything on the drawing by name: the frame, the arbors with what they carry, and the groups. */
+function Parts() {
   const { design } = useStore();
   const { plates, arbors, groups } = design;
   return (
-    <aside className="tree scroll" aria-label="Parts">
+    <>
       <Part title="Frame" empty="No plates yet">
         {plates.map((p) => (
           <Row key={p.id} design={design} id={p.id} name={p.name} note={`${p.thickness} mm`} />
@@ -41,7 +66,7 @@ export function Tree() {
           ))}
         </Part>
       )}
-    </aside>
+    </>
   );
 }
 

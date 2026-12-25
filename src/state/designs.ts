@@ -9,6 +9,11 @@ const SAVED = 'chronomech.designs.v2';
 /** Where designs were kept before they had plates and real heights. */
 const OLD = 'chronomech.designs.v1';
 
+/** The history of each design, by its id. */
+const STEPS = 'chronomech.steps.v1.';
+/** How many designs keep their history. Those that were changed last do. */
+const REMEMBER = 20;
+
 /** What storage did not take, because it is switched off or full. */
 const unsaved = new Map<string, unknown>();
 
@@ -39,12 +44,57 @@ function read(key: string): unknown {
 }
 
 function write(key: string, value: unknown) {
+  const text = JSON.stringify(value);
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem(key, text);
     unsaved.delete(key);
   } catch {
-    unsaved.set(key, value);
+    // When storage is full, designs matter more than how they came about.
+    if (forget() && attempt(key, text)) unsaved.delete(key);
+    else unsaved.set(key, value);
   }
+}
+function attempt(key: string, text: string): boolean {
+  try {
+    localStorage.setItem(key, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Histories where the browser has no room for them, and those of designs that were just deleted. */
+const steps = new Map<string, string>();
+
+/** Lets go of every history but those of some designs. False when there was none to let go of. */
+function forget(keep: (string | undefined)[] = []): boolean {
+  try {
+    const gone = Object.keys(localStorage).filter(
+      (k) => k.startsWith(STEPS) && !keep.includes(k.slice(STEPS.length)),
+    );
+    for (const k of gone) localStorage.removeItem(k);
+    return gone.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function loadSteps(id: string): string | null {
+  try {
+    return localStorage.getItem(STEPS + id) ?? steps.get(id) ?? null;
+  } catch {
+    return steps.get(id) ?? null;
+  }
+}
+
+/** Keeps the history of a design. An empty one is too large to keep, or has nothing in it. */
+export function saveSteps(id: string, packed: string) {
+  const own = stored();
+  if (!own.some((d) => d.id === id)) return;
+  steps.set(id, packed);
+  if (own.length > REMEMBER) forget(own.slice(0, REMEMBER).map((d) => d.id));
+  if (attempt(STEPS + id, packed)) steps.delete(id);
+  remote?.putSteps(id, packed || null);
 }
 
 /** Looks for another place to keep designs when the browser does not offer one. */
@@ -64,7 +114,13 @@ export async function connect() {
   const own = stored();
   const earlier = found.designs.filter(isDesign).filter((d) => own.every((o) => o.id !== d.id));
   write(SAVED, [...own, ...earlier]);
-  for (const d of own) if (d.id) remote.put(d.id, d);
+  for (const [id, packed] of found.steps) if (!steps.has(id)) steps.set(id, packed);
+  for (const d of own) {
+    if (!d.id) continue;
+    remote.put(d.id, d);
+    const packed = steps.get(d.id);
+    if (packed) remote.putSteps(d.id, packed);
+  }
   tell();
 }
 
@@ -112,7 +168,23 @@ export function saveDesign(design: Design) {
   if (design.id) remote?.put(design.id, design);
 }
 
+/** Puts a deleted design back, with its history. */
+export function restoreDesign(design: Design) {
+  saveDesign(design);
+  const packed = design.id && steps.get(design.id);
+  if (design.id && packed) saveSteps(design.id, packed);
+}
+
 export function deleteDesign(id: string) {
+  // It stays in memory for as long as the design can be brought back.
+  const packed = loadSteps(id);
+  if (packed) steps.set(id, packed);
+  try {
+    localStorage.removeItem(STEPS + id);
+  } catch {
+    // It was never there.
+  }
+  remote?.putSteps(id, null);
   write(
     SAVED,
     stored().filter((d) => d.id !== id),

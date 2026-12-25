@@ -36,6 +36,9 @@ const PAIRS = [
   ...['helical+worm', 'spur+worm'],
 ];
 
+/** Whether these kinds of gears can run together, once their teeth are cut alike. */
+export const canPair = (a: GearPart, b: GearPart) => PAIRS.includes([a.type, b.type].sort().join('+'));
+
 /** Slant of the teeth that follow a worm's thread, degrees. */
 export const threadSlant = (worm: GearPart) =>
   ((Math.sign(worm.helix ?? 1) || 1) * leadAngle(worm) * 180) / Math.PI;

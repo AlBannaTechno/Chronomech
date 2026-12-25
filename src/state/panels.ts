@@ -11,6 +11,8 @@ interface Panels {
   sheet: Sheet;
   /** The ratio finder, which takes the place of the properties. */
   finder: boolean;
+  /** The list of steps, which takes the place of the list of parts. */
+  history: boolean;
   graphs: boolean;
   /** Where the first steps are, or null when they are not shown. */
   tour: number | null;
@@ -39,6 +41,7 @@ const before = read();
 export const usePanels = create<Panels>()((set) => ({
   sheet: null,
   finder: false,
+  history: false,
   graphs: false,
   tour: null,
   recent: before.recent ?? {},

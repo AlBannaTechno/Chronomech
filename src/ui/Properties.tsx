@@ -62,6 +62,7 @@ import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../e
 import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
 import { type Tool, useShown, useStore } from '../state/store';
+import { Fix } from './Advice';
 import { millimetres } from './Dimension';
 import { Check, Fact, More, NumberField, SelectField, TextField } from './Fields';
 import { duration, fixed, ratio, signed, significant, torque } from './format';
@@ -609,8 +610,18 @@ function Motion({ design, body }: { design: Design; body: string }) {
   const home = train.mechanism(body);
   if (!home || train.ratio(body) === 0) {
     const waits = design.parts.some((p) => isSource(p) && train.couldReach(p.arborId, body));
+    const advice = analyse(design).advice();
+    const own = (id: string) => design.parts.some((p) => p.id === id && [p.id, p.arborId].includes(body));
+    if (waits) return <p className="none">Not joined to the drive now.</p>;
     return (
-      <p className="none">{waits ? 'Not joined to the drive now.' : 'Nothing drives this arbor yet.'}</p>
+      <>
+        <p className="none">Nothing drives this arbor yet.</p>
+        {advice?.fix && advice.parts.some(own) && (
+          <p className="fix">
+            <Fix fix={advice.fix} />
+          </p>
+        )}
+      </>
     );
   }
   const period = periodOf(design, train, body);

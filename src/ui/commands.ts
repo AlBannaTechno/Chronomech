@@ -45,6 +45,11 @@ export function commands(): Command[] {
     },
     s.future.length > 0 && { label: 'Redo', icon: 'redo', keys: 'Shift Ctrl Z', run: s.redo },
     {
+      ...{ label: 'History', icon: 'undo', words: 'versions steps back earlier undo list changes log' },
+      text: 'Every step you have made in this design, to go back to any of them',
+      run: () => panels.set({ history: true }),
+    },
+    {
       ...{ label: 'Drawing sheet', icon: 'file', keys: 'Ctrl P', words: 'pdf print paper a4 a3 engineering' },
       text: 'A page with all views, sizes and the parts list, to print or to keep as a PDF',
       run: () => show('sheet'),

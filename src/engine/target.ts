@@ -17,6 +17,7 @@ import {
   partsOn,
   sameSpot,
 } from './design';
+import { discsOf } from './frame';
 import { linksOf, PARTS } from './parts';
 import { Train } from './train';
 
@@ -48,6 +49,20 @@ function depths(design: Design, line: Arbor[]): Map<string, number> {
   return new Map(line.map((a) => [a.id, Math.max(train.path(a.id).length - 1, steps(a.id))]));
 }
 
+/** What people put on a gear they see, and not over it at another height. */
+const ENDS: Load[] = ['motor', 'crank', 'brake', 'flywheel'];
+
+/** The arbor of the motor or gear whose body lies under a point, for a click that misses the arbor itself. */
+function bodyAt(design: Design, load: Load, at: Point): Arbor | undefined {
+  const over = discsOf(design)
+    .filter((d) => Math.hypot(d.x - at.x, d.y - at.y) < d.radius)
+    .filter((d) => d.inner === undefined || Math.hypot(d.x - at.x, d.y - at.y) > d.inner)
+    .sort((a, b) => b.high - a.high)
+    .flatMap((d) => design.parts.find((p) => p.id === d.partId) ?? [])
+    .filter((p) => p.kind === 'motor' || (p.kind === 'gear' && ENDS.includes(load)));
+  return over[0] && arborOf(design, over[0].arborId);
+}
+
 /** Arbors that a click could mean: usually one, several where they stand in line or cross. */
 export function targetsAt(
   design: Design,
@@ -57,7 +72,11 @@ export function targetsAt(
   /** What is selected. It comes before the others. */
   selected?: string,
 ): Target | null {
-  const near = arborsAt(design, at, within);
+  let near = arborsAt(design, at, within);
+  if (near.length === 0 && ENDS.includes(load)) {
+    const host = bodyAt(design, load, at);
+    if (host) near = arborsAt(design, host, within);
+  }
   const [first] = near;
   if (!first) return null;
   const upright = near.find((a) => !a.lying);
@@ -109,7 +128,13 @@ export function gearTarget(
 ): { spot: GearSpot; target: Target | null } {
   const target = targetsAt(design, 'gear', at, grip.reach * 0.7, selected);
   const [first] = target?.choices ?? [];
-  if (!target || !first) return { spot: gearSpot(design, settings, at, grip), target };
+  if (!target || !first) {
+    const spot = gearSpot(design, settings, at, grip);
+    const host = spot.mates.length === 0 && !grip.free ? bodyAt(design, 'gear', at) : undefined;
+    return host && !host.lying
+      ? gearTarget(design, settings, { x: host.x, y: host.y }, grip, selected)
+      : { spot, target };
+  }
   const usual = gearSpot(design, settings, at, grip, first.id);
   const mate = design.parts.find((p) => p.id === usual.mates[0]);
   const part = design.parts.find((p) => p.id === selected);

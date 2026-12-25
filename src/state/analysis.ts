@@ -1,5 +1,6 @@
 import { type Design, isEngine } from '../engine/design';
 import { blocksOf, type Staff, staffsOf } from '../engine/frame';
+import { type Advice, adviceFor } from '../engine/join';
 import { fullTorques, type Issue, reviewOf } from '../engine/review';
 import { type Strength, strengthOf } from '../engine/strength';
 import { Train } from '../engine/train';
@@ -16,6 +17,8 @@ export interface Analysis {
   speedOf: (body: string) => number;
   /** Stresses, forces and losses, worked out when somebody asks. */
   strength: () => Strength;
+  /** What keeps it from turning, or the next step towards that. */
+  advice: () => Advice | null;
   /** Parts to mark in red. */
   faults: Set<string>;
 }
@@ -31,6 +34,7 @@ export function analyse(design: Design): Analysis {
   const motor = design.parts.find(isEngine);
   const staffs = staffsOf(design);
   let strength: Strength | null = null;
+  let advice: Advice | null | undefined;
   const made: Analysis = {
     ...{ train, issues, staffs, torques: fullTorques(design, train) },
     speed: motor ? train.steady(motor) : 0,
@@ -43,6 +47,10 @@ export function analyse(design: Design): Analysis {
         return bearings.map((p) => ({ at: p.z + p.thickness / 2, name: p.name }));
       });
       return strength;
+    },
+    advice: () => {
+      if (advice === undefined) advice = adviceFor(design, train);
+      return advice;
     },
     faults: new Set(issues.filter((i) => i.level === 'error').flatMap((i) => i.parts)),
   };

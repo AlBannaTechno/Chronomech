@@ -82,6 +82,7 @@ export function First() {
   const { tour, finder, set } = usePanels();
   if (tour !== null || finder || tool !== 'select') return null;
   if (design.arbors.length + design.plates.length > 0) return null;
+  const machine = design.kind === 'machine';
   return (
     <section className="first" aria-label="First piece">
       <h2>This is your empty {KITS[design.kind].label.toLowerCase()}</h2>
@@ -90,6 +91,11 @@ export function First() {
         <button type="button" className="act" onClick={() => pick('plate')}>
           <Icon name="plate" /> A plate
         </button>
+        {machine && (
+          <button type="button" className="act" onClick={() => pick('motor')}>
+            <Icon name="motor" /> A motor
+          </button>
+        )}
         <button type="button" className="act" onClick={() => pick('gear', 'spur')}>
           <Icon name="spur" /> A gear
         </button>

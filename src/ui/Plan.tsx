@@ -30,6 +30,7 @@ import {
   type GearPart,
   halfHeight,
   isGear,
+  isSource,
   KITS,
   nameOf,
   type Point,
@@ -43,6 +44,7 @@ import { analyse } from '../state/analysis';
 import { press } from '../state/press';
 import { simulation } from '../state/simulation';
 import { type Tool, useShown, useStore } from '../state/store';
+import { Advice } from './Advice';
 import { Dimension, millimetres } from './Dimension';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
@@ -549,7 +551,12 @@ export function Plan({ children }: { children?: ReactNode }) {
             <Icon name="close" /> Stop {STOP[tool] ?? 'placing'}
           </button>
         )}
-        <p className="hint" role="status">
+        <Advice />
+        <p
+          className="hint"
+          role="status"
+          data-idle={tool === 'select' && !notice && !gesture && bridged === null}
+        >
           {notice ?? tip(tool, design, ghost, gesture, bridge, target?.name, bridged !== null, start)}
         </p>
       </div>
@@ -718,11 +725,19 @@ function tip(
         ? 'Click the arbors that the bridge holds. Click an empty spot to add a foot.'
         : `${bridge.staffs.length} ${bridge.staffs.length === 1 ? 'arbor' : 'arbors'}, ${bridge.feet.length === 0 ? 'feet at the edge of the main plate' : `${bridge.feet.length} feet`}. Press Enter to finish.`;
     case 'gear': {
-      if (!ghost) return 'Click an arbor, the edge of a gear to mesh with it, or an empty spot.';
+      const drive = design.parts.find(isSource);
+      const first = !design.parts.some(isGear);
+      if (!ghost)
+        return drive && first
+          ? `Click the ${drive.name.toLowerCase()}, and it turns this gear.`
+          : 'Click an arbor, the edge of a gear to mesh with it, or an empty spot.';
       const own = design.arbors.find((a) => a.id === ghost.arborId);
       const mesh = ghost.mates.length > 0 ? ghost.mates.map((m) => nameOf(design, m)).join(' and ') : null;
+      const { train } = analyse(design);
+      if (!own && !mesh && !ghost.inLine && !ghost.clash && drive && train.conflicts.length === 0)
+        return `Here nothing would turn it. Click ${first ? `the ${drive.name.toLowerCase()}` : 'the edge of a gear that turns'} instead.`;
       const where = own
-        ? `Goes on ${own.name}${mesh ? ` and meshes with ${mesh}` : ''}`
+        ? `Goes on ${own.id === drive?.arborId ? `the arbor of the ${drive.name.toLowerCase()}, which turns it` : own.name}${mesh ? ` and meshes with ${mesh}` : ''}`
         : ghost.inLine
           ? `Gets an arbor in line with ${nameOf(design, ghost.inLine)}${mesh ? ` and meshes with ${mesh}` : ''}`
           : mesh
@@ -945,6 +960,8 @@ function Labels(props: {
 }) {
   const { design, pane, hidden, chosen, hovered } = props;
   const { k } = pane.eye;
+  const advice = analyse(design).advice();
+  const still = new Set(advice?.stuck && advice.fix ? advice.parts : []);
   return (
     <g className="labels">
       {design.parts.filter(isGear).map((g) => {
@@ -952,12 +969,17 @@ function Labels(props: {
         const r = ((g.module * g.teeth) / 2) * k;
         if (!arbor || arbor.lying || hidden(g.id)) return null;
         const named = hovered === g.id && !chosen.has(g.id);
-        if (!named && r < 34) return null;
+        if (!named && r < 34 && !still.has(g.id)) return null;
         const p = pane.project(arbor);
-        const y = p.y + (r < 34 ? r + 14 : r * 0.62);
+        const y = p.y + (r < 34 ? r + 14 : r * (still.has(g.id) ? 0.42 : 0.62));
         return (
           <text key={g.id} x={p.x} y={y} textAnchor="middle" className={named ? 'named' : ''}>
             {named ? `${g.name}, ${g.teeth} teeth` : g.teeth}
+            {still.has(g.id) && (
+              <tspan x={p.x} dy={15} className="still">
+                stands still
+              </tspan>
+            )}
           </text>
         );
       })}

@@ -18,13 +18,54 @@ interface Pointer {
 
 const gears = (s: State) => s.design.parts.filter((p) => p.kind === 'gear').length;
 
-/** The first pair of gears, in five pointers on the real screen. */
-const STEPS: Pointer[] = [
+const meshes = (s: State) => analyse(s.design).train.contacts.some((c) => !c.fault);
+const motor = (s: State) => s.design.parts.find((p) => p.kind === 'motor');
+
+const RUN: Pointer = {
+  ...{ at: '[data-tour="run"]', title: 'Run it' },
+  text: 'Everything that is joined starts to turn. The same button stops it.',
+  done: (s) => s.running,
+};
+const OWN: Pointer = {
+  ...{ at: '.properties', side: 'left', title: 'Make it yours' },
+  text: 'Click a part to change its size and teeth here. Every step you make is kept under History. Words with dots below them are explained when you point at them.',
+};
+const PICK: Pointer = {
+  ...{ at: '[data-tour="gear spur"]', title: 'Pick a gear' },
+  text: 'Spur is the plain kind. A click picks it up.',
+  done: (s) => s.tool === 'gear',
+};
+
+/** A motor that turns two gears, in seven pointers on the real screen. */
+const DRIVEN: Pointer[] = [
   {
-    ...{ at: '[data-tour="gear spur"]', title: 'Pick a gear' },
-    text: 'Spur is the plain kind. A click picks it up.',
-    done: (s) => s.tool === 'gear',
+    ...{ at: '[data-tour="motor"]', title: 'Pick a motor' },
+    text: 'It turns everything else. A click picks it up.',
+    done: (s) => s.tool === 'motor' || motor(s) !== undefined,
   },
+  {
+    ...{ at: '.plan-place', side: 'inside', title: 'Put the motor on the sheet' },
+    text: 'Click in the left half of this sheet.',
+    done: (s) => motor(s) !== undefined,
+  },
+  PICK,
+  {
+    ...{ at: '.plan-place', side: 'inside', title: 'Put the gear on the motor' },
+    text: 'Click the motor itself. Both share one axle now, so the motor turns the gear.',
+    done: (s) => s.design.parts.some((p) => p.kind === 'gear' && p.arborId === motor(s)?.arborId),
+  },
+  {
+    ...{ at: '.plan-place', side: 'inside', title: 'Add a gear beside it' },
+    text: 'Point at the edge of the first gear. When the note below says “Meshes with”, click. Teeth that touch pass the turn on.',
+    done: meshes,
+  },
+  RUN,
+  OWN,
+];
+
+/** The first pair of gears, where a motor is not what usually drives them. */
+const PAIR: Pointer[] = [
+  PICK,
   {
     ...{ at: '.plan-place', side: 'inside', title: 'Put it on the drawing' },
     text: 'Click in the middle of this sheet.',
@@ -32,24 +73,18 @@ const STEPS: Pointer[] = [
   },
   {
     ...{ at: '.plan-place', side: 'inside', title: 'Add one that meshes' },
-    text: 'Move beside the first gear. When the note below says “Meshes with”, click.',
-    done: (s) => analyse(s.design).train.contacts.some((c) => !c.fault),
+    text: 'Point at the edge of the first gear. When the note below says “Meshes with”, click. Teeth that touch pass the turn on.',
+    done: meshes,
   },
-  {
-    ...{ at: '[data-tour="run"]', title: 'Run it' },
-    text: 'Nothing drives them yet, so the app turns the first gear by hand.',
-    done: (s) => s.running,
-  },
-  {
-    ...{ at: '.properties', side: 'left', title: 'Make it yours' },
-    text: 'Click a gear to change its teeth here. Undo takes back every step. Words with dots below them are explained when you point at them.',
-  },
+  { ...RUN, text: 'Nothing drives them yet, so the app turns the first gear by hand.' },
+  OWN,
 ];
 
 /** Shows how the first gears are made, for whoever wants that. It never covers what has to be clicked. */
 export function Tour() {
   const store = useStore();
   const { tour, set } = usePanels();
+  const STEPS = store.design.kind === 'machine' ? DRIVEN : PAIR;
   const step = tour === null ? undefined : STEPS[tour];
   const passed = step?.done?.(store) ?? false;
   const last = tour === STEPS.length - 1;
@@ -60,7 +95,7 @@ export function Tour() {
     set({ tour: tour + 1 });
     // With the pair complete the tool is put down, so that a click selects again.
     if (STEPS[tour + 1]?.at.includes('run')) useStore.getState().set({ tool: 'select' });
-  }, [passed, tour, set]);
+  }, [passed, tour, set, STEPS]);
 
   const box = useBox(step?.at);
   if (!step || !box) return null;
