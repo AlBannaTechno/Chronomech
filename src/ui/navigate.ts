@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { show, useFiles } from '../state/files';
 import { useStore } from '../state/store';
 
 /** One step out: of the tool, then of the selection, then of a single view. False when there is nothing left. */
@@ -17,7 +18,8 @@ export const goHome = () =>
 /** How many steps back it is to the start screen. */
 function depth(): number {
   const { start, view } = useStore.getState();
-  return start ? 0 : view === 'all' ? 1 : 2;
+  const inside = useFiles.getState().window ? 1 : 0;
+  return (start ? 0 : view === 'all' ? 1 : 2) + inside;
 }
 
 /**
@@ -41,16 +43,17 @@ export function useBrowserBack() {
       if (level >= depth()) history.back();
       else {
         const { view, set } = useStore.getState();
-        if (view === 'all') goHome();
+        if (useFiles.getState().window) show(null);
+        else if (view === 'all') goHome();
         else set({ view: 'all' });
         follow();
       }
     };
     follow();
-    const stop = useStore.subscribe(follow);
+    const stops = [useStore.subscribe(follow), useFiles.subscribe(follow)];
     window.addEventListener('popstate', onPop);
     return () => {
-      stop();
+      for (const stop of stops) stop();
       window.removeEventListener('popstate', onPop);
     };
   }, []);

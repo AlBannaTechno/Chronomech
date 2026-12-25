@@ -1595,6 +1595,202 @@ td .entry input {
   background: var(--hover);
 }
 
+/* Files: a window over the drawing, which stays as it is behind it. */
+.file-window {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  background: var(--paper);
+}
+.file-window .bar {
+  grid-area: auto;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.file-window h1 {
+  font: var(--title);
+  margin-right: auto;
+}
+.file-window .bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.file-window .bar select {
+  color: var(--ink);
+}
+.choices {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 24px 48px;
+}
+.choices h2 {
+  font: var(--title);
+  padding: 20px 0 8px;
+}
+.choices ul {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+.choices li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+}
+.choices li + li {
+  border-top: 1px solid var(--line);
+}
+.choices p {
+  flex: 1;
+}
+.choices b,
+.choices span {
+  display: block;
+}
+.choices span {
+  color: var(--quiet);
+}
+.choices select {
+  width: 150px;
+  height: 30px;
+}
+.choices .act {
+  width: 72px;
+  justify-content: center;
+}
+.parts {
+  overflow: auto;
+  padding: 16px 24px 32px;
+  background: var(--sheet);
+}
+.parts p {
+  padding-bottom: 8px;
+}
+.parts .long {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.desk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+}
+.sheet {
+  flex: none;
+  /* As large as the window allows, so that the whole sheet can be seen at once. */
+  width: min(100%, (100dvh - 84px) * 1.414);
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(46 38 32 / 0.18);
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 4;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--strong-line);
+  border-radius: 8px;
+  background: var(--sheet);
+  box-shadow: 0 2px 10px rgb(46 38 32 / 0.16);
+}
+.toast > .icon {
+  color: var(--petrol);
+}
+.toast[data-bad="true"] > .icon {
+  color: var(--sienna);
+}
+.toast .round .icon {
+  width: 14px;
+  height: 14px;
+}
+.drop,
+.by-hand {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: rgb(237 229 218 / 0.86);
+}
+.drop {
+  pointer-events: none;
+}
+.drop p {
+  padding: 28px 40px;
+  border: 2px dashed var(--petrol);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: var(--title);
+}
+.by-hand section {
+  width: min(620px, 100% - 48px);
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--strong-line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.by-hand h2 {
+  font: var(--title);
+}
+.by-hand textarea {
+  height: 260px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+  color: inherit;
+  font: var(--small);
+  resize: none;
+}
+.acts-line {
+  display: flex;
+  gap: 8px;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  body:has(.desk) main,
+  .file-window .bar,
+  .toast {
+    display: none;
+  }
+  .file-window,
+  .desk {
+    position: static;
+    display: block;
+    overflow: visible;
+    padding: 0;
+  }
+  .sheet {
+    display: block;
+    width: var(--wide);
+    box-shadow: none;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+}
+
 @media (max-width: 1240px) {
   main,
   main[data-graphs="true"] {

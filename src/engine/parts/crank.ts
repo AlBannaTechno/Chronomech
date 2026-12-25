@@ -1,7 +1,7 @@
 import { addPart } from '../compose';
 import { friction } from '../joint';
 import { beyond } from './place';
-import { fine, sizeOf, tidy } from './size';
+import { fine, plain, sizeOf, tidy } from './size';
 import type { OnArbor, SpecOf } from './types';
 
 /** A handle that somebody turns at a steady pace, as long as it is not too heavy. */
@@ -32,6 +32,8 @@ export const crank: SpecOf<'crank'> = {
     const at = beyond(design, arborId, length + 8 * u, half);
     return addPart(design, 'Crank handle', arborId, { kind: 'crank', at, rpm: 40, torque: 8, length });
   },
+  numbers: { rpm: [0, 1e7], torque: [0, 1e9], length: [1e-3, 1e5] },
+  size: (p) => `Length ${plain(p.length)}`,
   halfHeight: (p) => p.length * 0.1,
   reach: (p) => p.length * 1.12,
   inertia: (p) => 0.3 * (p.length / 1000) ** 2,

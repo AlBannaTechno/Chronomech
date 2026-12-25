@@ -70,6 +70,7 @@ export class Viewport {
   private sinceCheck = 0;
   /** A new size empties the canvas, so it waits for the next frame, which fills it again at once. */
   private resized = false;
+  private asked: ((picture: Blob | null) => void) | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -116,8 +117,28 @@ export class Viewport {
     });
   }
 
+  /** The view as it is now, as a PNG with twice the dots. It is taken with the next frame. */
+  picture(): Promise<Blob | null> {
+    return new Promise((resolve) => {
+      this.asked = resolve;
+    });
+  }
+
+  private expose(resolve: (picture: Blob | null) => void) {
+    const { clientWidth: width, clientHeight: height } = this.host;
+    if (width === 0 || height === 0) return resolve(null);
+    const fine = 2 * Math.max(1, window.devicePixelRatio);
+    this.renderer.setPixelRatio(Math.min(fine, 4096 / Math.max(width, height)));
+    this.renderer.setSize(width, height);
+    this.pipeline?.render();
+    // The canvas has to be read before the browser shows it, so there is no waiting in between.
+    this.renderer.domElement.toBlob(resolve, 'image/png');
+    this.resized = true;
+  }
+
   dispose() {
     this.cleanup.abort();
+    this.asked?.(null);
     this.resizer.disconnect();
     this.controls.dispose();
     this.renderer.domElement.remove();
@@ -227,7 +248,10 @@ export class Viewport {
     if (this.resized) this.resize();
     this.controls.update(dt);
     this.camera.position.y = Math.max(this.camera.position.y, FLOOR_Y + 0.1);
-    this.pipeline?.render();
+    if (this.asked) {
+      this.expose(this.asked);
+      this.asked = null;
+    } else this.pipeline?.render();
     this.warmth++;
     this.adaptQuality(raw);
   }

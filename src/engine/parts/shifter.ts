@@ -2,7 +2,7 @@ import { addPart } from '../compose';
 import { type Design, type GearPart, halfHeight, isGear, isLoose, KITS } from '../design';
 import type { Joint } from '../joint';
 import { beyond } from './place';
-import { fine, sizeOf, tidy } from './size';
+import { fine, plain, sizeOf, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /**
@@ -106,6 +106,9 @@ export const shifter: SpecOf<'shifter'> = {
     words: 'gear lever dog clutch synchroniser speed change manual gearbox',
   },
   add,
+  numbers: { width: [1e-3, 1e5], radius: [1e-3, 1e5] },
+  choices: () => ({ position: [-1, 0, 1] }),
+  size: (p) => `Ø ${plain(p.radius * 2)} × ${plain(p.width)}`,
   halfHeight: (p) => p.width / 2,
   reach: (p) => p.radius,
   joints: (p, design) =>

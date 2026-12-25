@@ -15,3 +15,6 @@ export const discInertia = (radius: number, width: number, density: number, fill
   const r = radius / 1000;
   return 0.5 * Math.PI * r * r * (width / 1000) * density * fill * r * r;
 };
+
+/** A number for a list: three figures after the point at most. */
+export const plain = (v: number) => String(Number(v.toFixed(3)));

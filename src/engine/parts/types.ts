@@ -115,6 +115,15 @@ export interface PartSpec<P> {
   reach: (part: P) => number;
   /** Space it needs on one of its arbors, when that is not the whole of it. */
   span?: (part: P, arborId: string) => { low: number; high: number };
+  /**
+   * Numbers it cannot do without, each with the range that makes sense, to check a file before it is opened.
+   * A question mark after the name says that it can be left out.
+   */
+  numbers: Record<string, readonly [least: number, most: number]>;
+  /** The same for fields with a few possible values. */
+  choices?: () => Record<string, readonly (string | number)[]>;
+  /** Its size in the parts list. */
+  size?: (part: P) => string;
   /** What turns, for finding clashes. Left out, one disc. Empty for something that cannot clash. */
   discs?: (part: P, at: Point) => Disc[];
   /** Moment of inertia it adds to its own body, kg·m². */

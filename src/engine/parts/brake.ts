@@ -3,7 +3,7 @@ import { arborOf, type Design, halfHeight, KITS, partsOn } from '../design';
 import { GRAVITY } from '../regulator';
 import { Train } from '../train';
 import { drag, sameLine, still } from './place';
-import { tidy } from './size';
+import { plain, tidy } from './size';
 import { type Field, MACHINES, type OnArbor, type SpecOf } from './types';
 
 export interface BrakePart extends OnArbor {
@@ -72,6 +72,9 @@ export const brake: SpecOf<'brake'> = {
     const parts = made.design.parts.map((p) => (p.id === made.id ? { ...p, at } : p));
     return { ...made, design: { ...made.design, parts } };
   },
+  numbers: { torque: [0, 1e9], 'rpm?': [0, 1e7], 'mass?': [0, 1e9], 'drum?': [1e-3, 1e5], 'lift?': [0, 1e6] },
+  choices: () => ({ 'type?': ['constant', 'fan', 'hoist'], 'winds?': [1, -1] }),
+  size: (p) => `${plain(p.torque)} N·m`,
   halfHeight: (p) => (p.type === 'fan' ? 12 : p.type === 'hoist' ? 20 : 6),
   reach: (p) => (p.type === 'fan' ? 60 : p.type === 'hoist' ? (p.drum ?? HOIST.drum) + 6 : 50),
   inertia: () => 1.2e-3,

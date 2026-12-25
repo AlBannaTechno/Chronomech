@@ -70,6 +70,15 @@ export const planetary: SpecOf<'planetary'> = {
   },
   add: addPlanetary,
   links: ['outId', 'ringId'],
+  numbers: {
+    sun: [3, 1000],
+    planet: [3, 1000],
+    'step?': [3, 1000],
+    planets: [1, 20],
+    module: [1e-3, 1e3],
+    width: [1e-4, 1e5],
+  },
+  choices: () => ({ 'held?': ['sun', 'ring', 'carrier', 'none'] }),
   halfHeight: (p) => p.width / 2,
   reach: (p) => (p.module * ringOfPlanetary(p)) / 2 + 3.4 * p.module,
   joints: (p) => {

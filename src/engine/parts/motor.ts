@@ -1,4 +1,5 @@
 import { addMotor } from '../compose';
+import { plain } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 export interface MotorPart extends OnArbor {
@@ -23,6 +24,8 @@ export const motor: SpecOf<'motor'> = {
     words: 'electric engine drive power source',
   },
   add: addMotor,
+  numbers: { torque: [0, 1e9], rpm: [0, 1e7] },
+  size: (p) => `${plain(p.torque)} N·m, ${plain(p.rpm)} rpm`,
   halfHeight: () => 31,
   reach: () => 33,
   inertia: () => 2.4e-4,

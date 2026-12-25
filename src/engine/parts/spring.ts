@@ -1,5 +1,5 @@
 import { addSpring } from '../compose';
-import { fine } from './size';
+import { fine, plain } from './size';
 import { runsDown } from './store';
 import { type OnArbor, type SpecOf, TIMED } from './types';
 
@@ -26,6 +26,8 @@ export const spring: SpecOf<'spring'> = {
     words: 'barrel coil energy power reserve',
   },
   add: addSpring,
+  numbers: { torque: [0, 1e9], turns: [1e-3, 1e4], fade: [0, 1], radius: [1e-3, 1e5], height: [1e-3, 1e5] },
+  size: (p) => `Ø ${plain(p.radius * 2)} × ${plain(p.height)}`,
   halfHeight: (p) => p.height / 2,
   reach: (p) => p.radius,
   ...runsDown<SpringPart>(),

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Viewport } from '../scene/Viewport';
+import { camera } from '../state/files';
 import { type Angle, useStore } from '../state/store';
 
 const ANGLES: { to: Angle; label: string }[] = [
@@ -26,7 +27,11 @@ export function Model() {
     });
     if (import.meta.env.DEV) Object.assign(window, { viewport });
     viewport.start().then(
-      () => current && setStatus('ready'),
+      () => {
+        if (!current) return;
+        setStatus('ready');
+        camera.take = () => viewport.picture();
+      },
       (error: unknown) => {
         console.error(error);
         if (current) setStatus('failed');
@@ -34,6 +39,7 @@ export function Model() {
     );
     return () => {
       current = false;
+      camera.take = null;
       viewport.dispose();
     };
   }, [forceWebGL]);

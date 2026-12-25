@@ -3,10 +3,12 @@ import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
 import { KITS } from '../engine/design';
 import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
+import { show, useFiles } from '../state/files';
 import { usePanels } from '../state/panels';
 import { simulation } from '../state/simulation';
 import { PACES, type Tool, useStore, type ViewName } from '../state/store';
 import { VIEWS } from './commands';
+import { Files } from './Export';
 import { TextField } from './Fields';
 import { Finder } from './Finder';
 import { duration } from './format';
@@ -92,7 +94,15 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  if (start) return <Start />;
+  const covered = useFiles((s) => s.window !== null || s.shown !== null);
+
+  if (start)
+    return (
+      <>
+        <Start />
+        <Files />
+      </>
+    );
   const enlarge = (to: ViewName) => (
     <button
       type="button"
@@ -105,31 +115,34 @@ export function App() {
     </button>
   );
   return (
-    <main data-graphs={graphs}>
-      <Header />
-      <Ribbon />
-      <Tree />
-      <div className="views" data-view={view}>
-        <div className="plan-place">
-          <Plan>{<Sheet />}</Plan>
-          {enlarge('plan')}
+    <>
+      <main data-graphs={graphs} inert={covered}>
+        <Header />
+        <Ribbon />
+        <Tree />
+        <div className="views" data-view={view}>
+          <div className="plan-place">
+            <Plan>{<Sheet />}</Plan>
+            {enlarge('plan')}
+          </div>
+          <div className="model-place">
+            <Model />
+            {enlarge('model')}
+          </div>
+          <div className="section-place">
+            <Section />
+            {enlarge('section')}
+          </div>
+          {view === 'table' && <Table />}
         </div>
-        <div className="model-place">
-          <Model />
-          {enlarge('model')}
-        </div>
-        <div className="section-place">
-          <Section />
-          {enlarge('section')}
-        </div>
-        {view === 'table' && <Table />}
-      </div>
-      {graphs && <Graphs />}
-      {finder ? <Finder /> : <Properties />}
-      {sheet === 'library' && <Library />}
-      {sheet === 'search' && <Search />}
-      <Tour />
-    </main>
+        {graphs && <Graphs />}
+        {finder ? <Finder /> : <Properties />}
+        {sheet === 'library' && <Library />}
+        {sheet === 'search' && <Search />}
+        <Tour />
+      </main>
+      <Files />
+    </>
   );
 }
 
@@ -141,6 +154,9 @@ function Header() {
     <header className="bar">
       <button type="button" className="plain" onClick={goHome}>
         <Icon name="back" /> Home
+      </button>
+      <button type="button" className="plain" title="Save, open, print, export" onClick={() => show('files')}>
+        <Icon name="file" /> File
       </button>
       <TextField
         label="Name of the design"

@@ -1,5 +1,6 @@
 import { duplicate, group, remove } from '../engine/compose';
 import { analyse } from '../state/analysis';
+import { show } from '../state/files';
 import { usePanels } from '../state/panels';
 import { useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
@@ -37,6 +38,18 @@ export function commands(): Command[] {
       ...{ label: 'Undo', icon: 'undo', keys: 'Ctrl Z', words: 'back revert', run: s.undo },
     },
     s.future.length > 0 && { label: 'Redo', icon: 'redo', keys: 'Shift Ctrl Z', run: s.redo },
+    {
+      ...{ label: 'Drawing sheet', icon: 'file', keys: 'Ctrl P', words: 'pdf print paper a4 a3 engineering' },
+      run: () => show('sheet'),
+    },
+    {
+      ...{ label: 'Files: open, save, export', icon: 'file', keys: 'Ctrl E' },
+      ...{ words: 'dxf stl svg png json download import', run: () => show('files') },
+    },
+    {
+      ...{ label: 'Parts list', icon: 'file', words: 'bom csv spreadsheet table mass' },
+      run: () => show('parts'),
+    },
     {
       ...{ label: 'Find gears for a ratio', icon: 'finder', words: 'calculate teeth speed reduction train' },
       run: () => panels.set({ finder: true }),

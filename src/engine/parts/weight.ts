@@ -1,5 +1,5 @@
 import { addWeight } from '../compose';
-import { fine } from './size';
+import { fine, plain } from './size';
 import { runsDown } from './store';
 import type { OnArbor, SpecOf } from './types';
 
@@ -23,6 +23,8 @@ export const weight: SpecOf<'weight'> = {
     words: 'drum cord rope gravity power',
   },
   add: addWeight,
+  numbers: { mass: [0, 1e9], drum: [1e-3, 1e5], drop: [0, 1e6], height: [1e-3, 1e5] },
+  size: (p) => `${plain(p.mass)} kg, drum Ø ${plain(p.drum * 2)}`,
   halfHeight: (p) => p.height / 2,
   reach: (p) => p.drum + 3,
   ...runsDown<WeightPart>(),

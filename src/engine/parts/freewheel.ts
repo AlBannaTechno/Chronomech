@@ -3,7 +3,7 @@ import type { Effort } from '../joint';
 import { Train } from '../train';
 import { halves } from './clutch';
 import { inLineWith, still } from './place';
-import { fine, sizeOf, tidy } from './size';
+import { fine, plain, sizeOf, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /** Drives in one direction only. When its output runs ahead, it lets go, like the hub of a bicycle. */
@@ -33,6 +33,9 @@ export const freewheel: SpecOf<'freewheel'> = {
     return addPart(next, 'Freewheel', arborId, { kind: 'freewheel', at, outId, way, width, radius });
   },
   links: ['outId'],
+  numbers: { width: [1e-3, 1e5], radius: [1e-3, 1e5] },
+  choices: () => ({ way: [1, -1] }),
+  size: (p) => `Ø ${plain(p.radius * 2)} × ${plain(p.width)}`,
   halfHeight: (p) => p.width / 2,
   reach: (p) => p.radius,
   span: halves,

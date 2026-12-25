@@ -1,7 +1,7 @@
 import { addArbor, addPart, updateArbor } from '../compose';
 import { arborOf, type Design, KITS } from '../design';
 import { beyond } from './place';
-import { tidy } from './size';
+import { plain, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /**
@@ -64,6 +64,8 @@ export const differential: SpecOf<'differential'> = {
   },
   add,
   links: ['leftId', 'rightId'],
+  numbers: { side: [3, 1000], spider: [3, 1000], module: [1e-3, 1e3] },
+  size: (p) => `Side gears ${p.side}, spiders ${p.spider}, module ${plain(p.module)}`,
   halfHeight: (p) => cageOf(p).half,
   reach: (p) => cageOf(p).radius,
   span: (p, arborId) => {

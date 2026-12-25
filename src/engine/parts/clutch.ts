@@ -1,7 +1,7 @@
 import { addPart } from '../compose';
 import { friction } from '../joint';
 import { inLineWith, still } from './place';
-import { fine, sizeOf, tidy } from './size';
+import { fine, plain, sizeOf, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /** Two discs that press together: joins two arbors that stand in line, or lets them go. */
@@ -32,6 +32,8 @@ export const clutch: SpecOf<'clutch'> = {
     return addPart(next, 'Clutch', arborId, { kind: 'clutch', at, outId, engaged: true, width, radius });
   },
   links: ['outId'],
+  numbers: { width: [1e-3, 1e5], radius: [1e-3, 1e5], 'limit?': [0, 1e9] },
+  size: (p) => `Ø ${plain(p.radius * 2)} × ${plain(p.width)}`,
   halfHeight: (p) => p.width / 2,
   reach: (p) => p.radius,
   span: halves,

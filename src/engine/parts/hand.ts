@@ -1,4 +1,4 @@
-import { fine } from './size';
+import { fine, plain } from './size';
 import type { OnArbor, SpecOf } from './types';
 
 export interface HandPart extends OnArbor {
@@ -12,6 +12,9 @@ export interface HandPart extends OnArbor {
 export const hand: SpecOf<'hand'> = {
   label: 'Hand',
   single: true,
+  numbers: { length: [1e-3, 1e5] },
+  choices: () => ({ shows: ['hour', 'minute', 'second'], faces: ['up', 'down'] }),
+  size: (p) => `Length ${plain(p.length)}`,
   halfHeight: () => 0.1,
   reach: (p) => p.length,
   discs: () => [],

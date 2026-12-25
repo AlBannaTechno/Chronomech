@@ -1,7 +1,7 @@
 import { addPart } from '../compose';
 import { MATERIALS, type MaterialId } from '../design';
 import { beyond } from './place';
-import { discInertia, fine, sizeOf, tidy } from './size';
+import { discInertia, fine, plain, sizeOf, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
 
 /** A heavy rim that keeps the arbor turning evenly. */
@@ -41,6 +41,9 @@ export const flywheel: SpecOf<'flywheel'> = {
     const at = beyond(design, arborId, radius, width / 2);
     return addPart(design, 'Flywheel', arborId, { kind: 'flywheel', at, radius, width, material: 'steel' });
   },
+  numbers: { radius: [1e-3, 1e5], width: [1e-3, 1e5] },
+  choices: () => ({ material: Object.keys(MATERIALS) }),
+  size: (p) => `Ø ${plain(p.radius * 2)} × ${plain(p.width)}`,
   halfHeight: (p) => p.width / 2,
   reach: (p) => p.radius,
   inertia,
