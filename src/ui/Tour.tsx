@@ -8,8 +8,8 @@ type State = ReturnType<typeof useStore.getState>;
 interface Pointer {
   /** What on screen it points at. */
   at: string;
-  /** Where the note stands: inside what it points at, to the left of it, or else below it. */
-  side?: 'inside' | 'left';
+  /** Where the note stands: beside the drawing, to the left of what it points at, or else below it. */
+  side?: 'right' | 'left';
   title: string;
   text: string;
   /** Goes on by itself once this is true. */
@@ -44,18 +44,18 @@ const DRIVEN: Pointer[] = [
     done: (s) => s.tool === 'motor' || motor(s) !== undefined,
   },
   {
-    ...{ at: '.plan-place', side: 'inside', title: 'Put the motor on the sheet' },
+    ...{ at: '.plan-place', side: 'right', title: 'Put the motor on the sheet' },
     text: 'Click in the left half of this sheet.',
     done: (s) => motor(s) !== undefined,
   },
   PICK,
   {
-    ...{ at: '.plan-place', side: 'inside', title: 'Put the gear on the motor' },
+    ...{ at: '.plan-place', side: 'right', title: 'Put the gear on the motor' },
     text: 'Click the motor itself. Both share one axle now, so the motor turns the gear.',
     done: (s) => s.design.parts.some((p) => p.kind === 'gear' && p.arborId === motor(s)?.arborId),
   },
   {
-    ...{ at: '.plan-place', side: 'inside', title: 'Add a gear beside it' },
+    ...{ at: '.plan-place', side: 'right', title: 'Add a gear beside it' },
     text: 'Point at the edge of the first gear. When the note below says “Meshes with”, click. Teeth that touch pass the turn on.',
     done: meshes,
   },
@@ -67,12 +67,12 @@ const DRIVEN: Pointer[] = [
 const PAIR: Pointer[] = [
   PICK,
   {
-    ...{ at: '.plan-place', side: 'inside', title: 'Put it on the drawing' },
+    ...{ at: '.plan-place', side: 'right', title: 'Put it on the drawing' },
     text: 'Click in the middle of this sheet.',
     done: (s) => gears(s) > 0,
   },
   {
-    ...{ at: '.plan-place', side: 'inside', title: 'Add one that meshes' },
+    ...{ at: '.plan-place', side: 'right', title: 'Add one that meshes' },
     text: 'Point at the edge of the first gear. When the note below says “Meshes with”, click. Teeth that touch pass the turn on.',
     done: meshes,
   },
@@ -101,8 +101,10 @@ export function Tour() {
   if (!step || !box) return null;
   // In a narrow window the switches above the drawing take two lines.
   const under = box.width < 380 ? 96 : 70;
+  // Beside the drawing, so that nothing on it is covered, as long as another view stands there.
+  const beside = box.right + 276 < window.innerWidth ? box.right + 12 : box.left + 40;
   const place = step.side
-    ? { left: step.side === 'left' ? box.left - 276 : box.left + 40, top: box.top + under }
+    ? { left: step.side === 'left' ? box.left - 276 : beside, top: box.top + under }
     : { left: Math.max(8, Math.min(window.innerWidth - 268, box.left - 20)), top: box.bottom + 12 };
   const room = step.side ? 0 : 3;
   const ring = {
