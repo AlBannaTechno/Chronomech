@@ -3,7 +3,7 @@ import { arborOf } from '../design';
 import type { Vec2 } from '../gear';
 import { HAND_PERIOD } from '../regulator';
 import { behindDial, hourly } from './calendar';
-import { onRightArbor, periodIn } from './seat';
+import { onRightArbor, periodIn, room } from './seat';
 import { plain, tidy } from './size';
 import { timeOf } from './strike';
 import {
@@ -141,7 +141,10 @@ export const repeater: SpecOf<'repeater'> = {
       },
     ],
   },
-  review: (p, context) => onRightArbor(p, HAND_PERIOD.hour, context),
+  review: (p, context) => {
+    onRightArbor(p, HAND_PERIOD.hour, context);
+    room(p, context);
+  },
   fields: (p) => [
     { type: 'fact', label: 'Low gong', text: 'One blow for each hour' },
     { type: 'fact', label: 'Both gongs', text: 'One pair for each quarter' },

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { updatePart } from '../src/engine/compose';
+import { remove, updatePart } from '../src/engine/compose';
 import { type Design, emptyDesign, find, type Part } from '../src/engine/design';
 import { PARTS, specOf } from '../src/engine/parts';
 import { dayAt, dayNumber, weekdayOf } from '../src/engine/parts/almanac';
 import { stopped } from '../src/engine/parts/chronograph';
 import { told } from '../src/engine/parts/repeater';
-import { betterSeat, reseat } from '../src/engine/parts/seat';
+import { betterSeat, inTheWay, reseat } from '../src/engine/parts/seat';
 import { strokes } from '../src/engine/parts/strike';
 import { AT_START, type Note } from '../src/engine/parts/types';
 import { reviewOf } from '../src/engine/review';
@@ -280,5 +280,20 @@ describe('the arbor that a part belongs on', () => {
     if (!better || !add) throw new Error('Nowhere to go');
     const moved = reseat(wrong.design, p, better.id, add, ['name', 'counts']);
     expect(reviewOf(moved.design, new Train(moved.design))).toEqual([]);
+  });
+
+  it('is behind the dial, where no other hand may go through', () => {
+    const watch = example('automatic');
+    const pipe = watch.arbors.find((a) => a.name === 'Hour pipe')?.id as string;
+    const made = PARTS.perpetual.add?.(watch, pipe);
+    if (!made) throw new Error('No calendar');
+    const p = part(made.design, 'perpetual');
+    const hand = inTheWay(made.design, p);
+    expect(hand?.name).toBe('Seconds hand');
+    expect(
+      reviewOf(made.design, new Train(made.design)).some((i) => i.text.includes('Without that hand it fits')),
+    ).toBe(true);
+    const next = remove(made.design, [hand?.id as string]);
+    expect(reviewOf(next, new Train(next))).toEqual([]);
   });
 });

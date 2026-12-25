@@ -3,7 +3,7 @@ import { arborOf } from '../design';
 import type { Vec2 } from '../gear';
 import { HAND_PERIOD } from '../regulator';
 import { behindDial, hourly } from './calendar';
-import { onRightArbor, periodIn } from './seat';
+import { onRightArbor, periodIn, room } from './seat';
 import { plain, tidy } from './size';
 import {
   type Blow,
@@ -184,7 +184,10 @@ export const strike: SpecOf<'strike'> = {
       ];
     },
   },
-  review: (p, context) => onRightArbor(p, HAND_PERIOD.hour, context),
+  review: (p, context) => {
+    onRightArbor(p, HAND_PERIOD.hour, context);
+    room(p, context);
+  },
   fields: (p) => [
     {
       type: 'choice',

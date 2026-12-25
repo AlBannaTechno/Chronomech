@@ -6,7 +6,7 @@ import { HAND_PERIOD } from '../regulator';
 import { type Day, dayAt, dayNumber, inWords, lengthOf, MONTHS, WEEKDAYS, weekdayOf, YEARS } from './almanac';
 import { behindDial, DRIVE, daily, hourly, meshed } from './calendar';
 import { hand } from './chronograph';
-import { periodIn } from './seat';
+import { periodIn, room } from './seat';
 import { fine, plain, tidy } from './size';
 import { type Memory, type Now, type OnArbor, type SpecOf, TIMED } from './types';
 import {
@@ -161,7 +161,10 @@ export const perpetual: SpecOf<'perpetual'> = {
       return [{ label: 'It shows', text: inWords(number) }];
     },
   },
-  review: daily,
+  review: (p, context) => {
+    daily(p, context);
+    room(p, context);
+  },
   fields: (p, design) => [
     {
       type: 'number',

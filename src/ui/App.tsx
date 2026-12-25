@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useSyncExternalStore } from 'react';
 import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
 import { KITS } from '../engine/design';
+import { wakeSound } from '../scene/sound';
 import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
@@ -264,7 +265,11 @@ function Run() {
           aria-pressed={sound}
           title="Sound"
           aria-label="Sound"
-          onClick={() => set({ sound: !sound })}
+          onClick={() => {
+            // A browser only allows sound that begins with a click.
+            if (!sound) wakeSound();
+            set({ sound: !sound });
+          }}
         >
           <Icon name="sound" />
         </button>

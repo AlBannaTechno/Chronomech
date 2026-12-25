@@ -4,7 +4,7 @@ import { plateReach } from '../outline';
 import { HAND_PERIOD } from '../regulator';
 import { behindDial, hourly } from './calendar';
 import { hand } from './chronograph';
-import { onRightArbor, periodIn } from './seat';
+import { onRightArbor, periodIn, room } from './seat';
 import { plain, tidy } from './size';
 import { edgeTowards, roomBehind } from './striking';
 import { type Now, type OnArbor, type SpecOf, TIMED } from './types';
@@ -132,7 +132,10 @@ export const alarm: SpecOf<'alarm'> = {
       },
     ],
   },
-  review: (p, context) => onRightArbor(p, HAND_PERIOD.hour, context),
+  review: (p, context) => {
+    onRightArbor(p, HAND_PERIOD.hour, context);
+    room(p, context);
+  },
   fields: (p) => [
     {
       type: 'choice',

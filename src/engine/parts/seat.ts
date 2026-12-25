@@ -1,7 +1,10 @@
 import type { Made } from '../compose';
-import { type Design, find, type Part } from '../design';
+import { arborOf, type Design, find, halfHeight, type Part, sameSpot } from '../design';
+import { overlap } from '../frame';
 import { HAND_PERIOD, periodOf } from '../regulator';
 import { Train } from '../train';
+import { staffsAt } from './calendar';
+import { specOf } from './index';
 import type { OnArbor, ReviewContext } from './types';
 
 /** How long something takes, as one says it. */
@@ -82,3 +85,33 @@ export function reseat(
 
 /** Period of an arbor in a design that has no analysis yet. */
 export const periodIn = (design: Design, arborId: string) => periodOf(design, new Train(design), arborId);
+
+/** A hand beside the middle whose arbor goes through the works of a part behind the dial, if there is one. */
+export function inTheWay(design: Design, part: Part): Part | undefined {
+  const home = arborOf(design, part.arborId);
+  const discs = specOf(part).discs?.(part, home, design) ?? [];
+  const staffs = staffsAt(design, part.at, 2 * halfHeight(part), part.arborId).filter(
+    (s) =>
+      !sameSpot(s, home) &&
+      discs.some(
+        (d) =>
+          overlap(d, { low: s.from, high: s.to }) > 0 &&
+          Math.hypot(d.x - s.x, d.y - s.y) < d.radius + s.diameter / 2,
+      ),
+  );
+  return design.parts.find(
+    (p) => (p.kind === 'hand' || p.kind === 'reserve') && staffs.some((s) => s.id === p.arborId),
+  );
+}
+
+/** Says which hand takes the room that a part needs behind the dial. */
+export function room(p: Part, { design, say }: ReviewContext) {
+  const hand = inTheWay(design, p);
+  if (hand)
+    say(
+      'warning',
+      `${p.name} needs the room behind the dial, and the arbor of ${hand.name} goes through it. Without that hand it fits.`,
+      p.id,
+      hand.id,
+    );
+}

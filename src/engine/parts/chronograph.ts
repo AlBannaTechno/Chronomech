@@ -636,7 +636,8 @@ function roomFor(design: Design, arborId: string, faces: 'up' | 'down', distance
   const home = arborOf(design, arborId);
   const o = middleOf(design, { arborId, faces });
   const side = faces === 'down' ? -1 : 1;
-  const start = Math.atan2(o.y, o.x) / DEG;
+  // Seen from the dial side a zero can be a negative one, which would point the wrong way.
+  const start = Math.atan2(o.y + 0, o.x + 0) / DEG;
   const { plate } = faceOfDial(design, faces);
   const free = (direction: number, far: number) => {
     const at = polar(far, direction);

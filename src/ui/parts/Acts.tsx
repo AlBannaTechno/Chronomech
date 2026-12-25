@@ -1,6 +1,7 @@
+import { remove } from '../../engine/compose';
 import type { Design, Part } from '../../engine/design';
 import { PARTS, specOf } from '../../engine/parts';
-import { betterSeat, reseat } from '../../engine/parts/seat';
+import { betterSeat, inTheWay, reseat } from '../../engine/parts/seat';
 import { wakeSound } from '../../scene/sound';
 import { analyse } from '../../state/analysis';
 import { simulation } from '../../state/simulation';
@@ -52,10 +53,20 @@ export function Acts({ design, part }: { design: Design; part: Part }) {
   );
 }
 
-/** Offers to put a part on the arbor that turns at the speed it needs. */
+/** Offers to take away a hand that is in the way, or to go to the arbor that turns at the right speed. */
 function Reseat({ design, part }: { design: Design; part: Part }) {
   const { every, numbers, choices } = specOf(part);
   if (!every) return null;
+  const hand = part.kind === 'chronograph' ? undefined : inTheWay(design, part);
+  if (hand)
+    return (
+      <Fix
+        fix={{
+          label: `Take away ${hand.name}`,
+          make: () => ({ design: remove(design, [hand.id]), id: part.id }),
+        }}
+      />
+    );
   const better = betterSeat(design, analyse(design).train, part, every);
   if (!better) return null;
   const add = PARTS[part.kind].add;
