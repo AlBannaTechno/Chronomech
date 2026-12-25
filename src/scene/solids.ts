@@ -171,7 +171,7 @@ export const loft = (outline: Vec2[], hole: Vec2[], levels: Level[], inside = fa
       const [edge, opening] = [flat(outers[k]), flat(inners[k])];
       const all = [...edge, ...opening];
       const z = levels[k]?.[0] ?? 0;
-      for (const face of ShapeUtils.triangulateShape(edge, [opening])) {
+      for (const face of ShapeUtils.triangulateShape(edge, opening.length > 0 ? [opening] : [])) {
         const [a, b, c] = face.map((i) => all[i as number]) as [Vector2, Vector2, Vector2];
         const left = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0;
         for (const p of left === (up === 1) ? [a, b, c] : [a, c, b]) {

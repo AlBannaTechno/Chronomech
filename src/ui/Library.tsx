@@ -121,7 +121,7 @@ export function Library() {
                   {s.tools.map((t) => (
                     <li key={keyOf(t)}>
                       <button type="button" data-card onClick={() => take(t)}>
-                        <Icon name={design.kind === 'clock' && t.icon === 'balance' ? 'pendulum' : t.icon} />
+                        <Icon name={design.kind !== 'watch' && t.icon === 'balance' ? 'pendulum' : t.icon} />
                         <b>{t.label}</b>
                         <span>{t.text.replace(/ \([A-Z]\)$/, '')}</span>
                       </button>

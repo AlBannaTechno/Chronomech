@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Design, KITS, sourceOf } from '../engine/design';
+import { type Design, isEngine, KITS } from '../engine/design';
 import {
   type Answer,
   findMovements,
@@ -76,7 +76,7 @@ const more = 'More choices';
 function Speeds({ design, from }: { design: Design; from: Design['arbors'][number] | undefined }) {
   const kit = KITS[design.kind];
   const { train, speed } = analyse(design);
-  const motor = sourceOf(design)?.kind === 'motor';
+  const motor = design.parts.some(isEngine);
   const own = from && motor ? Math.abs(speed * train.ratio(from.id)) : 0;
   const [usualIn, usualOut] = SPEEDS[design.kind];
   const [input, setInput] = useState<number>(own > 0 ? Number(own.toPrecision(4)) : usualIn);

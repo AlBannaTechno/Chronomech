@@ -10,6 +10,7 @@ import {
 } from './design';
 import { discsOf, lyingSpan, staffsOf, top } from './frame';
 import { plateDistance } from './outline';
+import { specOf } from './parts';
 import { type Axis, add, along, axisOf, cross, dot, length, sub, unit, type Vec3 } from './space';
 
 /** A round body in space: a cylinder, or a cone cut off at both ends. Clashes in any direction are found with it. */
@@ -56,6 +57,7 @@ export function solidsOf(design: Design): Solid[] {
     if (!arbor || part.kind === 'hand') continue;
     if (arbor.lying || (isGear(part) && part.type === 'bevel')) list.push(solidOf(part, arbor));
     else upright.add(part.id);
+    list.push(...(specOf(part).still?.(part, arbor) ?? []));
   }
   for (const d of discsOf(design)) {
     if (!upright.has(d.partId)) continue;

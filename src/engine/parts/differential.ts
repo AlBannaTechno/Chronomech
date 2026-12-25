@@ -1,5 +1,5 @@
 import { addArbor, addPart, updateArbor } from '../compose';
-import { arborOf, type Design, KITS } from '../design';
+import { arborOf, type Design, isEngine, KITS } from '../design';
 import { beyond } from './place';
 import { plain, tidy } from './size';
 import { MACHINES, type OnArbor, type SpecOf } from './types';
@@ -39,9 +39,7 @@ function add(design: Design, arborId: string) {
   const left = shaft(design, free[0]);
   const right = shaft(left.design, free[1]);
   // What drives the cage rides around one of the shafts, unless it has bearings of its own to keep.
-  const driven = design.parts.some(
-    (p) => p.arborId === arborId && (p.kind === 'motor' || p.kind === 'crank'),
-  );
+  const driven = design.parts.some((p) => p.arborId === arborId && isEngine(p));
   const next = driven
     ? right.design
     : updateArbor(right.design, arborId, {

@@ -1,4 +1,5 @@
-import type { Part } from '../design';
+import { updatePart } from '../compose';
+import type { Design, Part } from '../design';
 import { brake } from './brake';
 import { clutch } from './clutch';
 import { crank } from './crank';
@@ -8,11 +9,16 @@ import { flywheel } from './flywheel';
 import { freewheel } from './freewheel';
 import { gear } from './gear';
 import { hand } from './hand';
+import { millstone } from './millstone';
 import { motor } from './motor';
 import { planetary } from './planetary';
+import { sails } from './sails';
 import { shifter } from './shifter';
 import { spring } from './spring';
+import { steam } from './steam';
+import { turbine } from './turbine';
 import type { PartSpec, SpecOf } from './types';
+import { waterwheel } from './waterwheel';
 import { weight } from './weight';
 
 /**
@@ -22,6 +28,7 @@ import { weight } from './weight';
 export const PARTS: { [K in Part['kind']]: SpecOf<K> } = {
   ...{ gear, planetary, differential, shifter, clutch, freewheel, flywheel },
   ...{ motor, crank, spring, weight, brake, escapement, hand },
+  ...{ waterwheel, sails, turbine, steam, millstone },
 };
 
 /** The spec that belongs to a part. The kind of the part ties the two together, which the types cannot say. */
@@ -41,3 +48,16 @@ export const relinked = (part: Part, ids: ReadonlyMap<string, string>): Part => 
   });
   return { ...part, ...Object.fromEntries(change) } as Part;
 };
+
+/** What a person does who types a value into the panel of a part, or picks one there. */
+export function fillIn(design: Design, id: string, label: string, value: number | string | boolean): Design {
+  const part = design.parts.find((p) => p.id === id);
+  const field =
+    part &&
+    specOf(part)
+      .fields?.(part, design)
+      .find((f) => f.label === label);
+  if (!field || field.type === 'fact') throw new Error(`No field "${label}"`);
+  const change = field.to(value as never);
+  return typeof change === 'function' ? change(design) : updatePart(design, id, change);
+}

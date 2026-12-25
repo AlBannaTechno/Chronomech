@@ -39,10 +39,10 @@ import {
   staffsOf,
   top,
 } from './frame';
-import { PINION, pitchRadius, STANDARD_PRESSURE_ANGLE } from './gear';
+import { PINION, pitchRadius, rootRadius, STANDARD_PRESSURE_ANGLE } from './gear';
 import { plateDistance, plateReach } from './outline';
 import { linksOf, relinked, specOf } from './parts';
-import { sizeOf } from './parts/size';
+import { bulk, sizeOf, tidy } from './parts/size';
 import { escapementPoints } from './regulator';
 import { cutsPlate, lyingDistance, type Solid, solidOf, solidsOf, solidsTouch } from './solids';
 import { add, along, axisOf, closest, dot, length, sub } from './space';
@@ -61,7 +61,6 @@ export interface Made {
 }
 
 const DEG = Math.PI / 180;
-const tidy = (v: number) => Number(v.toFixed(4));
 const polar = (from: Point, r: number, degrees: number): Point => ({
   x: from.x + r * Math.cos(degrees * DEG),
   y: from.y + r * Math.sin(degrees * DEG),
@@ -119,10 +118,7 @@ export function freeHeight(
 /** Motors and loads stand on top of everything else, outside the plates. */
 const outsiders = (design: Design) =>
   design.parts.filter(
-    (p) =>
-      (p.kind === 'motor' || p.kind === 'brake') &&
-      p.at > floorOf(design) &&
-      !arborOf(design, p.arborId).lying,
+    (p) => specOf(p).outside === true && p.at > floorOf(design) && !arborOf(design, p.arborId).lying,
   );
 
 /** The hands, and the wheels that turn the hour hand from the arbor of the minute hand. */
@@ -284,14 +280,15 @@ function settleOutside(design: Design): Design {
   let next = design;
   for (const p of design.parts) {
     const arbor = arborOf(next, p.arborId);
-    if ((p.kind !== 'motor' && p.kind !== 'brake') || arbor.lying) continue;
+    if (!specOf(p).outside || arbor.lying) continue;
     const disc = discOf(p, arbor);
     const blocked =
       solidPlates(next).some(
         (q) =>
           plateDistance(q, arbor) < disc.radius &&
           disc.low < top(q) &&
-          (q.z > floorOf(next) - 1e-6 || disc.high > q.z),
+          // Between the plates is no place for it, but behind the lowest one is.
+          ((q.z > floorOf(next) - 1e-6 && p.at > floorOf(next)) || disc.high > q.z),
       ) ||
       discsOf(next).some(
         (d) => d.partId !== p.id && overlap(d, disc) > 0 && (d.staffId === p.arborId || cover(d, disc)),
@@ -326,7 +323,7 @@ export function addPlate(
   };
   const put = (base: Design): Made => ({ design: { ...base, plates: [...base.plates, plate] }, id });
   if (role === 'dial') {
-    plate.thickness = design.kind === 'watch' ? 0.4 : 1;
+    plate.thickness = design.kind === 'watch' ? 0.4 : bulk(design);
     const { side, start } = frontOf(design);
     plate.z = tidy(side === 'down' ? start - plate.thickness : start);
     return put(design);
@@ -711,7 +708,9 @@ export const defaultWidth = (design: Design, type: GearType, teeth: number, modu
 
 export function shapeGear(design: Design, s: GearSettings): Omit<GearPart, 'id' | 'name' | 'arborId' | 'at'> {
   const kit = KITS[design.kind];
-  const plain = s.type === 'spur' ? kit.profile : 'involute';
+  // Millwrights and clockmakers gave small pinions rounder teeth, which work with fewer of them.
+  const few = design.kind === 'large' && s.teeth < 17;
+  const plain = s.type === 'spur' ? (few ? 'watch' : kit.profile) : 'involute';
   const wheel = s.type !== 'worm' && s.type !== 'bevel' && s.type !== 'internal' && s.teeth > 24;
   return {
     ...{ kind: 'gear', type: s.type, teeth: s.teeth, module: s.module, width: s.width, material: s.material },
@@ -776,7 +775,10 @@ function cutFor(fresh: GearPart, mate: GearPart, match: boolean, alone: boolean)
   const gear = { ...fresh };
   const cut: Partial<GearPart> = {};
   if (match) gear.module = mate.module;
-  if (gear.type === 'spur' && mate.type !== 'helical' && mate.type !== 'worm') gear.profile = mate.profile;
+  if (gear.type === 'spur' && mate.type !== 'helical' && mate.type !== 'worm') {
+    if (alone && mate.type === 'spur' && gear.profile === 'watch') cut.profile = 'watch';
+    else gear.profile = mate.profile;
+  }
   if (gear.type === 'helical' && mate.type === 'helical') gear.helix = -(mate.helix ?? 0);
   if (gear.type === 'internal' && (mate.type === 'helical' || mate.type === 'spur')) {
     if (mate.helix) gear.helix = mate.helix;
@@ -1104,6 +1106,13 @@ export function placeGear(design: Design, spot: GearSpot): Made {
   }
   const id = nextId(next, 'g');
   const gear: GearPart = { ...spot.gear, id, arborId, name: gearName(next, spot.gear) };
+  // An arbor of the usual thickness is turned down for a gear that is too small for it.
+  const most = gear.type === 'worm' || gear.type === 'internal' ? 1 / 0 : rootRadius(gear) * 1.7;
+  const slim = (a: Arbor) =>
+    a.id === arborId && a.diameter === KITS[design.kind].arbor && a.diameter > most
+      ? { ...a, diameter: Number(most.toPrecision(2)) }
+      : a;
+  next = { ...next, arbors: next.arbors.map(slim) };
   const barrel = gear.type !== 'worm' && next.parts.some((p) => p.kind === 'spring' && p.arborId === arborId);
   if (barrel) gear.spokes = 0;
   const parts = next.parts.map((p) => (spot.cuts[p.id] ? ({ ...p, ...spot.cuts[p.id] } as Part) : p));
@@ -1154,7 +1163,7 @@ const without = (design: Design, drop: (p: Part) => boolean): Design => ({
   parts: design.parts.filter((p) => !drop(p)),
 });
 /** One arbor has one source at most. */
-const undriven = (design: Design, arborId: string) =>
+export const undriven = (design: Design, arborId: string) =>
   without(design, (p) => isSource(p) && p.arborId === arborId);
 
 /** Every arbor that turns together with this one, whatever drives it. */
@@ -1197,18 +1206,68 @@ function outside(design: Design, arbor: Arbor, radius: number, half: number): nu
 
 export function addMotor(design: Design, arborId: string): Made {
   const base = undriven(design, arborId);
-  const arbor = arborOf(base, arborId);
-  const at = arbor.lying ? tidy(lyingSpan(base, arbor).from - 34) : outside(base, arbor, 33, 31);
-  const made = addPart(base, 'Motor', arborId, { kind: 'motor', at, torque: 0.55, rpm: 3000 });
-  return { ...made, design: offTheFloor(slideOut(made.design, made.id, -1), made.id) };
+  const size = bulk(design);
+  // As strong as its weight allows, and slower the larger it is.
+  const part: Fresh<'motor'> = { kind: 'motor', at: 0, torque: 0.55, rpm: 3000 };
+  if (size !== 1) Object.assign(part, { size, torque: 600, rpm: 1450 });
+  return addOutside(base, 'Motor', arborId, part, -1);
 }
 
 export function addBrake(design: Design, arborId: string): Made {
-  const arbor = arborOf(design, arborId);
+  const size = bulk(design);
   const base = without(design, (p) => p.kind === 'brake' && p.arborId === arborId);
-  const at = arbor.lying ? tidy(lyingSpan(base, arbor).to + 10) : outside(base, arbor, 50, 6);
-  const made = addPart(base, 'Load', arborId, { kind: 'brake', at, torque: 0.5 });
-  return { ...made, design: offTheFloor(slideOut(made.design, made.id, 1), made.id) };
+  const part: Fresh<'brake'> = { kind: 'brake', at: 0, torque: 0.5 };
+  if (size !== 1) Object.assign(part, { size, torque: 200 });
+  return addOutside(base, 'Load', arborId, part, 1);
+}
+
+/**
+ * Something bulky at the end of an arbor, outside the plates. On a lying one it goes to the end that `way`
+ * points to.
+ */
+export function addOutside(design: Design, name: string, arborId: string, part: AnyFresh, way: 1 | -1): Made {
+  const arbor = arborOf(design, arborId);
+  const trial = { ...part, id: '', name, arborId } as Part;
+  const [radius, half] = [reach(trial), halfHeight(trial)];
+  const { from, to } = lyingSpan(design, arbor);
+  const end = way > 0 ? to + half + 4 : from - half - 3;
+  const at = arbor.lying ? tidy(end) : outside(design, arbor, radius, half);
+  const made = addPart(design, name, arborId, { ...part, at });
+  return { ...made, design: offTheFloor(slideOut(made.design, made.id, way), made.id) };
+}
+
+/**
+ * A wheel that is too large to turn above the plate, such as a water wheel. On a lying arbor it goes past the
+ * nearest edge of the plates, and on an upright one on top of everything.
+ */
+export function addBeyond(design: Design, name: string, arborId: string, part: AnyFresh): Made {
+  const arbor = arborOf(design, arborId);
+  const trial = { ...part, id: '', name, arborId } as Part;
+  if (!arbor.lying) return addOutside(design, name, arborId, part, 1);
+  const { gap } = KITS[design.kind];
+  const { from, to } = lyingSpan(design, arbor);
+  const others = solidsOf(design).filter((s) => s.arborId !== arborId);
+  const free = (at: number) => {
+    const body = solidOf({ ...trial, at }, arbor);
+    return (
+      !solidPlates(design).some((p) => cutsPlate(body, p, -gap)) && !others.some((s) => meet(s, body, -gap))
+    );
+  };
+  const half = halfHeight(trial);
+  const ends = ([-1, 1] as const).map((way) => {
+    const start = (way > 0 ? to : from) + way * (half + gap);
+    let steps = 0;
+    while (steps < 400 && !free(start + way * steps * gap)) steps++;
+    return { steps, at: start + way * steps * gap };
+  }) as [{ steps: number; at: number }, { steps: number; at: number }];
+  const best = ends[1].steps < ends[0].steps ? ends[1] : ends[0];
+  return addPart(design, name, arborId, { ...part, at: tidy(best.at) });
+}
+
+/** The upper face of the highest plate that lies under a spot in space, for something that stands on it. */
+export function seatUnder(design: Design, at: Point, z: number): number | null {
+  const under = solidPlates(design).filter((p) => top(p) <= z + 1e-6 && plateDistance(p, at) < 0);
+  return under.length === 0 ? null : Math.max(...under.map(top));
 }
 
 /** Moves a part along its lying arbor, away from the rest, until nothing beside the arbor is in its way. */
@@ -1280,9 +1339,12 @@ export function addSpring(design: Design, arborId: string): Made {
 
 export function addWeight(design: Design, arborId: string): Made {
   const base = undriven(design, arborId);
-  const [drum, height] = [18, 16];
-  const at = insideHeight(base, arborOf(base, arborId), drum + 3, height, arborId);
-  const made = addPart(base, 'Weight', arborId, { kind: 'weight', at, mass: 1.4, drum, drop: 400, height });
+  const size = bulk(design);
+  const [drum, height] = [18 * size, 16 * size];
+  const at = insideHeight(base, arborOf(base, arborId), drum + 3 * size, height, arborId);
+  const part: Fresh<'weight'> = { kind: 'weight', at, mass: 1.4, drum, drop: 400, height };
+  if (size !== 1) Object.assign(part, { size, mass: 150, drop: 8000 });
+  const made = addPart(base, 'Weight', arborId, part);
   return { ...made, design: makeRoom(made.design, [made.id]) };
 }
 
@@ -1291,12 +1353,15 @@ export function addEscapement(design: Design, arborId: string): Made {
   const train = linkedTo(design, arborId);
   const base = without(design, (p) => p.kind === 'escapement' && train.has(p.arborId));
   const small = design.kind === 'watch';
-  const width = small ? 0.25 : 2.5;
+  const size = bulk(design);
+  const width = small ? 0.25 : 2.5 * size;
   const part: Fresh<'escapement'> = {
     ...{ kind: 'escapement', at: 0, type: small ? 'lever' : 'deadbeat', width },
-    ...{ teeth: small ? 15 : 30, radius: small ? 2.1 : 24, direction: 90, balanceDirection: 90 },
+    ...{ teeth: small ? 15 : 30, radius: small ? 2.1 : 24 * size, direction: 90, balanceDirection: 90 },
     ...{ hz: 2.5, balanceRadius: small ? 4.4 : 20, balanceAt: 0, pendulum: 248.2, bob: 26 },
   };
+  // A tower clock beats once a second.
+  if (size !== 1) Object.assign(part, { pendulum: 992.9, bob: 160 });
   part.at = insideHeight(base, arborOf(base, arborId), part.radius, width, arborId);
   const made = addPart(base, 'Escapement', arborId, { ...part, ...seatOf(base, arborId, part) });
   return { ...made, design: makeRoom(made.design, [made.id]) };
@@ -1381,7 +1446,7 @@ function dialRadius(design: Design): number {
 
 export function addHand(design: Design, arborId: string, shows: 'hour' | 'minute' | 'second'): Made {
   const { side, start } = frontOf(design);
-  const size = KITS[design.kind].detail === 1 ? 10 : 1;
+  const size = design.kind === 'watch' ? 1 : 10 * bulk(design);
   const step = { hour: 0.45, minute: 0.8, second: 1.15 }[shows] * size;
   const long = { hour: 0.55, minute: 0.82, second: 0.86 }[shows];
   const base = without(design, (p) => p.kind === 'hand' && p.shows === shows);
@@ -1403,8 +1468,9 @@ export function addHand(design: Design, arborId: string, shows: 'hour' | 'minute
 export function addMotionWork(design: Design, arborId: string): Made {
   const kit = KITS[design.kind];
   const small = design.kind === 'watch';
-  const module = small ? 0.14 : 1;
-  const [thin, thick] = small ? [0.25, 0.4] : [2.5, 5];
+  const size = bulk(design);
+  const module = small ? 0.14 : size;
+  const [thin, thick] = small ? [0.25, 0.4] : [2.5 * size, 5 * size];
   const centre = arborOf(design, arborId);
   // Wheels, hands and dial from an earlier time make way.
   const old = motionWorkOf(design);
@@ -1426,6 +1492,7 @@ export function addMotionWork(design: Design, arborId: string): Made {
     };
     const id = nextId(next, 'g');
     const gear: GearPart = { ...shapeGear(next, s), id, name, at, arborId: home };
+    if (size !== 1) gear.profile = 'watch';
     next = { ...next, parts: [...next.parts, gear] };
     return id;
   };
@@ -1442,7 +1509,10 @@ export function addMotionWork(design: Design, arborId: string): Made {
     return polar(centre, module * 20, best.angle);
   })();
   const id = wheel(10, thick, first, 'Cannon pinion', arborId);
-  const post = addArbor(next, spot, { name: 'Minute work', hold: 'post' });
+  const post = addArbor(next, spot, {
+    ...{ name: 'Minute work', hold: 'post' },
+    ...(size === 1 ? {} : { diameter: 40 }),
+  });
   next = post.design;
   wheel(30, thin, first, 'Minute wheel', post.id);
   wheel(8, thick, second, 'Minute pinion', post.id);

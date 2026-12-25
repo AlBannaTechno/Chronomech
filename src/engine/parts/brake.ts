@@ -1,7 +1,8 @@
-import { addBrake } from '../compose';
+import { addBrake, makeRoom } from '../compose';
 import { arborOf, type Design, halfHeight, KITS, partsOn } from '../design';
 import { GRAVITY } from '../regulator';
 import { Train } from '../train';
+import { MOTOR } from './motor';
 import { drag, sameLine, still } from './place';
 import { plain, tidy } from './size';
 import { type Field, MACHINES, type OnArbor, type SpecOf } from './types';
@@ -18,12 +19,18 @@ export interface BrakePart extends OnArbor {
   mass?: number;
   drum?: number;
   lift?: number;
+  /** How many times larger than the one for a gearbox. */
+  size?: number;
   /** Hoists: way the arbor turns to lift, 1 for anticlockwise. */
   winds?: 1 | -1;
 }
-export type LoadType = 'constant' | 'fan' | 'hoist';
+export type LoadType = 'constant' | 'fan' | 'hoist' | 'generator';
 
 const RAD = Math.PI / 30;
+/** Half its length on the arbor, mm, at the size for a gearbox. */
+const HALF: Record<LoadType, number> = { constant: 6, fan: 12, hoist: 20, generator: MOTOR.half };
+/** A generator takes nothing below this share of its speed, and more and more above it. */
+const GRID = 0.97;
 export const HOIST = { mass: 5, drum: 25, lift: 500 };
 
 /** Torque with which a hoist pulls on its arbor, N·m. */
@@ -37,15 +44,21 @@ const become = (id: string, type: LoadType) => (design: Design) => {
   const own = design.parts.find((p) => p.id === id);
   if (own?.kind !== 'brake') return design;
   const next: BrakePart = { ...own, type };
+  const size = own.size ?? 1;
+  if (type === 'generator') Object.assign(next, { rpm: 1500 });
   if (type === 'hoist')
-    Object.assign(next, { ...HOIST, winds: new Train(design).way(own.arborId) < 0 ? -1 : 1 });
+    Object.assign(next, {
+      ...(size === 1 ? HOIST : { mass: 100, drum: HOIST.drum * size, lift: 20000 }),
+      winds: new Train(design).way(own.arborId) < 0 ? -1 : 1,
+    });
   const grown = halfHeight(next) - halfHeight(own);
   const others = sameLine(design, own.arborId)
     .flatMap((a) => partsOn(design, a.id))
     .filter((p) => p.id !== id);
   const [below, above] = [others.some((p) => p.at < own.at), others.some((p) => p.at > own.at)];
   if (below !== above) next.at = tidy(own.at + (below ? grown : -grown));
-  return { ...design, parts: design.parts.map((p) => (p.id === id ? next : p)) };
+  const parts = design.parts.map((p) => (p.id === id ? next : p));
+  return makeRoom({ ...design, parts }, []);
 };
 
 export const brake: SpecOf<'brake'> = {
@@ -56,8 +69,8 @@ export const brake: SpecOf<'brake'> = {
     kinds: MACHINES,
     usual: MACHINES,
     icon: 'load',
-    text: 'What the gearbox has to turn: a steady resistance, a fan or a hoist',
-    words: 'brake resistance output work torque fan winch hoist drum',
+    text: 'What the gearbox has to turn: a steady resistance, a fan, a hoist or a generator',
+    words: 'generator dynamo brake resistance output work torque fan winch hoist drum',
   },
   add: (design, arborId) => {
     const made = addBrake(design, arborId);
@@ -72,12 +85,25 @@ export const brake: SpecOf<'brake'> = {
     const parts = made.design.parts.map((p) => (p.id === made.id ? { ...p, at } : p));
     return { ...made, design: { ...made.design, parts } };
   },
-  numbers: { torque: [0, 1e9], 'rpm?': [0, 1e7], 'mass?': [0, 1e9], 'drum?': [1e-3, 1e5], 'lift?': [0, 1e6] },
-  choices: () => ({ 'type?': ['constant', 'fan', 'hoist'], 'winds?': [1, -1] }),
+  numbers: {
+    torque: [0, 1e9],
+    'rpm?': [0, 1e7],
+    'mass?': [0, 1e9],
+    'drum?': [1e-3, 1e5],
+    'lift?': [0, 1e6],
+    'size?': [1e-3, 1e3],
+  },
+  choices: () => ({ 'type?': ['constant', 'fan', 'hoist', 'generator'], 'winds?': [1, -1] }),
   size: (p) => `${plain(p.torque)} N·m`,
-  halfHeight: (p) => (p.type === 'fan' ? 12 : p.type === 'hoist' ? 20 : 6),
-  reach: (p) => (p.type === 'fan' ? 60 : p.type === 'hoist' ? (p.drum ?? HOIST.drum) + 6 : 50),
-  inertia: () => 1.2e-3,
+  load: true,
+  outside: true,
+  halfHeight: (p) => HALF[p.type ?? 'constant'] * (p.size ?? 1),
+  reach: (p) => {
+    const size = p.size ?? 1;
+    if (p.type === 'hoist') return (p.drum ?? HOIST.drum) + 6 * size;
+    return { constant: 50, fan: 60, generator: MOTOR.radius }[p.type ?? 'constant'] * size;
+  },
+  inertia: (p) => 1.2e-3 * (p.size ?? 1) ** 5,
   efforts: (p, context) => {
     const body = p.arborId;
     const terms = [{ body, k: 1 }];
@@ -90,6 +116,19 @@ export const brake: SpecOf<'brake'> = {
             (-p.torque * speed * Math.abs(speed)) / full ** 2,
             (-2 * p.torque * Math.abs(speed)) / full ** 2 - 1e-9,
           ],
+        },
+      ];
+    }
+    if (p.type === 'generator') {
+      const [full, slope] = [(p.rpm ?? 1500) * RAD, -p.torque / ((p.rpm ?? 1500) * RAD * (1 - GRID))];
+      const from = full * GRID;
+      return [
+        {
+          ...{ terms, part: p },
+          at: (speed) => {
+            const over = Math.abs(speed) - from;
+            return over <= 0 ? [0, 0] : [slope * over * Math.sign(speed), slope];
+          },
         },
       ];
     }
@@ -127,6 +166,7 @@ export const brake: SpecOf<'brake'> = {
           { value: 'constant', label: 'Steady resistance' },
           { value: 'fan', label: 'Fan' },
           { value: 'hoist', label: 'Hoist with a load' },
+          { value: 'generator', label: 'Generator' },
         ],
         to: (v) => become(p.id, v as LoadType),
       },
@@ -142,12 +182,12 @@ export const brake: SpecOf<'brake'> = {
         {
           type: 'number',
           ...{ label: 'Drum radius', value: p.drum ?? HOIST.drum, unit: 'mm', min: 5 },
-          ...{ max: 400, step: 5, to: (drum: number) => ({ drum }) },
+          ...{ max: 5000, step: 5, to: (drum: number) => ({ drum }) },
         },
         {
           type: 'number',
           ...{ label: 'Lifts up to', value: p.lift ?? HOIST.lift, unit: 'mm', min: 10 },
-          ...{ step: 100, to: (lift: number) => ({ lift }) },
+          ...{ step: 100, max: 1e6, to: (lift: number) => ({ lift }) },
         },
         {
           type: 'choice',
@@ -164,10 +204,17 @@ export const brake: SpecOf<'brake'> = {
       ...lines,
       {
         type: 'number',
-        ...{ label: type === 'fan' ? 'Torque at that speed' : 'Torque it needs' },
-        ...{ value: p.torque, unit: 'N·m', min: 0, step: 0.5, to: (torque: number) => ({ torque }) },
+        ...{ label: type === 'constant' ? 'Torque it needs' : 'Torque at that speed' },
+        ...{
+          value: p.torque,
+          unit: 'N·m',
+          min: 0,
+          max: 1e6,
+          step: 0.5,
+          to: (torque: number) => ({ torque }),
+        },
       },
-      ...(type === 'fan'
+      ...(type !== 'constant'
         ? [
             {
               type: 'number' as const,

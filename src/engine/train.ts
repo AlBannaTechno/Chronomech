@@ -5,6 +5,7 @@ import {
   bodyOf,
   type Design,
   type GearPart,
+  isEngine,
   isGear,
   isSource,
   MATERIALS,
@@ -407,8 +408,8 @@ export class Train {
     );
     for (const j of wide) if (known.add(shares(j), 0) === 'contradiction') clash.push(j);
     // Where a second motor has a member to itself, it decides how fast that one turns.
-    const [lead, ...more] = own.filter((s) => s.kind === 'motor' || s.kind === 'crank');
-    const pace = (s: typeof lead) => (s ? s.rpm * (s.reverse ? -1 : 1) : 1);
+    const [lead, ...more] = own.filter(isEngine);
+    const pace = (s: typeof lead) => (s ? (specOf(s).source?.(s).speed ?? 1) * (s.reverse ? -1 : 1) : 1);
     for (const s of more) {
       const n = this.node(s.arborId);
       const row = clusters.map((_, i) => (i === n.cluster ? n.share : 0));

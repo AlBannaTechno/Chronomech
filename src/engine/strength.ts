@@ -3,7 +3,9 @@ import {
   bodyOf,
   type Design,
   type GearPart,
+  isEngine,
   isGear,
+  isSource,
   leadAngle,
   MATERIALS,
   type MaterialId,
@@ -40,8 +42,7 @@ export function workOf(design: Design, train: Train): Work[] {
     const { sources, root, locked } = mechanism;
     if (sources.length === 0 || locked) return [];
     const flow = settled.get(mechanism);
-    if (sources.some((s) => s.kind === 'motor' || s.kind === 'crank'))
-      return flow ? [{ mechanism, flow, faster: 1, stronger: 1 }] : [];
+    if (sources.some(isEngine)) return flow ? [{ mechanism, flow, faster: 1, stronger: 1 }] : [];
     const e = escapementFor(design, train, root.id);
     if (!e) return [];
     const one = train.carry([{ arborId: e.arborId, torque: 1 }], root.id);
@@ -198,7 +199,7 @@ function efficiencyOf(m: Mechanism, flow: Flow, train: Train): number | null {
   m.efforts.forEach((e, i) => {
     if (e.terms.length !== 1) return;
     const power = (flow.efforts[i]?.[0] ?? 0) * (flow.speeds.get(e.terms[0]?.body ?? '') ?? 0);
-    if (e.part?.kind === 'brake') out -= power;
+    if (e.part !== undefined && !isSource(e.part)) out -= power;
     else into += power;
   });
   if (m.sources.every((s) => s.kind === 'spring' || s.kind === 'weight')) {

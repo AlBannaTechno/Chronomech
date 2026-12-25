@@ -8,11 +8,16 @@ import type { EscapementPart } from './parts/escapement';
 import type { FlywheelPart } from './parts/flywheel';
 import type { FreewheelPart } from './parts/freewheel';
 import type { HandPart } from './parts/hand';
+import type { MillstonePart } from './parts/millstone';
 import type { MotorPart } from './parts/motor';
 import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
+import type { SailsPart } from './parts/sails';
 import type { ShifterPart } from './parts/shifter';
 import type { SpringPart } from './parts/spring';
+import type { SteamPart } from './parts/steam';
+import type { TurbinePart } from './parts/turbine';
 import type { OnArbor } from './parts/types';
+import type { WaterWheelPart } from './parts/waterwheel';
 import type { WeightPart } from './parts/weight';
 
 export type {
@@ -24,11 +29,16 @@ export type {
   FlywheelPart,
   FreewheelPart,
   HandPart,
+  MillstonePart,
   MotorPart,
   OnArbor,
   PlanetaryPart,
+  SailsPart,
   ShifterPart,
   SpringPart,
+  SteamPart,
+  TurbinePart,
+  WaterWheelPart,
   WeightPart,
 };
 export { ringOfPlanetary };
@@ -126,7 +136,8 @@ export interface GearPart extends OnArbor, ToothSpec {
 
 export type Part =
   | (GearPart | PlanetaryPart | DifferentialPart | ShifterPart | ClutchPart | FreewheelPart | FlywheelPart)
-  | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart);
+  | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart)
+  | (WaterWheelPart | SailsPart | TurbinePart | SteamPart | MillstonePart);
 
 /** Arbors and plates that move together. */
 export interface Group {
@@ -326,10 +337,17 @@ export const find = <K extends Part['kind']>(design: Design, kind: K) =>
   design.parts.find((p): p is Extract<Part, { kind: K }> => p.kind === kind);
 
 /** Anything that turns its arbor by itself. */
-export type SourcePart = MotorPart | CrankPart | SpringPart | WeightPart;
+export type EnginePart = MotorPart | CrankPart | WaterWheelPart | SailsPart | TurbinePart | SteamPart;
+export type SourcePart = EnginePart | SpringPart | WeightPart;
+/** Drives for as long as it is asked to, and does not run down. */
+export const isEngine = (part: Part): part is EnginePart =>
+  isSource(part) && part.kind !== 'spring' && part.kind !== 'weight';
 export const isSource = (part: Part): part is SourcePart => PARTS[part.kind].source !== undefined;
 /** What drives the design, if anything does yet. The first one, when there are several. */
 export const sourceOf = (design: Design): SourcePart | undefined => design.parts.find(isSource);
+
+/** Anything that the train works for. */
+export const isLoad = (part: Part) => PARTS[part.kind].load === true;
 
 export const isLoose = (part: Part) => part.kind === 'gear' && part.loose === true;
 /** What a part turns with: its arbor, or itself when it runs loose. */

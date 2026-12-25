@@ -9,16 +9,18 @@ import {
   type Raycaster,
   Vector3,
 } from 'three/webgpu';
-import { lyingSpan, pillarsOf } from '../engine/compose';
+import { lyingSpan, pillarsOf, seatUnder } from '../engine/compose';
 import {
   type Arbor,
   type Design,
   type HandPart,
+  halfHeight,
   isMachine,
   KITS,
   type Part,
   type Plate,
   type Point,
+  partsOn,
 } from '../engine/design';
 import { blocksOf, boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
@@ -34,7 +36,7 @@ import { bearing, rod, screwHead, socketHead } from './hardware';
 import { ghost, metal } from './materials';
 import { Piece } from './Piece';
 import { builderOf } from './parts';
-import { BLUED, GOLD, STEEL } from './parts/tones';
+import { BLUED, CAST, GOLD, IRON, OAK, OAK_DARK, STEEL, STONES } from './parts/tones';
 import { nextRound } from './shared';
 import { extrude } from './solids';
 import { FLOOR_Y } from './studio';
@@ -60,7 +62,7 @@ interface Lifted {
 export class DesignView {
   readonly root = new Group();
   /** Radius of the plinth and the height of the model, in world units. */
-  readonly size: { radius: number; height: number; upright: boolean };
+  readonly size: { radius: number; height: number; upright: boolean; tall?: boolean };
   private readonly model = new Group();
   private readonly pieces = new Map<string, Piece>();
   private readonly lifted: Lifted[] = [];
@@ -120,7 +122,11 @@ export class DesignView {
       this.root.position.y = FLOOR_Y + (half + gap) * s;
       this.buildLegs(-half - gap, half, box);
       const width = ((box.right - box.left) / 2) * this.k;
-      this.size = { radius: Math.max(width, thick) * s * 0.8, height: (2 * half + gap) * s, upright };
+      this.size = {
+        radius: Math.max(width, thick) * s * (design.kind === 'large' ? 1.02 : 0.8),
+        height: (2 * half + gap) * s,
+        upright,
+      };
     } else {
       this.root.rotation.x = -Math.PI / 2;
       const base = mainPlate(design);
@@ -130,6 +136,8 @@ export class DesignView {
       if (base && gap > 0) this.buildHolder(base, deep - gap, deep + under, flipped, box);
       const wide = (Math.hypot(box.right - box.left, box.top - box.bottom) / 2) * this.k;
       this.size = { radius: Math.min(wide, WORLD / s / 1.55) * s * 1.12, height: thick * s, upright };
+      // A mill is looked at from the ground, and a gearbox from above.
+      if (design.kind === 'large' && thick * s > this.size.radius * 0.9) this.size.tall = true;
     }
   }
 
@@ -168,7 +176,7 @@ export class DesignView {
         marks.position.z = ring.position.z;
       }
     } else {
-      const [hex, roughness] = toneOf(plate.material);
+      const [hex, roughness, metalness] = toneOf(plate.material);
       const small = this.design.kind === 'watch';
       const kind = small ? 'jewel' : this.design.kind === 'machine' ? 'balls' : 'bush';
       const holes: { x: number; y: number; r: number }[] = [];
@@ -185,7 +193,14 @@ export class DesignView {
       }
       const own = holes.map((h) => moved(circle(h.r, 48), h));
       const finish = !small ? 'plain' : plate.role === 'bridge' ? 'striped' : 'grained';
-      piece.add(extrude(outline, own, 0, thick, edge), hex, roughness + 0.08, 0.75, piece.group, finish);
+      piece.add(
+        extrude(outline, own, 0, thick, edge),
+        hex,
+        roughness + 0.08,
+        metalness * 0.75,
+        piece.group,
+        finish,
+      );
     }
     piece.group.position.set(plate.x * k, plate.y * k, 0);
     this.lift(piece.group, plate.z);
@@ -229,6 +244,15 @@ export class DesignView {
       if (p.plateId === this.walls?.lid?.id) continue;
       const piece = this.piece(p.plateId);
       const plate = this.design.plates.find((q) => q.id === p.plateId) as Plate;
+      if (this.design.kind === 'large' && plate.material === 'oak') {
+        const post = piece.add(
+          new BoxGeometry(radius * 2 * k, radius * 2 * k, (p.from - p.to) * -k),
+          OAK_DARK,
+          0.8,
+        );
+        post.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, ((p.from - p.to) * k) / 2);
+        continue;
+      }
       const post = piece.add(rod(radius * k, (p.from - p.to) * k, 0, 48), STEEL);
       const size = radius * 0.62 * k;
       const head = machine
@@ -256,6 +280,23 @@ export class DesignView {
       mesh.receiveShadow = true;
       this.stand.add(mesh);
     };
+    if (this.design.kind === 'large') {
+      // Courses of stone, a little narrower than the floor on top of them.
+      const reach = plateReach(base) * k;
+      const shrink = (share: number) =>
+        moved(
+          plateOutline(base).map(([px, py]): Vec2 => [(flipped ? -1 : 1) * px * k * share, py * k * share]),
+          { x, y },
+        );
+      const courses = Math.max(1, Math.min(9, Math.round((to - from) / (260 * k))));
+      const stone = metal(STONES, 0.95, 0);
+      for (let i = 0; i < courses; i++) {
+        const at = (n: number) => from + ((to - from) * n) / courses;
+        const share = 0.985 - (i / courses) * 0.02;
+        add(new Mesh(extrude(shrink(share), [shrink(share - 18 / reach)], at(i), at(i + 1), 0.5), stone));
+      }
+      return;
+    }
     const dial = this.design.plates.find((p) => p.role === 'dial');
     if (base.shape.type === 'round' && dial && !flipped && dial.z < base.z) {
       // It lies on the edge of its dial, over a ring that leaves room for the hands.
@@ -395,24 +436,74 @@ export class DesignView {
     this.spins.push({ body: arbor.id, group: spin });
   }
 
-  /** Bearing blocks that carry a lying arbor on the plate below. */
+  /** Bearing blocks that carry a lying arbor on the plates below, or on a pier when there is none. */
   private buildBlocks(arbor: Arbor) {
     const { k, design } = this;
     const base = mainPlate(design);
     if (!arbor.lying || !base) return;
+    const { z, angle } = arbor.lying;
     const piece = this.piece(arbor.id);
     const size = arbor.diameter * 2.2 * k;
-    const height = (arbor.lying.z - top(base)) * k;
-    if (height <= 0) return;
-    for (const at of blocksOf(design, arbor)) {
-      const block = piece.add(
-        new BoxGeometry(height + size / 2, size, arbor.diameter * k),
-        '#a0978d',
-        0.45,
-        0.7,
-      );
-      // Across the arbor, its first direction points up.
-      block.position.set(-height / 2 + size / 4, 0, at * k);
+    if (design.kind !== 'large') {
+      const height = (z - top(base)) * k;
+      if (height <= 0) return;
+      for (const at of blocksOf(design, arbor)) {
+        const block = piece.add(
+          new BoxGeometry(height + size / 2, size, arbor.diameter * k),
+          CAST,
+          0.45,
+          0.7,
+        );
+        // Across the arbor, its first direction points up.
+        block.position.set(-height / 2 + size / 4, 0, at * k);
+      }
+      return;
+    }
+    const { from, to } = lyingSpan(design, arbor);
+    const taken = partsOn(design, arbor.id);
+    const free = (at: number) =>
+      !taken.some((p) => Math.abs(p.at - at) < arbor.diameter * 0.7 + halfHeight(p));
+    const seat = (at: number) => {
+      const turn = (angle * Math.PI) / 180;
+      return seatUnder(design, { x: arbor.x + at * Math.cos(turn), y: arbor.y + at * Math.sin(turn) }, z);
+    };
+    const spots: { at: number; floor: number }[] = [];
+    const step = arbor.diameter * 0.25;
+    for (let at = from + arbor.diameter * 0.8; at <= to - arbor.diameter * 0.8; at += step) {
+      const floor = seat(at);
+      if (floor !== null && free(at)) spots.push({ at, floor });
+    }
+    const held = [spots[0], spots.at(-1)].filter((s, i, all) => s !== undefined && all.indexOf(s) === i);
+    const wheel = taken.find((p) => p.kind === 'waterwheel');
+    if (wheel) {
+      // A water wheel turns between the wall of the mill and a pier of its own.
+      const out = wheel.at > (from + to) / 2 ? to - arbor.diameter * 0.8 : from + arbor.diameter * 0.8;
+      if (seat(out) === null) held.push({ at: out, floor: rangeOf(design).low });
+    }
+    for (const spot of held) {
+      if (!spot) continue;
+      const height = (z - spot.floor) * k - size * 0.5;
+      const stone = seat(spot.at) === null;
+      const [deep, foot] = [arbor.diameter * k * (stone ? 1.5 : 1.1), size * (stone ? 1.3 : 0.75)];
+      if (height > 0) {
+        const wide = foot + height * (stone ? 0.08 : 0.16);
+        const post: Vec2[] = [
+          [-height - size * 0.5, -wide],
+          [-size * 0.5, -foot],
+          [-size * 0.5, foot],
+          [-height - size * 0.5, wide],
+        ];
+        const mesh = piece.add(
+          extrude(post, [], -deep / 2, deep / 2, 0.4),
+          stone ? STONES : OAK,
+          stone ? 0.95 : 0.8,
+          0,
+        );
+        mesh.position.z = spot.at * k;
+      }
+      const cap: Vec2[] = circle(size * 0.55, 48).map(([u, v]) => [Math.max(u, -size * 0.5), v]);
+      const bearing = piece.add(extrude(cap, [], -deep * 0.4, deep * 0.4, 0.3), IRON, 0.5, 0.7);
+      bearing.position.z = spot.at * k;
     }
   }
 

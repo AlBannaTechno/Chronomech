@@ -39,6 +39,8 @@ const VIEWS: Record<'flat' | 'upright', Record<Angle, Vector3>> = {
     side: new Vector3(1, 0.04, 0),
   },
 };
+/** Where something tall is looked at from. */
+const FROM_GROUND = new Vector3(-0.85, 0.3, 0.75);
 const FIELD = 28;
 const WARM_UP = 3;
 const MIN_PIXEL_RATIO = 0.75;
@@ -254,7 +256,8 @@ export class Viewport {
   private station(angle: Angle): { eye: Vector3; aim: Vector3 } {
     const view = this.view as DesignView;
     const { flipped, design } = useStore.getState();
-    const way = VIEWS[view.size.upright ? 'upright' : 'flat'][angle].clone();
+    const high = view.size.tall && angle === 'free' && !view.size.upright;
+    const way = high ? FROM_GROUND.clone() : VIEWS[view.size.upright ? 'upright' : 'flat'][angle].clone();
     // A dial is read from straight in front.
     const dial = design.parts.find((p) => p.kind === 'hand' && (p.faces === 'down') === flipped);
     if (dial && angle === 'free' && !view.size.upright) way.x = 0;

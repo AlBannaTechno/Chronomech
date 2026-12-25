@@ -21,12 +21,18 @@ const TONES: Record<Material['tone'], [hex: string, roughness: number]> = {
   bronze: ['#d6ae88', 0.32],
   umber: ['#a4968a', 0.36],
 };
-export const toneOf = (material: GearPart['material']) => TONES[MATERIALS[material].tone];
+/** Cast iron is rougher than what is machined, and oak is no metal. */
+const ROUGH: Partial<Record<GearPart['material'], Tone>> = {
+  iron: ['#99928a', 0.5, 0.75],
+  oak: ['#a88d6d', 0.82, 0],
+};
+type Tone = [hex: string, roughness: number, metalness: number];
+export const toneOf = (material: GearPart['material']): Tone =>
+  ROUGH[material] ?? [...TONES[MATERIALS[material].tone], 1];
 
 /** Adds a gear to a piece. The gear already has the size it is drawn at. */
 export function buildGear(piece: Piece, gear: GearPart, bore: number) {
-  const [hex, roughness] = toneOf(gear.material);
-  piece.add(gearBody(gear, bore), hex, roughness);
+  piece.add(gearBody(gear, bore), ...toneOf(gear.material));
 }
 
 /** How far slanted teeth turn from one level to the next. */

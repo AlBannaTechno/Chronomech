@@ -1,9 +1,10 @@
 import type { Made } from '../compose';
-import type { Design, Kind, Part, Point } from '../design';
+import type { Arbor, Design, Kind, Part, Point } from '../design';
 import type { Disc } from '../frame';
 import type { Vec2 } from '../gear';
 import type { Effort, Joint } from '../joint';
 import type { Issue } from '../review';
+import type { Solid } from '../solids';
 import type { Train } from '../train';
 
 export interface OnArbor {
@@ -135,6 +136,12 @@ export interface PartSpec<P> {
   size?: (part: P) => string;
   /** Its shape for paper, DXF and STL. Left out, the discs below do. */
   bodies?: (part: P, design: Design) => Body[];
+  /** Takes power out of the train. */
+  load?: boolean;
+  /** Stands outside the plates, on top of everything else, as a motor does. */
+  outside?: boolean;
+  /** Bodies that do not turn around its arbor, such as the cylinder of an engine. */
+  still?: (part: P, arbor: Arbor) => Solid[];
   /** What turns, for finding clashes. Left out, one disc. Empty for something that cannot clash. */
   discs?: (part: P, at: Point) => Disc[];
   /** Moment of inertia it adds to its own body, kg·m². */

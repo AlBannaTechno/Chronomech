@@ -204,7 +204,7 @@ function sideMarks(part: Part, pen: Pen): Mark[] {
   const [low, high] = [part.at - half, part.at + half];
   const r = reach(part);
   if (part.kind !== 'gear') {
-    const thin = part.kind === 'brake' ? 3 : half;
+    const thin = part.kind === 'brake' && !part.type ? 3 * (part.size ?? 1) : half;
     return [box('PARTS', part.at - thin, part.at + thin, r, pen)];
   }
   const { weight } = pen;

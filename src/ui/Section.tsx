@@ -230,14 +230,14 @@ function lifted(design: Design, { id, what }: Drag, z: number, follow: boolean):
   return lying ? updateArbor(design, owner, { lying: { ...lying, z } }) : design;
 }
 
-/** Names under the arbors. Arbors in line share one, and a name without room goes one row down. */
+/** Names under the arbors. Arbors in line share one, and a name without room goes a row down. */
 function names(columns: Column[], k: number) {
   const seen: Column[] = [];
-  const ends = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const ends = [0, 1, 2].map(() => Number.NEGATIVE_INFINITY);
   return columns.flatMap((column) => {
     if (seen.some((s) => Math.abs(s.x - column.x) < 1e-6)) return [];
     seen.push(column);
-    const text = column.staff.name.replace(/(?<=\D) arbor$/i, '');
+    const text = column.staff.name.replace(/(?<=\D) (arbor|shaft|spindle)$/i, '');
     const half = text.length * 3.2 + 4;
     const row = ends.findIndex((end) => column.x * k - half >= end);
     // Without room in both rows it goes without. Pointing at it still says its name.

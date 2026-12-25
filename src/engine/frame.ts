@@ -18,6 +18,7 @@ import { pitchRadius } from './gear';
 import { plateDistance } from './outline';
 import { specOf } from './parts';
 import { balanceRim, escapementPoints } from './regulator';
+import { along } from './space';
 
 /** Anything that turns upright between the plates: the arbors, and the lever and balance of an escapement. */
 export interface Staff extends Point {
@@ -172,8 +173,11 @@ export function staffsOf(design: Design): Staff[] {
         rides ? 1 / 0 : roof,
         above && !rides && (s.hold !== 'post' || !below) ? above.z + above.thickness * 0.75 : s.high + stub,
       );
-    const bearings = rides ? [] : over.filter((p) => p.z < to && top(p) > from).sort((a, b) => a.z - b.z);
-    return { ...s, from, to, bearings };
+    // Nothing but the arbors of the hands comes through a dial.
+    const dial = design.plates.find((p) => p.role === 'dial' && p.z >= s.high && plateDistance(p, s) < 0);
+    const end = dial && own.to === undefined ? Math.min(to, dial.z - kit.gap / 4) : to;
+    const bearings = rides ? [] : over.filter((p) => p.z < end && top(p) > from).sort((a, b) => a.z - b.z);
+    return { ...s, from, to: end, bearings };
   });
 }
 
@@ -217,6 +221,17 @@ export function discsOf(design: Design): Disc[] {
   return discs;
 }
 
+/** The ends of the bodies that do not turn around an arbor, such as cylinders. */
+const bodyEnds = (design: Design) =>
+  design.parts.flatMap((part) => {
+    const arbor = design.arbors.find((a) => a.id === part.arborId);
+    const bodies = (arbor && specOf(part).still?.(part, arbor)) ?? [];
+    return bodies.flatMap((b) => [
+      { at: along(b.axis, b.low), r: b.wide[0] },
+      { at: along(b.axis, b.high), r: b.wide[1] },
+    ]);
+  });
+
 export const overlap = (a: { low: number; high: number }, b: { low: number; high: number }) =>
   Math.min(a.high, b.high) - Math.max(a.low, b.low);
 
@@ -239,6 +254,7 @@ export function rangeOf(design: Design): { low: number; high: number } {
       if (arbor?.lying) return [arbor.lying.z - reach(p), arbor.lying.z + reach(p)];
       return p.kind === 'gear' ? [p.at] : [p.at - halfHeight(p), p.at + halfHeight(p)];
     }),
+    ...bodyEnds(design).flatMap(({ at, r }) => [at[2] - r, at[2] + r]),
   ];
   const kit = KITS[design.kind];
   if (all.length === 0) return { low: 0, high: kit.plate.thickness * 4 };
@@ -269,6 +285,7 @@ export function boundsOf(design: Design): Bounds | null {
     }),
     ...design.arbors.map((a) => ({ x: a.x, y: a.y, r: a.diameter })),
     ...discsOf(design).map((d) => ({ x: d.x, y: d.y, r: d.radius })),
+    ...bodyEnds(design).map(({ at, r }) => ({ x: at[0], y: at[1], r })),
   ];
   for (const part of design.parts) {
     const arbor = design.arbors.find((a) => a.id === part.arborId);

@@ -15,7 +15,7 @@ import {
 import { arborOf, type Design, emptyDesign, isGear, type Kind, type Part } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
 import { staffsOf } from '../src/engine/frame';
-import { specOf } from '../src/engine/parts';
+import { fillIn, specOf } from '../src/engine/parts';
 import { reviewOf } from '../src/engine/review';
 import { gearTarget, targetsAt } from '../src/engine/target';
 import { Train } from '../src/engine/train';
@@ -117,6 +117,10 @@ export class Hand {
   at(id: string): [number, number] {
     const { x, y } = arborOf(this.design, this.part(id).arborId);
     return [x, y];
+  }
+  /** Types something into the line of the panel with this name. */
+  set(id: string, label: string, value: number | string | boolean) {
+    this.design = fillIn(this.design, id, label, value);
   }
   type(id: string, patch: Partial<Part>) {
     this.design = updatePart(this.design, id, patch, true);

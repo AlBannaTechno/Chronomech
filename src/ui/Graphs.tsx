@@ -1,5 +1,6 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
-import { type Design, type EscapementPart, find, sourceOf } from '../engine/design';
+import { type Design, type EscapementPart, find, isEngine, isLoad, sourceOf } from '../engine/design';
+import { specOf } from '../engine/parts';
 import { type Store, storeTorque, swingFor } from '../engine/regulator';
 import { analyse } from '../state/analysis';
 import { usePanels } from '../state/panels';
@@ -20,7 +21,7 @@ const KEEP = 400;
 function subject(design: Design, selection: string[]) {
   const id = design.parts.find((p) => p.id === selection[0])?.arborId ?? selection[0];
   const { train } = analyse(design);
-  const load = design.parts.find((p) => p.kind === 'brake' && train.ratio(p.arborId) !== 0)?.arborId;
+  const load = design.parts.find((p) => isLoad(p) && train.ratio(p.arborId) !== 0)?.arborId;
   return (
     design.arbors.find((a) => a.id === id) ??
     design.arbors.find((a) => a.id === (load ?? train.order.at(-1)?.arbor.id)) ??
@@ -71,7 +72,7 @@ export function Graphs() {
   const [, force] = torque(top);
   const factor = { N·m: 1, mN·m: 1e3, µN·m: 1e6, nN·m: 1e9 }[force] ?? 1;
   const over = (y: (s: Sample) => number) => samples.map((s): [number, number] => [s.t / per, y(s)]);
-  const waiting = source ? 'Press Run to see it.' : 'Add a motor, a mainspring or a weight first.';
+  const waiting = source ? 'Press Run to see it.' : 'Add something that drives it first.';
   const time = (v: number) => `${Number(v.toPrecision(2))} ${unit}`;
   return (
     <section className="graphs" aria-label="Graphs">
@@ -106,15 +107,25 @@ function Source({ design }: { design: Design }) {
   const { readings, running } = useStore();
   const { train, speed } = analyse(design);
   const source = sourceOf(design);
-  if (source?.kind === 'motor') {
+  if (source && isEngine(source)) {
+    const effort = train.mechanism(source.arborId)?.efforts.find((e) => e.part?.id === source.id);
+    if (!effort) return null;
+    const way = Math.sign(effort.at(0, null)[0]) || 1;
+    const gives = (rpm: number) => Math.max(0, way * effort.at((way * rpm * Math.PI) / 30, null)[0]);
+    const free = ((specOf(source).source?.(source).speed ?? 0) * 30) / Math.PI;
     const now = running ? Math.abs(readings.arbors[source.arborId]?.rpm ?? 0) : speed;
+    const points = Array.from({ length: 64 }, (_, i): [number, number] => [
+      (free * i) / 60,
+      gives((free * i) / 60),
+    ]);
+    const kilo = Math.max(...points.map(([, y]) => y)) > 2e4 ? 1000 : 1;
     return (
       <Curve
-        name="What the motor can give"
-        unit="N·m"
-        points={Array.from({ length: 41 }, (_, i) => [(source.rpm * i) / 40, source.torque * (1 - i / 40)])}
-        mark={[now, source.torque * Math.max(0, 1 - now / source.rpm)]}
-        across={(v) => `${fixed(v, 0)} rpm`}
+        name={`What the ${specOf(source).label.toLowerCase()} can give`}
+        unit={kilo > 1 ? 'kN·m' : 'N·m'}
+        points={points.map(([x, y]) => [x, y / kilo])}
+        mark={[now, gives(now) / kilo]}
+        across={(v) => `${fixed(v, free < 10 ? 1 : 0)} rpm`}
         waiting=""
       />
     );

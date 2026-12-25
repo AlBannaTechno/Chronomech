@@ -13,7 +13,8 @@ export const fixed = (value: number, digits: 0 | 1 | 2) =>
   (formats[digits] as Intl.NumberFormat).format(value);
 
 /** "4:1", "3.75:1". Decimals only where they say something. */
-export const ratio = (value: number) => `${Number(value.toFixed(2))}:1`;
+export const ratio = (value: number) =>
+  value > 0 && value < 0.995 ? `1:${Number((1 / value).toFixed(2))}` : `${Number(value.toFixed(2))}:1`;
 
 const plural = (value: string, unit: string) => `${value} ${value === '1' ? unit : `${unit}s`}`;
 const short = (value: number) => String(Number(value.toPrecision(value >= 10 ? 2 : 3)));

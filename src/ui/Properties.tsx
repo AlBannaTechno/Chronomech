@@ -33,20 +33,21 @@ import {
   type Arbor,
   arborLabel,
   bodyOf,
-  type CrankPart,
   type Design,
+  type EnginePart,
   type EscapementPart,
   GEAR_TYPES,
   type GearPart,
   type HandPart,
+  isEngine,
   isGear,
+  isLoad,
   isMachine,
   isSource,
   KITS,
   leadAngle,
   MATERIALS,
   type MaterialId,
-  type MotorPart,
   nameOf,
   outerRadius,
   type Part,
@@ -200,15 +201,12 @@ function Performance({ design }: { design: Design }) {
   const timed = design.parts.filter(
     (p): p is EscapementPart => p.kind === 'escapement' && storesOf(train, p.arborId).length > 0,
   );
-  const driven = design.parts.filter(
-    (p): p is MotorPart | CrankPart => p.kind === 'motor' || p.kind === 'crank',
-  );
   return (
     <>
       {timed.map((e) => (
         <Timing key={e.id} design={design} escapement={e} title={timed.length > 1 ? e.name : 'Performance'} />
       ))}
-      <Driving design={design} drives={driven} />
+      <Driving design={design} drives={design.parts.filter(isEngine)} />
     </>
   );
 }
@@ -244,16 +242,16 @@ function Timing(props: { design: Design; escapement: EscapementPart; title: stri
   );
 }
 
-function Driving({ design, drives }: { design: Design; drives: (MotorPart | CrankPart)[] }) {
+function Driving({ design, drives }: { design: Design; drives: EnginePart[] }) {
   const { train, speedOf } = analyse(design);
-  const loads = design.parts.filter((p) => p.kind === 'brake' && train.ratio(p.arborId) !== 0);
+  const loads = design.parts.filter((p) => isLoad(p) && train.ratio(p.arborId) !== 0);
   if (drives.length === 0 || loads.length === 0) return null;
   const [first] = drives;
   return (
     <Block title="Performance">
       {drives.map((d) => {
         const speed = speedOf(d.arborId);
-        const label = d.kind === 'crank' ? 'Crank speed under load' : 'Motor speed under load';
+        const label = `${specOf(d).label} speed under load`;
         return (
           <Fact key={d.id} label={d === first ? label : `${d.name}, speed`} bad={speed === 0}>
             {significant(speed)} rpm
