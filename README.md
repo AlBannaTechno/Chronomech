@@ -12,6 +12,7 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Layout**: snapping to mesh, grid and alignment, exact X, Y, direction and height, groups, lock, hide, mirror, turn and space out.
 - **Find gears**: say how fast it should turn, or how a movement should beat, and get five trains that do it, ready to put on the drawing.
 - **Check**: clashes, wrong distances, unlike teeth, arbors without a second bearing, weak teeth, a train that locks, a weak spring, hands that run fast or backwards.
+- **Share** (under File): a link that holds the whole design, a video of the 3D model while it runs, or a picture. On a phone, a design opens as a 3D model to turn and to run.
 - **Files** (Ctrl or Cmd E): the design itself as a file that opens again, a drawing sheet with title block to print or keep as a PDF, a parts list, DXF outlines, STL bodies, an SVG plan and a picture.
 
 Every change can be undone and is saved at once, in the browser. Published as an artifact on claude.ai, where a page has no storage, it keeps them privately for each person instead (`src/state/remote.ts`). An example is copied with its first change. The steps of a design are kept beside it (`src/state/steps.ts`) and named by comparing versions (`src/engine/changes.ts`), so the history is still there on the next visit.
@@ -31,6 +32,16 @@ npm test         # engine tests
 npm run build    # type-check and build to dist/
 npm run lint
 ```
+
+### An address of its own
+
+`dist/` is a set of plain files with relative paths. It runs under any address, without a server program. To give it an address of its own, say where it will be when you build it:
+
+```sh
+VITE_HOME=https://example.org/chronomech/ npm run build
+```
+
+Then links that are made inside a frame lead there, the preview of a link has its picture (`public/preview.jpg`), and the app works without a network after the first visit (`sw.js`, only there and never in a frame). The page itself always comes from the network when there is one, so nobody is stuck with an old version. `404.html` is for hosts that show such a page. All of this is in `vite.home.ts`.
 
 ## How it is built
 
@@ -53,7 +64,9 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `KITS` in `design.ts` holds the usual sizes for a watch, a clock, a gearbox and a large machine.
 - `joint.ts` and `dynamics.ts` hold the physics of everything that turns: rules between speeds (`Joint`), some of which slip or let go, and torques that depend on speed and angle (`Effort`).
 - `files/` writes a design out. All drawings are one list of marks in millimetres (`drawing.ts`), which becomes SVG, DXF or PDF, so they always agree. `sheet.ts` lays out the paper, `file.ts` saves a design and checks a file before it is opened. The closed bodies for STL are in `src/scene/print.ts`. A new kind of part is drawn and printed from its `discs`, or from `bodies` if its entry gives them (`shape.ts`).
-- `src/state/files.ts` hands files over: as a download, through the `downloads` capability of a page on claude.ai (a DXF goes there in a ZIP), or as text to copy where neither is allowed.
+- `files/link.ts` packs a design into the part of an address after `#`, which never leaves the browser: the text of a design file, compressed, about 2,000 letters for a watch. Links go through the same checks as files, with limits on their size. `src/state/share.ts` opens them and decides between a link and a code, because in a frame nobody can reach the address of the page. A design from a link has no id, like an example, so nothing is saved until it is changed. It stays in the address until then (`navigate.ts`).
+- `src/state/video.ts` films the 3D view picture by picture. Machine and camera move by the same small step for each one, so a video is even on any computer. The browser compresses the pictures, and `files/video.ts` writes them as MP4 (H.264) or WebM (VP9). `src/state/loop.ts` finds out when a machine is back where it began, for a video that can play on and on. `src/scene/orbit.ts` is the way of the camera.
+- `src/state/files.ts` hands files over: as a download, through the `downloads` capability of a page on claude.ai (a DXF goes there in a ZIP, and so does a video if it is refused as it is), or as text to copy where neither is allowed.
 
 Every part a person can pick is one entry in `TOOLS` (`src/ui/tools.ts`), which makes the toolbar, the library and the search. Commands for the search are in `src/ui/commands.ts`. Any label in a panel that `termFor` knows is underlined with dots and explained in a note (`src/ui/Hint.tsx`).
 
@@ -82,4 +95,6 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - Playback speed slows the picture of a gearbox, not its physics.
 - The wheels between a rotor and the mainspring, before a power reserve hand and before a moon disc are counted but not drawn. The rotor turns as much as it would on an average wrist.
 - The governor of a steam engine is a range of speeds, not a mechanism. The stone under a mill is drawn by itself and is not a part.
+- A video has no sound, and it is made at the speed of the screen at best. A browser that cannot compress single pictures films in real time instead, and then a slow computer leaves some out. A loop is only offered when every arbor is back after whole turns within 20 seconds, so a watch has none.
+- A phone shows a design and runs it. Building needs a larger screen.
 - The pull of a belt or chain does not bend its arbors yet.

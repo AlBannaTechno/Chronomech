@@ -87,6 +87,9 @@
   padding-bottom: 4px;
   color: var(--quiet);
 }
+.film-side .segments {
+  width: max-content;
+}
 .film-side label {
   display: grid;
   justify-items: start;

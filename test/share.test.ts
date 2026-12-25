@@ -1,9 +1,14 @@
+import { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import type { Design } from '../src/engine/design';
+import { type Design, emptyDesign } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
 import { fromFile, toFile } from '../src/engine/files/file';
 import { fromText, hasDesign, toCode, toHash } from '../src/engine/files/link';
 import { type Shot, toMp4, toWebm } from '../src/engine/files/video';
+import { around, distanceFor, turnedAt } from '../src/scene/orbit';
+import { loopOf } from '../src/state/loop';
+import { Simulation, STEP } from '../src/state/simulation';
+import { homeOf } from '../vite.home';
 
 const watch = EXAMPLES.find((e) => e.id === 'watch')?.design as Design;
 
@@ -121,5 +126,78 @@ describe('video files', () => {
         places.push(Number(view.getBigUint64(i + 9)));
     expect(places).toHaveLength(3);
     for (const p of places) expect(view.getUint32(inside + p)).toBe(0x1f43b675);
+  });
+});
+
+describe('one time around', () => {
+  const machine = (id: string) => EXAMPLES.find((e) => e.id === id)?.design as Design;
+
+  it('is found where everything comes back to where it was', () => {
+    for (const id of ['gearbox', 'axle', 'steam-engine']) {
+      const design = machine(id);
+      const loop = loopOf(design, 1, 20) as number;
+      expect(loop, id).toBeGreaterThan(0.5);
+      const sim = new Simulation();
+      sim.forward(design, 3 / STEP, 1);
+      const before = design.arbors.map((a) => sim.position(a.id));
+      // As a video does it: whole steps, at a speed that makes up for what the loop is off by.
+      const steps = Math.round(loop / STEP);
+      sim.forward(design, steps, loop / STEP / steps);
+      for (const [i, a] of design.arbors.entries()) {
+        const turns = (sim.position(a.id) - (before[i] as number)) / (2 * Math.PI);
+        expect(Math.abs(turns - Math.round(turns)), `${id}: ${a.name}`).toBeLessThan(0.004);
+        expect(Math.abs(Math.round(turns)), `${id}: ${a.name}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('is not promised for a watch, for something too fast to see, or for an empty sheet', () => {
+    expect(loopOf(watch, 1, 20)).toBeNull();
+    expect(loopOf(machine('steam-engine'), 600, 20)).toBeNull();
+    expect(loopOf(emptyDesign('machine'), 1, 20)).toBeNull();
+  });
+});
+
+describe('the camera of a video', () => {
+  const box = [-1, 1].flatMap((x) =>
+    [-0.5, 0.5].flatMap((y) => [-2, 2].map((z) => new Vector3(x + 0.3, y, z))),
+  );
+  const [aim, way] = [new Vector3(), new Vector3(-0.42, 0.95, 0.85).normalize()];
+
+  it('comes back at the end of a loop', () => {
+    const film = { turn: 'sway', length: 4.2 } as const;
+    expect(turnedAt(film, 0)).toBe(0);
+    expect(turnedAt(film, 4.2)).toBeCloseTo(0, 9);
+    expect(turnedAt(film, 1.05)).toBeGreaterThan(0.3);
+  });
+
+  it('keeps everything in the picture on its whole way', () => {
+    for (const turn of ['around', 'sway', 'still'] as const)
+      for (const aspect of [16 / 9, 1, 9 / 16]) {
+        const film = { turn, length: 20 };
+        const tall = Math.tan((14 * Math.PI) / 180);
+        const far = distanceFor(box, aim, way, film, { wide: tall * aspect, tall });
+        const camera = new PerspectiveCamera(28, aspect, 0.05, 80);
+        for (let s = 0; s < 20; s++) {
+          camera.position.copy(around(way, turnedAt(film, s))).multiplyScalar(far);
+          camera.lookAt(aim);
+          camera.updateMatrixWorld();
+          for (const p of box) {
+            const { x, y } = p.clone().project(camera);
+            expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(1);
+          }
+        }
+      }
+  });
+});
+
+describe('the address of the app', () => {
+  it('ends so that files beside it are found, and has to be one of the web', () => {
+    expect(homeOf()).toBe('');
+    expect(homeOf(' https://example.org ')).toBe('https://example.org/');
+    expect(homeOf('https://example.org/app#x')).toBe('https://example.org/app/');
+    expect(homeOf('https://example.org/app/index.html')).toBe('https://example.org/app/index.html');
+    expect(() => homeOf('javascript:alert(1)')).toThrow();
+    expect(() => homeOf('example.org')).toThrow();
   });
 });

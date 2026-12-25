@@ -78,13 +78,33 @@ export async function linkTo(design: Design): Promise<{ kind: 'link' | 'code'; t
   return at === null ? { kind: 'code', text: code, code } : { kind: 'link', text: at + hash, code };
 }
 
+/** The older way to copy, which some frames allow when they do not allow the newer one. */
+function copySelected(text: string): boolean {
+  const field = document.createElement('textarea');
+  const before = document.activeElement;
+  field.value = text;
+  field.style.position = 'fixed';
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+  }
+}
+
 /** Puts a text on the clipboard, or shows it to be copied by hand where that is not allowed. */
 export async function copyText(text: string, what: 'link' | 'code') {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    useFiles.setState({ shown: { name: `Copy the ${what}`, text, what }, notice: null });
-    return false;
+    if (!copySelected(text)) {
+      useFiles.setState({ shown: { name: `Copy the ${what}`, text, what }, notice: null });
+      return false;
+    }
   }
   tell(
     what === 'link'

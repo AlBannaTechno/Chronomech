@@ -191,7 +191,7 @@ export function VideoWindow() {
                 options={[
                   ...(loop === null
                     ? []
-                    : [[0, `One loop, ${seconds(loop)}`, 'It ends where it began, and can play on and on']]),
+                    : [[0, `Loop, ${seconds(loop)}`, 'It ends where it began, and can play on and on']]),
                   ...LENGTHS.map((n) => [n, `${n} s`]),
                 ].map(([v, name, text]) => [v as number, name as string, text as string | undefined])}
                 onPick={setChosen}

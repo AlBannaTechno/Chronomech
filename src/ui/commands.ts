@@ -4,7 +4,7 @@ import { mainPlate } from '../engine/frame';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
-import { copyLink } from '../state/share';
+import { copyLink, base as homeLink } from '../state/share';
 import { centreOnSelection, useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
 import { goHome } from './navigate';
@@ -56,8 +56,9 @@ export function commands(): Command[] {
       run: () => show('sheet'),
     },
     {
-      ...{ label: 'Share: copy a link', icon: 'copy', words: 'send friend url address code publish post' },
-      text: 'The whole design inside a link. Whoever opens it can look at it, run it and change a copy',
+      ...{ label: homeLink() === null ? 'Share: copy a code' : 'Share: copy a link', icon: 'copy' },
+      words: 'send friend url address link code publish post',
+      text: 'The whole design in one line. Whoever opens it can look at it, run it and change a copy',
       run: () => void copyLink(design),
     },
     {

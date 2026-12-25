@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { home, homeOf } from './vite.home';
+import { home, homeOf } from './vite.home.ts';
 
 export default defineConfig(({ mode }) => {
   const address = homeOf(loadEnv(mode, process.cwd(), 'VITE_').VITE_HOME);
