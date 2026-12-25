@@ -10,8 +10,10 @@ import {
   type Point,
   partsOn,
   reach,
+  spanOn,
 } from './design';
 import { plateDistance } from './outline';
+import { specOf } from './parts';
 import { balanceRim, escapementPoints } from './regulator';
 
 /** Anything that turns upright between the plates: the arbors, and the lever and balance of an escapement. */
@@ -59,8 +61,9 @@ export function staffsOf(design: Design): Staff[] {
   for (const a of design.arbors) {
     if (a.lying) continue;
     const parts = partsOn(design, a.id);
-    const low = Math.min(...parts.map((p) => p.at - halfHeight(p)));
-    const high = Math.max(...parts.map((p) => p.at + halfHeight(p)));
+    const spans = parts.map((p) => spanOn(p, a.id));
+    const low = Math.min(...spans.map((p) => p.low));
+    const high = Math.max(...spans.map((p) => p.high));
     const empty = parts.length === 0;
     list.push({
       ...{
@@ -159,16 +162,9 @@ export function discsOf(design: Design): Disc[] {
   const discs: Disc[] = [];
   for (const part of design.parts) {
     const arbor = design.arbors.find((a) => a.id === part.arborId);
-    if (!arbor || arbor.lying || part.kind === 'hand') continue;
-    discs.push(discOf(part, arbor));
-    if (part.kind !== 'escapement' || part.type !== 'lever') continue;
-    const { balance } = escapementPoints(part);
-    const rim = balanceRim(part.balanceRadius).height / 2;
-    discs.push({
-      ...{ partId: part.id, staffId: `${part.id}/balance`, gear: false },
-      ...{ x: arbor.x + balance.x, y: arbor.y + balance.y, radius: part.balanceRadius * 1.04 },
-      ...{ low: part.balanceAt - rim, high: part.balanceAt + rim },
-    });
+    if (!arbor || arbor.lying) continue;
+    const { discs: own } = specOf(part);
+    discs.push(...(own ? own(part, arbor) : [discOf(part, arbor)]));
   }
   return discs;
 }
@@ -193,7 +189,7 @@ export function rangeOf(design: Design): { low: number; high: number } {
     ...design.parts.flatMap((p) => {
       const arbor = design.arbors.find((a) => a.id === p.arborId);
       if (arbor?.lying) return [arbor.lying.z - reach(p), arbor.lying.z + reach(p)];
-      return p.kind === 'motor' ? [p.at - 31, p.at + 31] : [p.at];
+      return p.kind === 'gear' ? [p.at] : [p.at - halfHeight(p), p.at + halfHeight(p)];
     }),
   ];
   const kit = KITS[design.kind];

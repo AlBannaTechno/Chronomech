@@ -1,4 +1,5 @@
 import type { Design, EscapementPart, HandPart, SpringPart, WeightPart } from './design';
+import type { Flow } from './dynamics';
 import { beatAngle, type EscapementSpec, palletDistance, wheelAdvance, wheelAngle } from './escapement';
 import type { Train } from './train';
 
@@ -92,6 +93,25 @@ export interface ClockReading {
   running: boolean;
 }
 
+/** Torque a barrel gives now. */
+const pull = ({ store, wound }: { store: Store; wound: number }) =>
+  wound <= 0 ? 0 : storeTorque(store, wound / storeTurns(store));
+
+/** The springs and weights that drive an arbor. */
+export const storesOf = (train: Train, arborId: string): Store[] =>
+  (train.mechanism(arborId)?.sources ?? []).filter(
+    (p): p is Store => p.kind === 'spring' || p.kind === 'weight',
+  );
+
+/** The escapement that decides the speed of an arbor. */
+export const escapementFor = (design: Design, train: Train, arborId: string) =>
+  design.parts.find(
+    (p): p is EscapementPart =>
+      p.kind === 'escapement' &&
+      train.ratio(p.arborId) !== 0 &&
+      train.mechanism(p.arborId) === train.mechanism(arborId),
+  );
+
 /**
  * Lets a spring or weight down one beat at a time. The balance or pendulum swings freely and releases one
  * tooth with each pass, and each push gives back what the swing has lost.
@@ -103,27 +123,32 @@ export class Regulator {
   private missed = 0;
   private swing: number;
   private alive = true;
-  wound: number;
   private readonly spec: EscapementSpec;
-  private readonly perTorque: number;
+  /** Each with the turns it has left, its turns for each of the driving arbor, and its share at the wheel. */
+  private readonly barrels: { store: Store; wound: number; turns: number; gain: number }[];
+  /** What goes through the train for 1 N·m at the escape wheel. */
+  private readonly flow: Flow | null;
   private readonly ratio: number;
 
   constructor(
     private readonly train: Train,
     private readonly escapement: EscapementPart,
-    private readonly store: Store,
-    /** Which way the source turns, 1 for anticlockwise. */
-    private readonly sense: 1 | -1,
+    /** All springs and weights that drive it. */
+    stores: readonly Store[],
   ) {
+    const { arborId } = escapement;
     this.spec = escapementSpec(escapement);
-    this.ratio = train.ratio(escapement.arborId);
-    this.perTorque = train.perTorque(escapement.arborId);
-    this.wound = storeTurns(store);
+    this.ratio = train.ratio(arborId);
+    this.barrels = stores.map((store) => ({
+      ...{ store, wound: storeTurns(store), turns: Math.abs(train.ratio(store.arborId)) },
+      gain: 1 / train.perTorque(arborId, store.arborId),
+    }));
+    this.flow = train.carry([{ arborId, torque: 1 }], train.mechanism(arborId)?.root.id);
     this.swing = this.steady();
   }
 
   get turning(): 1 | -1 {
-    return this.ratio * this.sense < 0 ? -1 : 1;
+    return this.train.way(this.escapement.arborId);
   }
 
   /** Angle of the balance or pendulum, radians. */
@@ -154,25 +179,32 @@ export class Regulator {
     return wheelAngle(this.spec, this.released, this.turning);
   }
 
+  /** Torque that reaches the escape wheel. */
   private get torque() {
-    return this.wound <= 0 ? 0 : storeTorque(this.store, this.wound / storeTurns(this.store));
+    return this.barrels.reduce((sum, b) => sum + pull(b) * b.gain, 0);
   }
 
   private steady(): number {
-    return this.ratio === 0 ? 0 : swingFor(this.escapement, this.torque / this.perTorque);
+    return this.ratio === 0 ? 0 : swingFor(this.escapement, this.torque);
   }
 
-  adopt(before: Regulator) {
-    this.wound = Math.min(storeTurns(this.store), before.wound);
+  /** Turns that a spring or weight has left. */
+  woundOf(id: string): number | undefined {
+    return this.barrels.find((b) => b.store.id === id)?.wound;
+  }
+
+  /** Goes on with what was left of each spring and weight. */
+  adopt(woundOf: (id: string) => number | undefined) {
+    for (const b of this.barrels) b.wound = Math.min(b.wound, woundOf(b.store.id) ?? b.wound);
   }
 
   wind() {
-    this.wound = storeTurns(this.store);
+    for (const b of this.barrels) b.wound = storeTurns(b.store);
     // Winding always jolts the movement a little, enough to set it going again.
     if (!this.alive) this.swing = Math.max(this.swing, ACTION[this.spec.type].lift * 0.75);
   }
 
-  /** Returns how far the source turned, radians, always positive. */
+  /** Returns how far the driving arbor turned, radians, always positive. */
   step(dt: number): number {
     const hz = rateOf(this.escapement, this.swing);
     const target = this.alive ? this.steady() : 0;
@@ -194,45 +226,48 @@ export class Regulator {
     }
     const advanced = Math.max(0, this.released - before);
     const turned = (advanced * beatAngle(this.spec)) / (Math.abs(this.ratio) || 1);
-    this.wound = Math.max(0, this.wound - turned / (2 * Math.PI));
+    for (const b of this.barrels) b.wound = Math.max(0, b.wound - (turned * b.turns) / (2 * Math.PI));
     return turned;
   }
 
   read(): ClockReading {
     const beatsPerHour = rateOf(this.escapement, this.swing) * 7200;
-    const beats = this.wound * 2 * this.spec.teeth * Math.abs(this.ratio);
-    this.train.demand(
-      [{ node: this.train.node(this.escapement.arborId), torque: this.torque / this.perTorque }],
-      0,
-    );
-    this.train.record(
-      this.alive ? ((beatsPerHour / 3600) * beatAngle(this.spec)) / (Math.abs(this.ratio) || 1) : 0,
-    );
+    const turnsLeft = Math.max(0, ...this.barrels.map((b) => b.wound / (b.turns || 1)));
+    const beats = turnsLeft * 2 * this.spec.teeth * Math.abs(this.ratio);
+    const speed = ((beatsPerHour / 3600) * beatAngle(this.spec)) / (Math.abs(this.ratio) || 1);
+    const home = this.train.mechanism(this.escapement.arborId);
+    if (home && this.flow) this.train.note(home, this.flow, this.alive ? speed * home.lead : 0, this.torque);
+    const [first] = this.barrels;
     return {
       amplitude: (this.swing * 180) / Math.PI,
-      reserve: this.wound / storeTurns(this.store),
+      reserve: Math.max(0, ...this.barrels.map((b) => b.wound / storeTurns(b.store))),
       remaining: (beats / beatsPerHour) * 3600,
       beatsPerHour,
-      torque: this.torque,
+      torque: first ? pull(first) : 0,
       running: this.alive,
     };
   }
 }
 
-/** Swing on a full wind. */
-export function usualSwing(design: Design, train: Train, e: EscapementPart): number {
-  const store = design.parts.find((p): p is Store => p.kind === 'spring' || p.kind === 'weight');
-  if (!store || train.ratio(e.arborId) === 0) return 0;
-  return swingFor(e, storeTorque(store, 1) / train.perTorque(e.arborId));
+/** Torque at the escape wheel on a full wind. */
+export function fullPull(train: Train, e: EscapementPart): number {
+  if (train.ratio(e.arborId) === 0) return 0;
+  return storesOf(train, e.arborId).reduce(
+    (sum, s) => sum + storeTorque(s, 1) / (train.perTorque(e.arborId, s.arborId) || 1 / 0),
+    0,
+  );
 }
+
+/** Swing on a full wind. */
+export const usualSwing = (train: Train, e: EscapementPart) => swingFor(e, fullPull(train, e));
 
 /** Seconds one turn of an arbor takes in a clock, by its escapement. Null when it is not connected. */
 export function periodOf(design: Design, train: Train, arborId: string): number | null {
-  const e = design.parts.find((p): p is EscapementPart => p.kind === 'escapement');
+  const e = escapementFor(design, train, arborId);
   if (!e) return null;
   const [own, wheel] = [train.ratio(arborId), train.ratio(e.arborId)];
   if (own === 0 || wheel === 0) return null;
-  return (e.teeth / rateOf(e, usualSwing(design, train, e))) * Math.abs(wheel / own);
+  return (e.teeth / rateOf(e, usualSwing(train, e))) * Math.abs(wheel / own);
 }
 
 /** Seconds a day that a hand gains. */
@@ -242,11 +277,14 @@ export function gainOf(design: Design, train: Train, hand: HandPart): number | n
 }
 
 /**
- * The way the source has to turn so that the hands go clockwise. A barrel can be wound either way, so the
- * hands decide.
+ * The way the first source has to turn so that the hands go clockwise. A barrel can be wound either way, so
+ * the hands decide. `at` is any body of the train that is meant.
  */
-export function senseOf(design: Design, train: Train): 1 | -1 {
-  const hands = design.parts.filter((p): p is HandPart => p.kind === 'hand');
+export function senseOf(design: Design, train: Train, at = train.root?.id ?? ''): 1 | -1 {
+  const home = train.mechanism(at);
+  const hands = design.parts.filter(
+    (p): p is HandPart => p.kind === 'hand' && home !== undefined && train.mechanism(p.arborId) === home,
+  );
   const lead = hands.find((h) => h.shows === 'minute') ?? hands[0];
   if (!lead) return 1;
   const clockwise = lead.faces === 'up' ? -1 : 1;

@@ -2,42 +2,61 @@ import { type Contact, contactsOf } from './contact';
 import {
   type Arbor,
   arborOf,
+  bodyOf,
   type Design,
   type GearPart,
   isGear,
+  isSource,
   MATERIALS,
-  type PlanetaryPart,
+  type Part,
   type Point,
-  ringOfPlanetary,
-  sourceOf,
+  type SourcePart,
 } from './design';
+import { Dynamics, type Flow } from './dynamics';
 import { pitchRadius } from './gear';
+import { type Effort, friction, type Joint, type Via } from './joint';
+import { specOf } from './parts';
+import type { EffortContext } from './parts/types';
+import { senseOf } from './regulator';
 
 const TAU = Math.PI * 2;
 const RAD_PER_RPM = Math.PI / 30;
-/** Share of a solid disc left after the spokes are cut out. */
-const DISC_FILL = 0.6;
-const PLANETARY_EFFICIENCY = 0.97;
+/** Long enough for everything to settle, seconds. */
+const EVER = 1e9;
+const STEEL = 7850;
 const mod = (x: number, n: number) => ((x % n) + n) % n;
 
-/** What makes one arbor turn another. */
+/** What makes one body turn another, on the way from the source. */
 export interface Link {
   from: Node;
-  /** Turns of this arbor for each turn of the one that drives it. */
+  /** Turns of this body for each turn of the one that drives it. */
   ratio: number;
   efficiency: number;
-  via: { contact: Contact; driver: GearPart; driven: GearPart } | { planetary: PlanetaryPart };
+  via: Via;
 }
 
+/** Something that turns: an arbor with all that is fixed to it, or a gear that runs loose. */
 export interface Node {
+  /** Id of the arbor, or of the loose gear. */
+  id: string;
+  /** The arbor, or the one a loose gear is on. */
   arbor: Arbor;
-  /** Turns for each turn of the driving arbor, with sign. Zero when nothing drives it. */
+  /**
+   * Turns for each turn of the driving arbor, with sign. Zero when nothing drives it. Where the loads decide,
+   * as behind a differential, it is what comes out when they are equal.
+   */
   ratio: number;
   drivenBy: Link | null;
-  /** Rotation when the driving arbor is at angle zero, so that every tooth meets a gap. */
+  /** Rotation when everything it is rigidly joined to is at zero, so that every tooth meets a gap. */
   phase: number;
+  /** Turns for each turn of its cluster. */
+  share: number;
+  /** All that is rigidly joined to it, by number. */
+  cluster: number;
   /** kg·m² */
   inertia: number;
+  /** Way it had come before it was joined to its cluster as it is now, rad. */
+  before: number;
 }
 
 export interface Reading {
@@ -80,66 +99,187 @@ export function formFactor(teeth: number): number {
   return z1 === z0 ? y1 : y0 + ((y1 - y0) * (teeth - z0)) / (z1 - z0);
 }
 
-/** Moment of inertia of a wheel, kg·m². Sizes in mm. */
-const discInertia = (radius: number, width: number, density: number) => {
-  const r = radius / 1000;
-  return 0.5 * Math.PI * r * r * (width / 1000) * density * DISC_FILL * r * r;
-};
+/** Bodies that hang together through joints of any kind, and move apart from all others. */
+export interface Mechanism {
+  /** The body everything is counted from: that of the first source, or else of the first gear. */
+  root: Node;
+  nodes: Node[];
+  /** The parts that drive it, the first one leading. */
+  sources: SourcePart[];
+  /** Way the first body turns, 1 for anticlockwise. Hands decide it, unless a motor is told to go back. */
+  lead: 1 | -1;
+  /** Cannot turn, because two ways through it ask for different speeds. */
+  locked: boolean;
+  /** Ways it can move. One for a plain train, two behind an open differential. */
+  freedom: number;
+  dynamics: Dynamics;
+  efforts: Effort[];
+  /** How far each cluster has turned since the start, rad, by its number. */
+  turned: Map<number, number>;
+}
+
+/** Rows of a linear system, kept at right angles to each other. */
+class Rows {
+  private readonly rows: { v: number[]; b: number }[] = [];
+
+  /** Adds "v·w = b". Says no when it contradicts what is there, and nothing changes when it repeats it. */
+  add(v: number[], b: number): 'new' | 'known' | 'contradiction' {
+    const size = Math.hypot(...v) || 1;
+    let row = v.map((x) => x / size);
+    let rest = b / size;
+    // Twice, because once leaves rounding errors behind.
+    for (let pass = 0; pass < 2; pass++)
+      for (const r of this.rows) {
+        const k = row.reduce((sum, x, i) => sum + x * (r.v[i] as number), 0);
+        row = row.map((x, i) => x - k * (r.v[i] as number));
+        rest -= k * r.b;
+      }
+    const left = Math.hypot(...row);
+    if (left < 1e-9) return Math.abs(rest) < 1e-9 ? 'known' : 'contradiction';
+    this.rows.push({ v: row.map((x) => x / left), b: rest / left });
+    return 'new';
+  }
+
+  /** The smallest speeds that obey all rows. */
+  solve(n: number): number[] {
+    return Array.from({ length: n }, (_, i) =>
+      this.rows.reduce((sum, r) => sum + r.b * (r.v[i] as number), 0),
+    );
+  }
+
+  /** Whether the rows leave a speed open. */
+  open(i: number): boolean {
+    return this.rows.reduce((sum, r) => sum + (r.v[i] as number) ** 2, 0) < 1 - 1e-9;
+  }
+}
+
+/** Independent motions that obey some rules, as columns: for each cluster its speed in each motion. */
+function freeMotions(rules: number[][], n: number): number[][] {
+  const rows = rules.map((r) => [...r]);
+  const pivots: number[] = [];
+  let at = 0;
+  // From the back, so that the first cluster, that of the source, stays free as long as it can.
+  for (let c = n - 1; c >= 0 && at < rows.length; c--) {
+    let best = at;
+    for (let r = at; r < rows.length; r++)
+      if (Math.abs((rows[r] as number[])[c] as number) > Math.abs((rows[best] as number[])[c] as number))
+        best = r;
+    const row = rows[best] as number[];
+    const lead = row[c] as number;
+    if (Math.abs(lead) < 1e-9) continue;
+    rows[best] = rows[at] as number[];
+    rows[at] = row.map((v) => v / lead);
+    for (let r = 0; r < rows.length; r++) {
+      const k = (rows[r] as number[])[c] as number;
+      if (r !== at && k !== 0)
+        rows[r] = (rows[r] as number[]).map((v, i) => v - k * ((rows[at] as number[])[i] as number));
+    }
+    pivots.push(c);
+    at++;
+  }
+  const free = Array.from({ length: n }, (_, i) => i).filter((i) => !pivots.includes(i));
+  return Array.from({ length: n }, (_, c) => {
+    const p = pivots.indexOf(c);
+    return free.map((f) => (p < 0 ? (f === c ? 1 : 0) : -((rows[p] as number[])[f] as number)));
+  });
+}
 
 /**
- * Finds out how a design turns. Every arbor that is reached is rigidly linked to the driving one, so the
- * whole train has one degree of freedom.
+ * Finds out how a design turns. Bodies that are rigidly joined form clusters, each with one speed. Planetary
+ * gears without a fixed member, differentials and couplings that slip join clusters to a mechanism, which can
+ * have more than one way to move. A design can hold several mechanisms.
  */
 export class Train {
   readonly contacts: Contact[];
+  /** Arbors and loose gears, by id. */
   readonly nodes = new Map<string, Node>();
-  /** Links that ask two different speeds of one arbor. Any entry means the train is locked. */
+  /** Links that ask two different speeds of one body. Any entry means that train is locked. */
   readonly conflicts: Link[] = [];
   readonly readings = new Map<string, Reading>();
-  /** The arbor everything is counted from: that of the power source, or else of the first gear. */
+  readonly mechanisms: Mechanism[] = [];
+  /** The body everything is counted from in the first mechanism that is driven. */
   readonly root: Node | null;
-  /** Driven arbors, nearest the source first. */
+  /** Driven bodies, nearest the source first. */
   readonly order: Node[] = [];
-  /** Speed of the driving arbor, rad/s. */
-  speed = 0;
-  private readonly torque = new Map<Node, number>();
-  private readonly loads: { node: Node; torque: number }[] = [];
+  /** All rules for the speeds, also those that are let go for now. */
+  readonly joints: Joint[];
+  private readonly free = new Set<string>();
+  private readonly home = new Map<string, Mechanism>();
+  /** Groups of bodies that would hang together if nothing was let go. */
+  private readonly reach = new Map<string, number>();
+  private settled: Map<Mechanism, Flow> | null = null;
 
   constructor(readonly design: Design) {
     this.contacts = contactsOf(design);
-    for (const arbor of design.arbors) {
-      this.nodes.set(arbor.id, { arbor, ratio: 0, drivenBy: null, phase: 0, inertia: 0 });
-      this.readings.set(arbor.id, { rpm: 0, torque: 0, power: 0 });
+    const loose = design.parts.filter((p) => isGear(p) && bodyOf(p) !== p.arborId);
+    for (const { id, arbor } of [
+      ...design.arbors.map((arbor) => ({ id: arbor.id, arbor })),
+      ...loose.map((p) => ({ id: p.id, arbor: arborOf(design, p.arborId) })),
+    ]) {
+      // A plain rod five times as long as it is thick, so that nothing is without weight.
+      const r = arbor.diameter / 2000;
+      const inertia = id === arbor.id ? 0.5 * Math.PI * r ** 4 * (r * 10) * STEEL : 0;
+      this.nodes.set(id, {
+        id,
+        arbor,
+        ratio: 0,
+        drivenBy: null,
+        phase: 0,
+        share: 1,
+        cluster: -1,
+        inertia,
+        before: 0,
+      });
+      this.readings.set(id, { rpm: 0, torque: 0, power: 0 });
     }
-    for (const part of design.parts) {
-      const node = this.node(part.arborId);
-      if (part.kind === 'gear')
-        node.inertia += discInertia(pitchRadius(part), part.width, MATERIALS[part.material].density);
-      else if (part.kind === 'motor') node.inertia += 2.4e-4;
-      else if (part.kind === 'brake') {
-        node.inertia += 1.2e-3;
-        this.loads.push({ node, torque: part.torque });
-      }
-    }
-    const first = sourceOf(design)?.arborId ?? design.parts.find(isGear)?.arborId;
-    this.root = first === undefined ? null : this.node(first);
-    if (this.root) this.connect(this.root);
+    for (const part of design.parts) this.node(bodyOf(part)).inertia += specOf(part).inertia?.(part) ?? 0;
+    this.joints = [
+      ...this.contacts.filter((c) => !c.fault).map(meshOf),
+      ...design.parts.flatMap((p) => specOf(p).joints?.(p, design) ?? []),
+    ];
+    this.root = this.connect();
   }
 
   node(id: string): Node {
     const node = this.nodes.get(id);
-    if (!node) throw new Error(`Unknown arbor "${id}"`);
+    if (!node) throw new Error(`Unknown body "${id}"`);
     return node;
   }
 
-  ratio(arborId: string): number {
-    return this.nodes.get(arborId)?.ratio ?? 0;
+  /** The body that a part turns with. */
+  nodeOf(part: Part): Node {
+    return this.node(bodyOf(part));
   }
 
-  /** Arbors from the source to this one, in order. */
-  path(arborId: string): Node[] {
+  /** The mechanism a body belongs to, if anything turns it. */
+  mechanism(id: string): Mechanism | undefined {
+    return this.home.get(id);
+  }
+
+  /** Turns for each turn of the source, with sign. Zero when nothing drives it. */
+  ratio(id: string): number {
+    return this.nodes.get(id)?.ratio ?? 0;
+  }
+
+  /** Whether the loads decide how fast it turns, as behind an open differential. */
+  dependsOnLoad(id: string): boolean {
+    return this.free.has(id);
+  }
+
+  /** Whether two bodies are joined, or would be once every clutch and shifter takes hold. */
+  couldReach(a: string, b: string): boolean {
+    return this.reach.has(a) && this.reach.get(a) === this.reach.get(b);
+  }
+
+  /** Way a body turns when the first source of its train turns as it should. */
+  way(id: string): 1 | -1 {
+    return this.ratio(id) * (this.home.get(id)?.lead ?? 1) < 0 ? -1 : 1;
+  }
+
+  /** Bodies from the source to this one, in order. */
+  path(id: string): Node[] {
     const path: Node[] = [];
-    let node: Node | undefined = this.nodes.get(arborId);
+    let node: Node | undefined = this.nodes.get(id);
     while (node) {
       path.unshift(node);
       node = node.drivenBy?.from;
@@ -147,152 +287,407 @@ export class Train {
     return path;
   }
 
-  /** The arbor and everything it drives, directly or through others. Cut off from the source, all it meshes with. */
+  /**
+   * The arbor and every arbor it drives, directly or through others. Cut off from the source, all it is
+   * joined to.
+   */
   downstream(arborId: string): Set<string> {
     const found = new Set([arborId]);
-    if (this.ratio(arborId) === 0) {
-      const joints = [
-        ...this.contacts.filter((c) => !c.fault).map((c) => [c.a.arborId, c.b.arborId] as const),
-        ...this.design.parts.flatMap((p) => (p.kind === 'planetary' ? [[p.arborId, p.outId] as const] : [])),
-      ];
+    const own = [...this.nodes.values()].filter((n) => n.arbor.id === arborId);
+    if (own.every((n) => n.ratio === 0)) {
+      const joints = this.joints.map((j) => j.terms.map((t) => this.node(t.body).arbor.id));
       // A set takes in what is added while it is walked through.
-      for (const id of found) for (const [a, b] of joints) if (a === id || b === id) found.add(a).add(b);
+      for (const id of found)
+        for (const ids of joints) if (ids.includes(id)) for (const other of ids) found.add(other);
       return found;
     }
     for (const n of this.order) if (n.drivenBy && found.has(n.drivenBy.from.arbor.id)) found.add(n.arbor.id);
     return found;
   }
 
-  private connect(root: Node) {
-    root.ratio = 1;
-    const queue = [root];
-    const seen = new Set<string>();
-    const join = (to: Node, link: Link, phase: () => number) => {
-      const ratio = link.from.ratio * link.ratio;
-      if (to.ratio === 0) {
-        to.ratio = ratio;
-        to.drivenBy = link;
-        to.phase = mod(phase(), TAU);
-        this.order.push(to);
-        queue.push(to);
-      } else if (Math.abs(to.ratio - ratio) > 1e-9 * Math.max(1, Math.abs(ratio))) this.conflicts.push(link);
+  private connect(): Node | null {
+    const { design } = this;
+    const sources = design.parts.filter(isSource);
+    const gears = design.parts.filter(isGear);
+    // A worm that locks can only be the one that drives.
+    const worms = this.joints.filter((j) => j.backward !== undefined && j.backward <= 0);
+    const starts = [
+      ...sources.map((s) => s.arborId),
+      ...worms.map((j) => j.terms[0]?.body as string),
+      ...gears.map(bodyOf),
+      ...design.parts.filter((p) => specOf(p).joints).map((p) => p.arborId),
+    ];
+    this.group();
+
+    let root: Node | null = null;
+    for (const start of starts) {
+      if (this.home.has(start)) continue;
+      const made = this.gather(this.node(start), sources);
+      if (sources.length === 0 || made.sources.length > 0) root ??= made.root;
+    }
+    return root;
+  }
+
+  /** Notes what could hang together. */
+  private group() {
+    const parent = new Map([...this.nodes.keys()].map((id) => [id, id]));
+    const top = (id: string): string => {
+      const up = parent.get(id) as string;
+      return up === id ? id : top(up);
     };
-    for (let from = queue.shift(); from; from = queue.shift()) {
-      const node = from;
-      for (const c of this.contacts) {
-        if (c.fault || seen.has(c.id)) continue;
-        const forward = c.a.arborId === node.arbor.id;
-        if (!forward && c.b.arborId !== node.arbor.id) continue;
-        seen.add(c.id);
-        const [driver, driven] = forward ? [c.a, c.b] : [c.b, c.a];
-        const link: Link = {
-          from: node,
-          ratio: forward ? c.ratio : 1 / c.ratio,
-          efficiency: forward ? c.forward : c.backward,
-          via: { contact: c, driver, driven },
-        };
-        // A worm that cannot be driven back holds its gear still.
-        if (link.efficiency <= 0) this.conflicts.push(link);
-        else
-          join(this.node(driven.arborId), link, () =>
-            forward ? phaseOfB(c, node.phase) : phaseOfA(c, node.phase),
-          );
-      }
-      for (const p of this.design.parts) {
-        if (p.kind !== 'planetary' || seen.has(p.id)) continue;
-        const forward = p.arborId === node.arbor.id;
-        if (!forward && p.outId !== node.arbor.id) continue;
-        seen.add(p.id);
-        const step = p.sun / (p.sun + ringOfPlanetary(p));
-        const link: Link = {
-          from: node,
-          ratio: forward ? step : 1 / step,
-          efficiency: PLANETARY_EFFICIENCY,
-          via: { planetary: p },
-        };
-        join(this.node(forward ? p.outId : p.arborId), link, () => node.phase * link.ratio);
-      }
+    for (const { terms } of this.joints)
+      for (const t of terms.slice(1)) parent.set(top(t.body), top((terms[0] as { body: string }).body));
+    const numbers = new Map<string, number>();
+    for (const id of this.nodes.keys()) {
+      const lead = top(id);
+      if (!numbers.has(lead)) numbers.set(lead, numbers.size);
+      this.reach.set(id, numbers.get(lead) as number);
     }
   }
+
+  /** Builds the mechanism around a body. */
+  private gather(root: Node, sources: SourcePart[]): Mechanism {
+    const active = this.joints.filter((j) => !j.open);
+    const members = new Set([root.id]);
+    for (const id of members)
+      for (const j of active)
+        if (j.terms.some((t) => t.body === id)) for (const t of j.terms) members.add(t.body);
+    const joints = active.filter((j) => members.has((j.terms[0] as { body: string }).body));
+    const own = sources.filter((s) => members.has(s.arborId));
+    const idle = sources.length > 0 && own.length === 0;
+
+    // Two terms and no slip: the speeds have a fixed ratio.
+    const pairs = joints.filter((j) => j.terms.length === 2 && !j.slip);
+    const clusters: Node[] = [];
+    const tied: Joint[] = [];
+    const clash: Joint[] = [];
+    for (const start of members) {
+      const first = this.node(start);
+      if (first.cluster >= 0) continue;
+      const cluster = clusters.push(first) - 1;
+      Object.assign(first, { cluster, share: 1, phase: 0 });
+      const queue = [first];
+      const seen = new Set<Joint>();
+      for (const node of queue)
+        for (const j of pairs) {
+          if (seen.has(j)) continue;
+          const [a, b] = j.terms as [Joint['terms'][0], Joint['terms'][0]];
+          if (a.body !== node.id && b.body !== node.id) continue;
+          seen.add(j);
+          const [from, to] = a.body === node.id ? [a, b] : [b, a];
+          const next = this.node(to.body);
+          const share = (-node.share * from.k) / to.k;
+          if (next.cluster < 0) {
+            Object.assign(next, {
+              cluster,
+              share,
+              phase: mod(j.phase?.(next.id, node.phase) ?? node.phase, TAU),
+            });
+            queue.push(next);
+            tied.push(j);
+          } else if (Math.abs(next.share - share) > 1e-9 * Math.max(1, Math.abs(share))) clash.push(j);
+        }
+    }
+
+    // The speeds of the clusters, when the first one makes one turn.
+    const shares = (j: Joint) => {
+      const row = clusters.map(() => 0);
+      for (const t of j.terms) {
+        const n = this.node(t.body);
+        row[n.cluster] = (row[n.cluster] as number) + t.k * n.share;
+      }
+      return row;
+    };
+    const wide = joints.filter((j) => j.terms.length !== 2 && !j.slip);
+    const slips = joints.filter((j) => j.slip);
+    const known = new Rows();
+    known.add(
+      clusters.map((_, i) => (i === 0 ? 1 : 0)),
+      1,
+    );
+    for (const j of wide) if (known.add(shares(j), 0) === 'contradiction') clash.push(j);
+    for (const j of slips) known.add(shares(j), 0);
+    const speeds = known.solve(clusters.length);
+    const nodes = [...members].map((id) => this.node(id));
+    if (!idle)
+      for (const n of nodes) {
+        const v = (speeds[n.cluster] as number) * n.share;
+        n.ratio = Math.abs(v) < 1e-12 ? 0 : v;
+        if (known.open(n.cluster)) this.free.add(n.id);
+      }
+    if (!idle) this.walk(root, joints, clash, own);
+
+    // Rules between clusters that do not repeat each other, and the motions they leave.
+    const apart = new Rows();
+    const rules = wide.filter((j) => apart.add(shares(j), 0) === 'new');
+    const motions = freeMotions(rules.map(shares), clusters.length);
+    const basis = nodes.map((n) => (motions[n.cluster] as number[]).map((v) => v * n.share));
+    const locked =
+      clash.length > 0 ||
+      (motions[0]?.length ?? 0) === 0 ||
+      this.conflicts.some((c) => members.has(c.from.id));
+    const made: Mechanism = {
+      ...{ root, nodes, sources: own, locked, lead: 1, freedom: motions[0]?.length ?? 0, efforts: [] },
+      turned: new Map(clusters.map((_, i) => [i, 0])),
+      dynamics: new Dynamics(
+        nodes.map((n) => n.id),
+        Float64Array.from(nodes, (n) => n.inertia),
+        [...tied, ...rules],
+        basis,
+      ),
+    };
+    this.mechanisms.push(made);
+    for (const n of nodes) this.home.set(n.id, made);
+    const [first] = own;
+    const back = first !== undefined && 'reverse' in first && first.reverse;
+    made.lead = senseOf(this.design, this, root.id) * (back ? -1 : 1) < 0 ? -1 : 1;
+    made.efforts = this.design.parts
+      .filter((p) => members.has(bodyOf(p)))
+      .flatMap((p) => specOf(p).efforts?.(p, this.context()) ?? []);
+    return made;
+  }
+
+  /** Follows the power from the source outwards, and marks what cannot be. */
+  private walk(root: Node, joints: Joint[], clash: Joint[], sources: SourcePart[]) {
+    const seen = new Set<Joint>();
+    const met = new Set([root.id]);
+    const queue = [root];
+    for (const node of queue)
+      for (const j of joints) {
+        const mine = j.terms.find((t) => t.body === node.id);
+        if (!mine || seen.has(j)) continue;
+        seen.add(j);
+        const others = j.terms.filter((t) => t !== mine).map((t) => this.node(t.body));
+        const back = j.terms.length === 2 && mine === j.terms[1] && j.backward !== undefined;
+        const efficiency = back ? (j.backward as number) : j.efficiency;
+        const link = (to: Node): Link => {
+          const { contact } = j;
+          const via: Via = !contact
+            ? { part: j.part as Part }
+            : bodyOf(contact.a) === node.id
+              ? { contact, driver: contact.a, driven: contact.b }
+              : { contact, driver: contact.b, driven: contact.a };
+          return { from: node, ratio: node.ratio === 0 ? 0 : to.ratio / node.ratio, efficiency, via };
+        };
+        if (clash.includes(j)) this.conflicts.push(link(others[0] ?? node));
+        for (const to of others) {
+          if (met.has(to.id)) continue;
+          // Nothing turns a worm by its gear. It is no fault when another source drives that worm.
+          if (efficiency <= 0 && !this.drives(to.id, j, joints, sources)) this.conflicts.push(link(to));
+          met.add(to.id);
+          to.drivenBy = link(to);
+          this.order.push(to);
+          queue.push(to);
+        }
+      }
+  }
+
+  /** Whether a source reaches a body without going through a joint. */
+  private drives(id: string, without: Joint, joints: Joint[], sources: SourcePart[]): boolean {
+    const found = new Set([id]);
+    for (const b of found)
+      for (const j of joints)
+        if (j !== without && j.terms.some((t) => t.body === b)) for (const t of j.terms) found.add(t.body);
+    return sources.some((s) => found.has(s.arborId));
+  }
+
+  private context(): EffortContext {
+    const lead = (id: string) => {
+      const [first] = this.home.get(id)?.sources ?? [];
+      return first ? specOf(first).source?.(first) : undefined;
+    };
+    return {
+      design: this.design,
+      nominal: (id) => (lead(id)?.speed ?? 0) * Math.abs(this.ratio(id)) * this.way(id),
+      way: (id) => this.way(id),
+      strength: (id) => (lead(id)?.torque ?? 1) / (Math.abs(this.ratio(id)) || 1),
+    };
+  }
+
+  // ---------------------------------------------------------------- at rest and settled
 
   /**
-   * Torque the driving arbor must supply to hold the given loads and accelerate, losses included. Also
-   * records the torque in every arbor along the way.
+   * What goes through a train that turns steadily against some loads, whatever its own sources do. The
+   * driving arbor gives what is needed.
    */
-  demand(loads: { node: Node; torque: number }[], accel: number): number {
-    if (!this.root) return 0;
-    this.torque.clear();
-    for (const n of [this.root, ...this.order]) this.torque.set(n, n.inertia * accel * Math.abs(n.ratio));
-    for (const { node, torque } of loads)
-      if (node.ratio !== 0) this.torque.set(node, (this.torque.get(node) ?? 0) + torque);
-    for (let i = this.order.length - 1; i >= 0; i--) {
-      const node = this.order[i] as Node;
-      const link = node.drivenBy as Link;
-      const carried = this.torque.get(node) as number;
-      // Friction always costs power, so its sign follows the way power flows.
-      const loss = carried >= 0 ? 1 / link.efficiency : link.efficiency;
-      this.torque.set(
-        link.from,
-        (this.torque.get(link.from) as number) + carried * Math.abs(link.ratio) * loss,
-      );
-    }
-    return this.torque.get(this.root) as number;
+  carry(loads: { arborId: string; torque: number }[], at?: string): Flow | null {
+    const from = at ?? this.home.get(loads[0]?.arborId ?? '')?.root.id ?? this.root?.id;
+    const home = from === undefined ? undefined : this.home.get(from);
+    if (from === undefined || !home || home.locked || this.ratio(from) === 0) return null;
+    const { dynamics } = home;
+    const pace = (id: string) => this.ratio(id) / this.ratio(from);
+    const own = loads.filter((l) => this.home.get(l.arborId) === home && this.ratio(l.arborId) !== 0);
+    const size = own.reduce((sum, l) => sum + Math.abs(l.torque * pace(l.arborId)), 0) || 1;
+    const drive: Effort = {
+      terms: [{ body: from, k: 1 }],
+      at: (speed) => [size * 1e6 * (1 - speed), -size * 1e6],
+    };
+    const efforts = [
+      drive,
+      ...own.map(
+        (l): Effort => ({
+          ...{ terms: [{ body: l.arborId, k: 1 }], knee: 0 },
+          at: friction(l.torque, Math.abs(pace(l.arborId)) * 1e-3),
+        }),
+      ),
+      // Couplings hold, whatever they would do in use.
+      ...home.efforts.filter((e) => e.terms.length > 1 && e.part?.kind !== 'clutch'),
+      ...home.nodes.flatMap((n) => this.grip(n, size)),
+    ];
+    const before = Float64Array.from(dynamics.speeds);
+    const start = Float64Array.from(home.nodes, (n) => pace(n.id));
+    const flow = dynamics.step(EVER, efforts, () => null, start);
+    dynamics.speeds.set(before);
+    return flow;
   }
 
-  /** Torque at the source needed for each N·m at an arbor. */
-  perTorque(arborId: string): number {
-    return this.demand([{ node: this.node(arborId), torque: 1 }], 0);
+  /** Holds the two sides of a clutch together. */
+  private grip(node: Node, size: number): Effort[] {
+    return this.joints
+      .filter((j) => !j.open && j.slip?.limit !== undefined && j.terms[0]?.body === node.id)
+      .map((j) => ({ terms: j.terms, at: (v) => [-size * 1e6 * v, -size * 1e6] }));
   }
 
-  /** Torque in every arbor when the loads are at rest, as a map from arbor to N·m. */
+  /** Torque at the driving arbor needed for each N·m at an arbor. */
+  perTorque(arborId: string, from?: string): number {
+    const flow = this.carry([{ arborId, torque: 1 }], from);
+    return flow?.through.get(from ?? (this.home.get(arborId)?.root.id as string)) ?? 0;
+  }
+
+  /** Torque in every body when the loads are at rest, as a map from its id to N·m. */
   torques(loads: { arborId: string; torque: number }[]): Map<string, number> {
-    this.demand(
-      loads.map((l) => ({ node: this.node(l.arborId), torque: l.torque })),
-      0,
-    );
-    return new Map([...this.torque].map(([n, t]) => [n.arbor.id, t]));
-  }
-
-  /** Speed of the driving arbor once a motor and its loads balance, rpm. Zero when it cannot turn them. */
-  steady(motor: { torque: number; rpm: number }): number {
-    if (this.conflicts.length > 0) return 0;
-    return motor.rpm * Math.max(0, 1 - this.demand(this.loads, 0) / motor.torque);
-  }
-
-  /** Runs a motor for `dt` seconds. Returns how far the driving arbor turned, in radians. */
-  drive(dt: number, motor: { torque: number; rpm: number }, throttle: number, load = 1): number {
-    if (!this.root) return 0;
-    const loads = this.loads.map((l) => ({ ...l, torque: l.torque * load }));
-    const slope = motor.torque / (motor.rpm * RAD_PER_RPM);
-    const push = motor.torque * throttle - slope * this.speed;
-    const friction = this.demand(loads, 0);
-    let accel = 0;
-    if (this.conflicts.length > 0 || (this.speed === 0 && push <= friction)) this.speed = 0;
-    else {
-      // The motor's own damping is taken implicitly, which stays stable for any time step.
-      for (let i = 0; i < 4; i++) {
-        const base = this.demand(loads, accel);
-        const inertia = this.demand(loads, accel + 1) - base;
-        accel += (push - slope * accel * dt - base) / (inertia + slope * dt);
-      }
-      if (this.speed + accel * dt <= 0) accel = -this.speed / dt;
-      this.speed = Math.max(0, this.speed + accel * dt);
-      this.demand(loads, accel);
+    const all = new Map<string, number>();
+    for (const m of this.mechanisms) {
+      const own = loads.filter((l) => this.home.get(l.arborId) === m);
+      if (own.length === 0) continue;
+      for (const [id, t] of this.carry(own, m.root.id)?.through ?? []) all.set(id, t);
     }
-    this.record(this.speed);
-    return this.speed * dt;
+    return all;
   }
 
-  /** Notes speed and torque of every arbor, at the torques last worked out. */
-  record(speed: number) {
-    for (const n of this.nodes.values()) {
-      const r = this.readings.get(n.arbor.id) as Reading;
-      const omega = speed * n.ratio;
+  /** Speeds and torques once all sources and loads balance, for each mechanism that is driven. */
+  settle(): Map<Mechanism, Flow> {
+    if (this.settled) return this.settled;
+    this.settled = new Map();
+    for (const m of this.mechanisms) {
+      if (m.locked || m.sources.length === 0) continue;
+      const before = Float64Array.from(m.dynamics.speeds);
+      const { nominal } = this.context();
+      const start = Float64Array.from(m.nodes, (n) => nominal(n.id));
+      this.settled.set(
+        m,
+        m.dynamics.step(EVER, m.efforts, () => null, start),
+      );
+      m.dynamics.speeds.set(before);
+    }
+    return this.settled;
+  }
+
+  /** Settled speed of a body in the direction it is driven, rpm. Zero when its sources cannot turn it. */
+  steadyOf(id: string): number {
+    const m = this.home.get(id);
+    const speed = (m && this.settle().get(m)?.speeds.get(id)) ?? 0;
+    const ahead = speed * this.way(id);
+    const { nominal } = this.context();
+    return ahead <= Math.abs(nominal(id)) * 2e-3 && !this.free.has(id) ? 0 : ahead / RAD_PER_RPM;
+  }
+
+  /** Speed of a source once it and its loads balance, rpm. Zero when it cannot turn them. */
+  steady(source: SourcePart): number {
+    return this.steadyOf(source.arborId);
+  }
+
+  /** Whether two bodies that a coupling should hold together settle at different speeds. */
+  slips(a: string, b: string): boolean {
+    const m = this.home.get(a);
+    const speeds = m && this.settle().get(m)?.speeds;
+    const { nominal } = this.context();
+    const size = Math.max(Math.abs(nominal(a)), Math.abs(nominal(b)));
+    return Math.abs((speeds?.get(a) ?? 0) - (speeds?.get(b) ?? 0)) > size * 2e-3;
+  }
+
+  // ---------------------------------------------------------------- moving
+
+  /** Lets the sources and loads of a mechanism act for `dt` seconds. `pace` only slows down what is seen. */
+  step(m: Mechanism, dt: number, pace = 1) {
+    if (m.locked) return;
+    const flow = m.dynamics.step(dt, m.efforts, (e) => {
+      const [first] = e.terms;
+      return first && e.terms.length === 1 ? this.turned(first.body) : null;
+    });
+    this.advance(m, (n) => (flow.speeds.get(n.id) as number) * dt * pace);
+    this.note(m, flow);
+  }
+
+  /** Turns a mechanism as its first body does, with loads that depend on nothing. */
+  turn(m: Mechanism, radians: number) {
+    this.advance(m, (n) => n.ratio * radians);
+  }
+
+  private advance(m: Mechanism, by: (node: Node) => number) {
+    const done = new Set<number>();
+    for (const n of m.nodes) {
+      if (done.has(n.cluster)) continue;
+      done.add(n.cluster);
+      m.turned.set(n.cluster, (m.turned.get(n.cluster) as number) + by(n) / n.share);
+    }
+  }
+
+  /** How far a body has turned since the start, rad. */
+  turned(id: string): number {
+    const node = this.nodes.get(id);
+    return node ? node.before + (this.home.get(id)?.turned.get(node.cluster) ?? 0) * node.share : 0;
+  }
+
+  /** Where it stands now, rad, so that all teeth meet. */
+  angleOf(id: string): number {
+    const node = this.nodes.get(id);
+    return node ? node.phase + this.turned(id) - node.before : 0;
+  }
+
+  /** Goes on from where another version of the design stood, with the momentum it had. */
+  adopt(before: Train) {
+    // A gear that has just been let go was where its arbor is.
+    const was = (id: string) => (before.nodes.has(id) ? id : (this.nodes.get(id)?.arbor.id ?? id));
+    for (const m of this.mechanisms) {
+      const done = new Set<number>();
+      for (const n of m.nodes) {
+        if (!done.has(n.cluster)) m.turned.set(n.cluster, (before.angleOf(was(n.id)) - n.phase) / n.share);
+        done.add(n.cluster);
+        n.before = before.turned(was(n.id)) - (m.turned.get(n.cluster) as number) * n.share;
+      }
+      m.dynamics.join(new Map(m.nodes.map((n) => [n.id, before.speedOf(was(n.id))])));
+    }
+  }
+
+  /** rad/s */
+  speedOf(id: string): number {
+    return this.home.get(id)?.dynamics.speed(id) ?? 0;
+  }
+
+  /** Notes speed and torque of every body of a mechanism, for the panels. */
+  note(m: Mechanism, flow: Flow, faster = 1, stronger = 1) {
+    for (const n of m.nodes) {
+      const r = this.readings.get(n.id) as Reading;
+      const omega = (flow.speeds.get(n.id) as number) * faster;
       r.rpm = omega / RAD_PER_RPM;
-      r.torque = this.torque.get(n) ?? 0;
+      r.torque = (flow.through.get(n.id) as number) * stronger;
       r.power = Math.abs(omega) * r.torque;
     }
   }
+}
+
+/** The rule that two gears in mesh make. */
+function meshOf(c: Contact): Joint {
+  const [a, b] = [bodyOf(c.a), bodyOf(c.b)];
+  return {
+    ...{ id: c.id, contact: c, efficiency: c.forward, backward: c.backward },
+    terms: [
+      { body: a, k: c.ratio },
+      { body: b, k: -1 },
+    ],
+    phase: (to, other) => (to === b ? phaseOfB(c, other) : phaseOfA(c, other)),
+  };
 }
 
 /** Strength of the teeth of a gear that takes a torque, N·m. */
@@ -330,7 +725,10 @@ export const hand = (g: GearPart) => Math.sign(g.helix ?? 1) || 1;
 
 /** Direction from the arbor that drives this one, in degrees. Null when nothing drives it from beside it. */
 export function driverOf(design: Design, train: Train, arborId: string) {
-  const link = train.nodes.get(arborId)?.drivenBy;
+  // Several gears may run loose on one arbor. Any of them says where it stands.
+  const link = [...train.nodes.values()].find(
+    (n) => n.arbor.id === arborId && n.drivenBy && 'contact' in n.drivenBy.via,
+  )?.drivenBy;
   if (!link || !('contact' in link.via)) return null;
   const from: Point = link.from.arbor;
   const to = arborOf(design, arborId);

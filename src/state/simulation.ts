@@ -1,7 +1,6 @@
-import type { Design, EscapementPart } from '../engine/design';
-import { find, sourceOf } from '../engine/design';
-import { HAND_PERIOD, Regulator, senseOf, storeTorque } from '../engine/regulator';
-import { Train } from '../engine/train';
+import type { Design } from '../engine/design';
+import { escapementFor, HAND_PERIOD, Regulator, storesOf } from '../engine/regulator';
+import { type Mechanism, Train } from '../engine/train';
 import { tick } from '../scene/sound';
 import { analyse } from './analysis';
 import { useStore } from './store';
@@ -11,17 +10,21 @@ const STEP = 1 / 240;
 /** Without a source, the train is turned by hand: one turn in this many seconds. */
 const BY_HAND = 12;
 
+/** A mechanism that an escapement lets down. */
+interface Clock {
+  id: string;
+  mechanism: Mechanism;
+  regulator: Regulator;
+  deadbeat: boolean;
+  beat: number;
+}
+
 /** Runs the design that is open. The drawings and the 3D view only ask it for angles. */
 class Simulation {
   private design: Design | null = null;
   private train: Train | null = null;
-  regulator: Regulator | null = null;
-  private escapement: EscapementPart | undefined;
-  /** How far the driving arbor has turned, radians, always positive. */
-  turned = 0;
-  private sense: 1 | -1 = 1;
+  private clocks: Clock[] = [];
   private debt = 0;
-  private beat = 0;
   /** Where the hands stood at the start, seconds after twelve. */
   private setAt = 36540;
   private sinceReading = 0;
@@ -40,22 +43,24 @@ class Simulation {
     this.windRequest = true;
   }
 
-  private load(design: Design) {
-    const before = this.regulator;
+  private load(design: Design, fresh: boolean) {
+    const [before, clocks] = [this.train, this.clocks];
     this.design = design;
-    // A train of its own, because stepping it writes to it.
-    this.train = new Train(design);
-    this.sense = senseOf(design, this.train);
-    this.escapement = find(design, 'escapement');
-    const source = sourceOf(design);
-    const { conflicts } = this.train;
-    this.regulator = null;
-    if (this.escapement && source && source.kind !== 'motor' && conflicts.length === 0) {
-      if (this.train.ratio(this.escapement.arborId) !== 0) {
-        this.regulator = new Regulator(this.train, this.escapement, source, this.sense);
-        if (before) this.regulator.adopt(before);
-      }
-    }
+    // A train of its own, because running it writes to it.
+    const train = new Train(design);
+    this.train = train;
+    if (before && !fresh) train.adopt(before);
+    const woundOf = (id: string) =>
+      fresh ? undefined : clocks.map((c) => c.regulator.woundOf(id)).find((w) => w !== undefined);
+    this.clocks = train.mechanisms.flatMap((mechanism): Clock[] => {
+      const e = escapementFor(design, train, mechanism.root.id);
+      const stores = storesOf(train, mechanism.root.id);
+      const { sources, locked } = mechanism;
+      if (!e || locked || stores.length === 0 || stores.length < sources.length) return [];
+      const regulator = new Regulator(train, e, stores);
+      regulator.adopt(woundOf);
+      return [{ id: e.id, mechanism, regulator, deadbeat: e.type === 'deadbeat', beat: 0 }];
+    });
   }
 
   start(): () => void {
@@ -71,10 +76,11 @@ class Simulation {
     this.last = now;
     const s = useStore.getState();
     const changed = s.design !== this.design;
-    if (changed) this.load(s.design);
+    // A design that was just opened starts from the beginning.
+    if (changed) this.load(s.design, s.past.length === 0 && s.future.length === 0);
     if (this.windRequest) {
       this.windRequest = false;
-      this.regulator?.wind();
+      for (const c of this.clocks) c.regulator.wind();
       this.sinceReading = 1;
     }
     const moving = s.running && !s.start && s.draft === null;
@@ -88,64 +94,65 @@ class Simulation {
   }
 
   private advance(dt: number, pace: number) {
-    const { train, design, regulator } = this;
-    if (!train || !design || train.conflicts.length > 0) return;
-    if (regulator) {
-      this.turned += regulator.step(dt * pace);
-      const beat = Math.floor(regulator.released + 0.5);
-      if (beat !== this.beat && useStore.getState().sound && pace <= 1)
-        tick(this.escapement?.type === 'deadbeat', beat % 2 === 0);
-      this.beat = beat;
+    const { train, clocks } = this;
+    if (!train) return;
+    for (const c of clocks) {
+      train.turn(c.mechanism, c.regulator.step(dt * pace) * c.mechanism.lead);
+      const beat = Math.floor(c.regulator.released + 0.5);
+      if (beat !== c.beat && useStore.getState().sound && pace <= 1) tick(c.deadbeat, beat % 2 === 0);
+      c.beat = beat;
+    }
+    const others = train.mechanisms.filter((m) => !m.locked && !clocks.some((c) => c.mechanism === m));
+    if (train.mechanisms.every((m) => m.sources.length === 0)) {
+      for (const m of others) train.turn(m, (dt * TAU * m.lead) / BY_HAND);
       return;
     }
-    const source = sourceOf(design);
-    if (!source) {
-      this.turned += (dt * TAU) / BY_HAND;
-      return;
-    }
-    // A spring without an escapement runs down as fast as friction lets it.
-    const motor =
-      source.kind === 'motor' ? source : { torque: Math.max(1e-6, storeTorque(source, 1)), rpm: 60 };
     this.debt += dt;
-    while (this.debt >= STEP) {
-      this.turned += train.drive(STEP, motor, 1) * (source.kind === 'motor' ? pace : 1);
-      this.debt -= STEP;
-    }
+    for (; this.debt >= STEP; this.debt -= STEP)
+      for (const m of others) {
+        // A spring without an escapement runs down as fast as friction lets it.
+        const [first] = m.sources;
+        const seen = first?.kind === 'spring' || first?.kind === 'weight' ? 1 : pace;
+        train.step(m, STEP, seen);
+      }
   }
 
   private publish() {
-    const { train, regulator } = this;
+    const { train } = this;
     if (!train) return;
-    const clock = regulator?.read() ?? null;
+    const clocks = Object.fromEntries(this.clocks.map((c) => [c.id, c.regulator.read()]));
     const arbors = Object.fromEntries([...train.readings].map(([id, r]) => [id, { ...r }]));
-    useStore.getState().set({ readings: { arbors, clock, stalled: !clock && train.speed === 0 } });
+    const clock = Object.values(clocks)[0] ?? null;
+    const stalled = !clock && !train.mechanisms.some((m) => m.sources.length > 0 && this.turns(m));
+    useStore.getState().set({ readings: { arbors, clock, clocks, stalled } });
   }
 
-  /** Angle of an arbor, radians, about its own direction. */
-  angle(arborId: string): number {
-    const node = this.train?.nodes.get(arborId);
-    if (!node) return 0;
-    return (node.phase + ((this.turned * this.sense * node.ratio) % TAU)) % TAU;
+  private turns(m: Mechanism) {
+    return Math.abs(this.train?.speedOf(m.root.id) ?? 0) > 1e-3;
   }
 
-  /** Turn of the driving arbor, with its sign. */
-  get drive(): number {
-    return this.turned * this.sense;
+  /** Angle of an arbor or a loose gear, radians, about its own direction. */
+  angle(body: string): number {
+    return (this.train?.angleOf(body) ?? 0) % TAU;
+  }
+
+  /** How far an arbor or a loose gear has come since the start, radians. */
+  turned(body: string): number {
+    return this.train?.turned(body) ?? 0;
   }
 
   /** Angle of a hand from twelve, clockwise as it is read, radians. */
   hand(shows: 'hour' | 'minute' | 'second', arborId: string, faces: 'up' | 'down'): number {
-    const ratio = this.train?.ratio(arborId) ?? 0;
-    const clockwise = this.drive * ratio * (faces === 'up' ? -1 : 1);
+    const clockwise = this.turned(arborId) * (faces === 'up' ? -1 : 1);
     return (((this.setAt % HAND_PERIOD[shows]) / HAND_PERIOD[shows]) * TAU + clockwise) % TAU;
   }
 
   /** The balance, the lever and the escape wheel. At rest they stand in the middle. */
-  get action() {
-    const r = this.regulator;
+  action(escapement: { id: string; arborId: string }) {
+    const r = this.clocks.find((c) => c.id === escapement.id)?.regulator;
     return r
       ? { balance: r.oscillator, lever: r.pallets, wheel: r.escapeWheel, turning: r.turning }
-      : { balance: 0, lever: 0, wheel: this.angle(this.escapement?.arborId ?? ''), turning: 1 as const };
+      : { balance: 0, lever: 0, wheel: this.angle(escapement.arborId), turning: 1 as const };
   }
 }
 

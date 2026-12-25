@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { find, type HandPart, sourceOf } from '../src/engine/design';
+import { find, type HandPart } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
-import { gainOf, periodOf, Regulator, senseOf } from '../src/engine/regulator';
+import { gainOf, periodOf, Regulator, storesOf } from '../src/engine/regulator';
 import { reviewOf } from '../src/engine/review';
 import { Train } from '../src/engine/train';
 
@@ -27,9 +27,9 @@ describe.each(['watch', 'clock'])('%s', (id) => {
   });
 
   it('runs for more than a day on one winding', () => {
-    const [store, escapement] = [sourceOf(design), find(design, 'escapement')];
-    if (!escapement || !store || store.kind === 'motor') throw new Error('Not a clock');
-    const regulator = new Regulator(train, escapement, store, senseOf(design, train));
+    const escapement = find(design, 'escapement');
+    if (!escapement) throw new Error('Not a clock');
+    const regulator = new Regulator(train, escapement, storesOf(train, escapement.arborId));
     for (let t = 0; t < 30; t += 1 / 60) regulator.step(1 / 60);
     const reading = regulator.read();
     expect(reading.running).toBe(true);

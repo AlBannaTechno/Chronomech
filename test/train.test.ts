@@ -144,7 +144,7 @@ describe('loads', () => {
     const train = new Train(loaded);
     const motor = loaded.parts.find((p) => p.kind === 'motor');
     if (motor?.kind !== 'motor') throw new Error('no motor');
-    for (let t = 0; t < 20; t += 1 / 240) train.drive(1 / 240, motor, 1);
+    for (let t = 0; t < 20; t += 1 / 240) for (const m of train.mechanisms) train.step(m, 1 / 240);
     expect(train.readings.get(first.arborId)?.rpm).toBeCloseTo(train.steady(motor), 1);
   });
 

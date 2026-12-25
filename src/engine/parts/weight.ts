@@ -1,0 +1,40 @@
+import { addWeight } from '../compose';
+import { fine } from './size';
+import { runsDown } from './store';
+import type { OnArbor, SpecOf } from './types';
+
+export interface WeightPart extends OnArbor {
+  kind: 'weight';
+  /** kg on a cord around a drum, mm. */
+  mass: number;
+  drum: number;
+  drop: number;
+  height: number;
+}
+
+export const weight: SpecOf<'weight'> = {
+  label: 'Weight',
+  tool: {
+    label: 'Weight',
+    group: 'Power and output',
+    kinds: ['clock'],
+    text: 'Pulls on a cord around a drum',
+  },
+  add: addWeight,
+  halfHeight: (p) => p.height / 2,
+  reach: (p) => p.drum + 3,
+  ...runsDown<WeightPart>(),
+  fields: (p, design) => [
+    {
+      type: 'number',
+      ...{ label: 'Mass', value: p.mass, unit: 'kg', min: 0.01, step: 0.1 },
+      to: (mass) => ({ mass }),
+    },
+    { type: 'number', ...fine(design), label: 'Drum radius', value: p.drum, to: (drum) => ({ drum }) },
+    {
+      type: 'number',
+      ...{ label: 'Drop', value: p.drop, unit: 'mm', min: 10, step: 50 },
+      to: (drop) => ({ drop }),
+    },
+  ],
+};

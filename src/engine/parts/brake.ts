@@ -1,0 +1,156 @@
+import { addBrake } from '../compose';
+import type { Design } from '../design';
+import { GRAVITY } from '../regulator';
+import { Train } from '../train';
+import { drag, still } from './place';
+import type { Field, OnArbor, SpecOf } from './types';
+
+export interface BrakePart extends OnArbor {
+  kind: 'brake';
+  /** Torque it needs, N·m. For a fan, the torque at `rpm`. */
+  torque: number;
+  /** A steady resistance unless it says otherwise. */
+  type?: LoadType;
+  /** Fans: speed at which they need their torque. */
+  rpm?: number;
+  /** Hoists: kg on a cord around a drum, mm, and how high it can go, mm. */
+  mass?: number;
+  drum?: number;
+  lift?: number;
+  /** Hoists: way the arbor turns to lift, 1 for anticlockwise. */
+  winds?: 1 | -1;
+}
+export type LoadType = 'constant' | 'fan' | 'hoist';
+
+const RAD = Math.PI / 30;
+export const HOIST = { mass: 5, drum: 25, lift: 500 };
+
+/** Torque with which a hoist pulls on its arbor, N·m. */
+export const hoistTorque = (p: BrakePart) =>
+  ((p.mass ?? HOIST.mass) * GRAVITY * (p.drum ?? HOIST.drum)) / 1000;
+/** Largest torque the load needs in normal use. */
+export const loadTorque = (p: BrakePart) => (p.type === 'hoist' ? hoistTorque(p) : p.torque);
+
+const asHoist = (id: string) => (design: Design) => {
+  const own = design.parts.find((p) => p.id === id);
+  const winds = own && new Train(design).way(own.arborId) < 0 ? (-1 as const) : (1 as const);
+  return {
+    ...design,
+    parts: design.parts.map((p) =>
+      p.id === id && p.kind === 'brake' ? { ...p, ...HOIST, type: 'hoist' as const, winds } : p,
+    ),
+  };
+};
+
+export const brake: SpecOf<'brake'> = {
+  label: 'Load',
+  tool: {
+    ...{ label: 'Load', group: 'Power and output', kinds: ['machine'] },
+    text: 'What the gearbox has to turn: a steady resistance, a fan or a hoist',
+  },
+  add: addBrake,
+  halfHeight: (p) => (p.type === 'fan' ? 12 : p.type === 'hoist' ? 20 : 6),
+  reach: (p) => (p.type === 'fan' ? 60 : p.type === 'hoist' ? (p.drum ?? HOIST.drum) + 6 : 50),
+  inertia: () => 1.2e-3,
+  efforts: (p, context) => {
+    const body = p.arborId;
+    const terms = [{ body, k: 1 }];
+    if (p.type === 'fan') {
+      const full = (p.rpm ?? 1000) * RAD;
+      return [
+        {
+          ...{ terms, part: p },
+          at: (speed) => [
+            (-p.torque * speed * Math.abs(speed)) / full ** 2,
+            (-2 * p.torque * Math.abs(speed)) / full ** 2 - 1e-9,
+          ],
+        },
+      ];
+    }
+    if (p.type !== 'hoist') return [{ terms, part: p, knee: 0, at: drag(context, body, p.torque) }];
+    const winds = p.winds ?? 1;
+    const pull = hoistTorque(p);
+    const rub = drag(context, body, pull * 0.2);
+    const near = still(context, body);
+    return [
+      {
+        ...{ terms, part: p, knee: 0 },
+        at: (speed, angle) => {
+          const rise = angle === null ? null : angle * winds * (p.drum ?? HOIST.drum);
+          // On the ground the cord hangs loose. At the top the load stops against the drum.
+          if (rise !== null && rise <= 0) return rub(speed, angle);
+          if (rise !== null && rise >= (p.lift ?? HOIST.lift) && speed * winds > 0) {
+            const stop = (pull * 1e3) / near;
+            return [-pull * winds - stop * speed, -stop];
+          }
+          return [-pull * winds, 0];
+        },
+      },
+    ];
+  },
+  review: (p, { train, say }) => {
+    if (p.type === 'hoist' && train.ratio(p.arborId) !== 0 && train.way(p.arborId) !== (p.winds ?? 1))
+      say('warning', `${p.name} lowers its load instead of lifting it. Let it lift the other way.`, p.id);
+  },
+  fields: (p) => {
+    const type = p.type ?? 'constant';
+    const lines: Field<BrakePart>[] = [
+      {
+        type: 'choice',
+        ...{ label: 'Kind', value: type },
+        options: [
+          { value: 'constant', label: 'Steady resistance' },
+          { value: 'fan', label: 'Fan' },
+          { value: 'hoist', label: 'Hoist with a load' },
+        ],
+        to: (v) => (v === 'hoist' ? asHoist(p.id) : { type: v as LoadType }),
+      },
+    ];
+    if (type === 'hoist')
+      return [
+        ...lines,
+        {
+          type: 'number',
+          ...{ label: 'Mass', value: p.mass ?? HOIST.mass, unit: 'kg', min: 0.01, step: 1 },
+          to: (mass) => ({ mass }),
+        },
+        {
+          type: 'number',
+          ...{ label: 'Drum radius', value: p.drum ?? HOIST.drum, unit: 'mm', min: 5 },
+          ...{ max: 400, step: 5, to: (drum: number) => ({ drum }) },
+        },
+        {
+          type: 'number',
+          ...{ label: 'Lifts up to', value: p.lift ?? HOIST.lift, unit: 'mm', min: 10 },
+          ...{ step: 100, to: (lift: number) => ({ lift }) },
+        },
+        {
+          type: 'choice',
+          ...{ label: 'Lifts when it turns', value: p.winds ?? 1 },
+          options: [
+            { value: 1, label: 'Anticlockwise' },
+            { value: -1, label: 'Clockwise' },
+          ],
+          to: (v) => ({ winds: v === 1 ? 1 : -1 }),
+        },
+        { type: 'fact', label: 'Torque it needs', text: `${Number(hoistTorque(p).toPrecision(3))} N·m` },
+      ];
+    return [
+      ...lines,
+      {
+        type: 'number',
+        ...{ label: type === 'fan' ? 'Torque at that speed' : 'Torque it needs' },
+        ...{ value: p.torque, unit: 'N·m', min: 0, step: 0.5, to: (torque: number) => ({ torque }) },
+      },
+      ...(type === 'fan'
+        ? [
+            {
+              type: 'number' as const,
+              ...{ label: 'Speed', value: p.rpm ?? 1000, unit: 'rpm', min: 1 },
+              ...{ max: 60000, step: 50, to: (rpm: number) => ({ rpm }) },
+            },
+          ]
+        : []),
+    ];
+  },
+};

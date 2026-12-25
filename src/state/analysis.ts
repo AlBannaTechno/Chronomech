@@ -1,6 +1,7 @@
-import { type Design, find } from '../engine/design';
+import { type Design, isSource } from '../engine/design';
 import { type Staff, staffsOf } from '../engine/frame';
 import { fullTorques, type Issue, reviewOf } from '../engine/review';
+import { type Strength, strengthOf } from '../engine/strength';
 import { Train } from '../engine/train';
 
 export interface Analysis {
@@ -9,8 +10,12 @@ export interface Analysis {
   staffs: Staff[];
   /** Torque in every arbor when the source pulls as hard as it can, N·m. */
   torques: Map<string, number>;
-  /** Speed of the driving arbor under load, rpm. Zero without a motor. */
+  /** Speed of the driving arbor under load, rpm. Zero without a motor or crank. */
   speed: number;
+  /** Speed of an arbor or loose gear once sources and loads balance, rpm. */
+  speedOf: (body: string) => number;
+  /** Stresses, forces and losses, worked out when somebody asks. */
+  strength: () => Strength;
   /** Parts to mark in red. */
   faults: Set<string>;
 }
@@ -23,10 +28,21 @@ export function analyse(design: Design): Analysis {
   if (found) return found;
   const train = new Train(design);
   const issues = reviewOf(design, train);
-  const motor = find(design, 'motor');
+  const motor = design.parts.find((p) => p.kind === 'motor' || p.kind === 'crank');
+  const staffs = staffsOf(design);
+  let strength: Strength | null = null;
   const made: Analysis = {
-    ...{ train, issues, staffs: staffsOf(design), torques: fullTorques(design, train) },
-    speed: motor ? train.steady(motor) : 0,
+    ...{ train, issues, staffs, torques: fullTorques(design, train) },
+    speed: motor && isSource(motor) ? train.steady(motor) : 0,
+    speedOf: (body) => train.steadyOf(body),
+    strength: () => {
+      strength ??= strengthOf(design, train, (id) =>
+        (staffs.find((s) => s.id === id)?.bearings ?? []).map((p) => ({
+          ...{ at: p.z + p.thickness / 2, name: p.name },
+        })),
+      );
+      return strength;
+    },
     faults: new Set(issues.filter((i) => i.level === 'error').flatMap((i) => i.parts)),
   };
   known.set(design, made);

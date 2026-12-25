@@ -1,0 +1,113 @@
+import type { Made } from '../compose';
+import type { Design, Kind, Part, Point } from '../design';
+import type { Disc } from '../frame';
+import type { Effort, Joint } from '../joint';
+import type { Issue } from '../review';
+import type { Train } from '../train';
+
+export interface OnArbor {
+  id: string;
+  name: string;
+  arborId: string;
+  /** Middle of the part along its arbor. For a standing arbor that is its height. */
+  at: number;
+}
+
+/** Button that puts a part on the drawing. */
+export interface PartTool {
+  label: string;
+  /** What it is for, in one line. */
+  text: string;
+  group: 'Arbors and gears' | 'Couplings' | 'Power and output';
+  /** Kinds of design that show it. Left out, all of them. */
+  kinds?: Kind[];
+}
+
+/** A change to the part, or to the whole design when more than the part is involved. */
+export type Change<P> = Partial<P> | ((design: Design) => Design);
+
+interface FieldBase {
+  label: string;
+  /** Most people never need it. It goes under "More". */
+  deep?: boolean;
+}
+/** One line in the panel of a part. */
+export type Field<P> = FieldBase &
+  (
+    | {
+        type: 'number';
+        value: number;
+        unit?: string;
+        min?: number;
+        max?: number;
+        step?: number;
+        whole?: boolean;
+        /** Buttons for one less and one more. */
+        buttons?: boolean;
+        to: (value: number) => Change<P>;
+      }
+    | {
+        type: 'choice';
+        value: string | number;
+        options: { value: string | number; label: string }[];
+        /** Shown as buttons side by side, for something that is switched while running. */
+        switch?: boolean;
+        to: (value: string | number) => Change<P>;
+      }
+    | { type: 'check'; value: boolean; to: (value: boolean) => Change<P> }
+    | { type: 'fact'; text: string; bad?: boolean }
+  );
+
+/** What is known about the speeds when the efforts of a part are worked out. */
+export interface EffortContext {
+  design: Design;
+  /** Speed of a body when the first source runs without a load, rad/s, with its sign. Zero when undriven. */
+  nominal: (body: string) => number;
+  /** Way the source on this body has to push so that all sources of the train help each other. */
+  way: (body: string) => 1 | -1;
+  /** Largest torque the sources can bring to a body, N·m, to scale things that have no size of their own. */
+  strength: (body: string) => number;
+}
+
+export interface ReviewContext {
+  design: Design;
+  train: Train;
+  say: (level: Issue['level'], text: string, ...parts: string[]) => void;
+}
+
+/** Everything the engine knows about one kind of part. Sizes in mm, angles in degrees unless noted. */
+export interface PartSpec<P> {
+  /** Name of the kind, also used for new ones. */
+  label: string;
+  tool?: PartTool;
+  /** Puts a new one on an arbor, with sizes that suit the kind of design. */
+  add?: (design: Design, arborId: string) => Made;
+  /** Fields that hold the ids of further arbors. */
+  links?: readonly (keyof P & string)[];
+  /** Left out when its arbor is duplicated. */
+  single?: boolean;
+  /** Space along the arbor to each side of its middle. */
+  halfHeight: (part: P) => number;
+  /** Radius around the arbor. */
+  reach: (part: P) => number;
+  /** Space it needs on one of its arbors, when that is not the whole of it. */
+  span?: (part: P, arborId: string) => { low: number; high: number };
+  /** What turns, for finding clashes. Left out, one disc. Empty for something that cannot clash. */
+  discs?: (part: P, at: Point) => Disc[];
+  /** Moment of inertia it adds to its own body, kg·m². */
+  inertia?: (part: P) => number;
+  /** Rules it makes for the speeds, also the ones that are let go for now. */
+  joints?: (part: P, design: Design) => Joint[];
+  /** Set for something that drives: its strongest torque, N·m, and its speed without a load, rad/s. */
+  source?: (part: P) => { torque: number; speed: number };
+  /** Torques on the bodies. A source or a load has one. */
+  efforts?: (part: P, context: EffortContext) => Effort[];
+  /** What a click does to it while the design runs, such as moving a gear lever. */
+  press?: (part: P, design: Design) => Design;
+  /** Anything wrong with it that the general checks do not see. */
+  review?: (part: P, context: ReviewContext) => void;
+  /** Lines of its panel. */
+  fields?: (part: P, design: Design) => Field<P>[];
+}
+
+export type SpecOf<K extends Part['kind']> = PartSpec<Extract<Part, { kind: K }>>;

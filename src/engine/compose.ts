@@ -9,6 +9,7 @@ import {
   type GearType,
   halfHeight,
   isGear,
+  isSource,
   KITS,
   type MaterialId,
   nextId,
@@ -19,6 +20,7 @@ import {
   type Point,
   partsOn,
   reach,
+  spanOn,
   wormRadius,
 } from './design';
 import {
@@ -36,6 +38,7 @@ import {
 } from './frame';
 import { PINION, pitchRadius, STANDARD_PRESSURE_ANGLE } from './gear';
 import { plateDistance, plateReach } from './outline';
+import { linksOf, relinked, specOf } from './parts';
 import { escapementPoints } from './regulator';
 import { Train } from './train';
 
@@ -313,7 +316,10 @@ export function arborAt(design: Design, at: Point, within: number): Arbor | null
 export function lyingSpan(design: Design, arbor: Arbor): { from: number; to: number } {
   const kit = KITS[design.kind];
   const parts = partsOn(design, arbor.id);
-  const ends = parts.flatMap((p) => [p.at - halfHeight(p), p.at + halfHeight(p)]);
+  const ends = parts.flatMap((p) => {
+    const { low, high } = spanOn(p, arbor.id);
+    return [low, high];
+  });
   const extra = arbor.diameter * 1.5;
   return {
     from: arbor.from ?? Math.min(...ends, parts.length === 0 ? -kit.pinion * 3 : 1 / 0) - extra,
@@ -594,7 +600,7 @@ function fitBarrel(design: Design, wheel: GearPart): Design {
 type Fresh<K extends Part['kind']> = Omit<Extract<Part, { kind: K }>, 'id' | 'name' | 'arborId'>;
 type AnyFresh = { [K in Part['kind']]: Fresh<K> }[Part['kind']];
 
-function addPart(design: Design, name: string, arborId: string, part: AnyFresh): Made {
+export function addPart(design: Design, name: string, arborId: string, part: AnyFresh): Made {
   const id = nextId(design, 'x');
   const taken = design.parts.some((p) => p.name === name);
   const made = { ...part, id, arborId, name: taken ? nextName(design, name) : name } as Part;
@@ -605,7 +611,9 @@ const without = (design: Design, drop: (p: Part) => boolean): Design => ({
   ...design,
   parts: design.parts.filter((p) => !drop(p)),
 });
-const isSource = (p: Part) => p.kind === 'motor' || p.kind === 'spring' || p.kind === 'weight';
+/** One arbor has one source at most. */
+const undriven = (design: Design, arborId: string) =>
+  without(design, (p) => isSource(p) && p.arborId === arborId);
 
 /** Height for something bulky: outside the plates, on the end of the arbor that no other one is in line with. */
 function outside(design: Design, arbor: Arbor, radius: number, half: number): number {
@@ -625,7 +633,7 @@ function outside(design: Design, arbor: Arbor, radius: number, half: number): nu
 }
 
 export function addMotor(design: Design, arborId: string): Made {
-  const base = without(design, isSource);
+  const base = undriven(design, arborId);
   const { lying } = arborOf(base, arborId);
   const at = lying
     ? tidy(lyingSpan(base, arborOf(base, arborId)).from - 34)
@@ -643,7 +651,7 @@ export function addBrake(design: Design, arborId: string): Made {
 
 /** A mainspring in its barrel. It sits on top of the wheel on its arbor, or waits for one. */
 export function addSpring(design: Design, arborId: string): Made {
-  const free = without(design, isSource);
+  const free = undriven(design, arborId);
   // The wheel of a barrel is a solid disc, the lid of the drum.
   const base = {
     ...free,
@@ -670,7 +678,7 @@ export function addSpring(design: Design, arborId: string): Made {
 }
 
 export function addWeight(design: Design, arborId: string): Made {
-  const base = without(design, isSource);
+  const base = undriven(design, arborId);
   const [drum, height] = [18, 16];
   const at = freeHeight(base, arborOf(base, arborId), drum + 3, height, arborId);
   return addPart(base, 'Weight', arborId, { kind: 'weight', at, mass: 1.4, drum, drop: 400, height });
@@ -678,7 +686,7 @@ export function addWeight(design: Design, arborId: string): Made {
 
 /** Escape wheel, lever and balance, turned to where there is room for them. */
 export function addEscapement(design: Design, arborId: string): Made {
-  const base = without(design, (p) => p.kind === 'escapement');
+  const base = without(design, (p) => p.kind === 'escapement' && p.arborId === arborId);
   const kit = KITS[design.kind];
   const arbor = arborOf(base, arborId);
   const small = design.kind === 'watch';
@@ -846,9 +854,8 @@ export function inLine(design: Design, arbors: Set<string>): Set<string> {
       if (a.on && all.has(a.id)) join(a.on);
     }
     for (const p of design.parts) {
-      if (p.kind !== 'planetary') continue;
-      if (all.has(p.arborId)) join(p.outId);
-      if (all.has(p.outId)) join(p.arborId);
+      const line = [p.arborId, ...linksOf(p)];
+      if (line.some((id) => all.has(id))) for (const id of line) join(id);
     }
   }
   return all;
@@ -1042,8 +1049,8 @@ function relayout(before: Train, after: Design, directions = new Map<string, num
     const old = link.from.arbor;
     const { arbor } = node;
     const shifted = { x: arbor.x + from.x - old.x, y: arbor.y + from.y - old.y };
-    if ('planetary' in link.via) {
-      moved.set(arbor.id, from);
+    if (!('contact' in link.via)) {
+      moved.set(arbor.id, shifted);
       continue;
     }
     const { contact } = link.via;
@@ -1150,7 +1157,7 @@ export function remove(design: Design, ids: string[]): Design {
   const arbors = design.arbors.filter((a) => !gone.has(a.id));
   const kept = new Set(arbors.map((a) => a.id));
   const parts = design.parts.filter(
-    (p) => !gone.has(p.id) && kept.has(p.arborId) && (p.kind !== 'planetary' || kept.has(p.outId)),
+    (p) => !gone.has(p.id) && kept.has(p.arborId) && linksOf(p).every((id) => kept.has(id)),
   );
   const left = new Set([...parts, ...arbors, ...design.plates].map((p) => p.id));
   const plates = design.plates.filter((p) => !gone.has(p.id));
@@ -1294,12 +1301,10 @@ export function duplicate(design: Design, ids: string[]): Made | null {
   }
   for (const p of design.parts) {
     const arborId = renamed.get(p.arborId);
-    // There is one source, one escapement and one set of hands.
-    if (!arborId || (p.kind !== 'gear' && p.kind !== 'planetary')) continue;
-    const id = nextId(next, 'g');
-    const name = p.kind === 'gear' ? gearName(next, p) : nextName(next, 'Planetary');
-    const copy = { ...p, id, name, arborId } as Part;
-    if (copy.kind === 'planetary') copy.outId = renamed.get(copy.outId) ?? copy.outId;
+    if (!arborId || specOf(p).single) continue;
+    const id = nextId(next, p.kind === 'gear' ? 'g' : 'x');
+    const name = p.kind === 'gear' ? gearName(next, p) : nextName(next, specOf(p).label);
+    const copy = relinked({ ...p, id, name, arborId }, renamed);
     next = { ...next, parts: [...next.parts, copy] };
   }
   const first = [...renamed.values()][0];

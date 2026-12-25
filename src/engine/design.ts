@@ -1,4 +1,37 @@
 import { type ToothSpec, tipRadius } from './gear';
+import { linksOf, PARTS, specOf } from './parts';
+import type { BrakePart } from './parts/brake';
+import type { ClutchPart } from './parts/clutch';
+import type { CrankPart } from './parts/crank';
+import type { DifferentialPart } from './parts/differential';
+import type { EscapementPart } from './parts/escapement';
+import type { FlywheelPart } from './parts/flywheel';
+import type { FreewheelPart } from './parts/freewheel';
+import type { HandPart } from './parts/hand';
+import type { MotorPart } from './parts/motor';
+import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
+import type { ShifterPart } from './parts/shifter';
+import type { SpringPart } from './parts/spring';
+import type { OnArbor } from './parts/types';
+import type { WeightPart } from './parts/weight';
+
+export type {
+  BrakePart,
+  ClutchPart,
+  CrankPart,
+  DifferentialPart,
+  EscapementPart,
+  FlywheelPart,
+  FreewheelPart,
+  HandPart,
+  MotorPart,
+  OnArbor,
+  PlanetaryPart,
+  ShifterPart,
+  SpringPart,
+  WeightPart,
+};
+export { ringOfPlanetary };
 
 /**
  * A design is what a person draws: plates and bridges, arbors, and the parts on those arbors. All lengths are
@@ -68,14 +101,6 @@ export interface Arbor extends Point {
 
 export type GearType = 'spur' | 'helical' | 'internal' | 'bevel' | 'worm';
 
-interface OnArbor {
-  id: string;
-  name: string;
-  arborId: string;
-  /** Middle of the part along its arbor. For a standing arbor that is its height. */
-  at: number;
-}
-
 export interface GearPart extends OnArbor, ToothSpec {
   kind: 'gear';
   type: GearType;
@@ -91,79 +116,13 @@ export interface GearPart extends OnArbor, ToothSpec {
   facing?: 1 | -1;
   /** Worms: pitch diameter in modules. */
   worm?: number;
-}
-
-export interface MotorPart extends OnArbor {
-  kind: 'motor';
-  /** Torque when held still, N·m, and speed without a load. */
-  torque: number;
-  rpm: number;
-}
-
-export interface SpringPart extends OnArbor {
-  kind: 'spring';
-  /** Torque when fully wound, N·m, and the turns the barrel makes until it has run down. */
-  torque: number;
-  turns: number;
-  /** Share of the torque left at the end. */
-  fade: number;
-  radius: number;
-  height: number;
-}
-
-export interface WeightPart extends OnArbor {
-  kind: 'weight';
-  /** kg on a cord around a drum, mm. */
-  mass: number;
-  drum: number;
-  drop: number;
-  height: number;
-}
-
-export interface BrakePart extends OnArbor {
-  kind: 'brake';
-  torque: number;
-}
-
-export interface EscapementPart extends OnArbor {
-  kind: 'escapement';
-  type: 'lever' | 'deadbeat';
-  teeth: number;
-  /** To the tips of the escape wheel. */
-  radius: number;
-  width: number;
-  /** From the escape wheel to the pivot of the lever, and from there to the balance, degrees. */
-  direction: number;
-  balanceDirection: number;
-  /** Swings there and back each second. A pendulum has its length instead. */
-  hz: number;
-  balanceRadius: number;
-  balanceAt: number;
-  pendulum: number;
-  bob: number;
-}
-
-export interface HandPart extends OnArbor {
-  kind: 'hand';
-  shows: 'hour' | 'minute' | 'second';
-  length: number;
-  /** The side it is read from. */
-  faces: 'up' | 'down';
-}
-
-export interface PlanetaryPart extends OnArbor {
-  kind: 'planetary';
-  /** The arbor of the carrier, in line with that of the sun. */
-  outId: string;
-  sun: number;
-  planet: number;
-  planets: number;
-  module: number;
-  width: number;
+  /** Turns freely on its arbor, until something catches it. */
+  loose?: boolean;
 }
 
 export type Part =
-  GearPart | MotorPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart | PlanetaryPart;
+  | (GearPart | PlanetaryPart | DifferentialPart | ShifterPart | ClutchPart | FreewheelPart | FlywheelPart)
+  | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart);
 
 /** Arbors and plates that move together. */
 export interface Group {
@@ -333,18 +292,21 @@ export function arborOf(design: Design, id: string): Arbor {
 }
 
 export const partsOn = (design: Design, arborId: string) =>
-  design.parts.filter((p) => p.arborId === arborId || (p.kind === 'planetary' && p.outId === arborId));
+  design.parts.filter((p) => p.arborId === arborId || linksOf(p).includes(arborId));
 
 export const isGear = (part: Part): part is GearPart => part.kind === 'gear';
 export const find = <K extends Part['kind']>(design: Design, kind: K) =>
   design.parts.find((p): p is Extract<Part, { kind: K }> => p.kind === kind);
 
-/** What drives the design, if anything does yet. */
-export const sourceOf = (design: Design): MotorPart | SpringPart | WeightPart | undefined =>
-  design.parts.find(
-    (p): p is MotorPart | SpringPart | WeightPart =>
-      p.kind === 'motor' || p.kind === 'spring' || p.kind === 'weight',
-  );
+/** Anything that turns its arbor by itself. */
+export type SourcePart = MotorPart | CrankPart | SpringPart | WeightPart;
+export const isSource = (part: Part): part is SourcePart => PARTS[part.kind].source !== undefined;
+/** What drives the design, if anything does yet. The first one, when there are several. */
+export const sourceOf = (design: Design): SourcePart | undefined => design.parts.find(isSource);
+
+export const isLoose = (part: Part) => part.kind === 'gear' && part.loose === true;
+/** What a part turns with: its arbor, or itself when it runs loose. */
+export const bodyOf = (part: Part) => (isLoose(part) ? part.id : part.arborId);
 
 /** Anything a person can select, by its id. */
 export function nameOf(design: Design, id: string): string {
@@ -353,8 +315,6 @@ export function nameOf(design: Design, id: string): string {
   );
   return found?.name ?? id;
 }
-
-export const ringOfPlanetary = (p: PlanetaryPart) => p.sun + 2 * p.planet;
 
 /** Outer radius of a gear, with the metal around the teeth of a ring. */
 export function outerRadius(g: GearPart): number {
@@ -370,42 +330,13 @@ export const leadAngle = (g: GearPart) => Math.atan(g.teeth / (g.worm ?? 10));
 export const coneAngle = (g: GearPart) => Math.atan(g.teeth / (g.mateTeeth ?? g.teeth));
 
 /** Space a part takes along its arbor, to each side of its middle. */
-export function halfHeight(part: Part): number {
-  switch (part.kind) {
-    case 'gear':
-    case 'planetary':
-    case 'escapement':
-      return part.width / 2;
-    case 'spring':
-    case 'weight':
-      return part.height / 2;
-    case 'motor':
-      return 31;
-    case 'brake':
-      return 6;
-    case 'hand':
-      return 0.1;
-  }
-}
+export const halfHeight = (part: Part): number => specOf(part).halfHeight(part);
 
 /** Radius a part needs around its arbor. */
-export function reach(part: Part): number {
-  switch (part.kind) {
-    case 'gear':
-      return outerRadius(part);
-    case 'planetary':
-      return (part.module * ringOfPlanetary(part)) / 2 + 3.4 * part.module;
-    case 'escapement':
-      return part.radius;
-    case 'spring':
-      return part.radius;
-    case 'weight':
-      return part.drum + 3;
-    case 'motor':
-      return 33;
-    case 'brake':
-      return 50;
-    case 'hand':
-      return part.length;
-  }
+export const reach = (part: Part): number => specOf(part).reach(part);
+
+/** Space a part takes on one of the arbors that it is on. */
+export function spanOn(part: Part, arborId: string): { low: number; high: number } {
+  const half = halfHeight(part);
+  return specOf(part).span?.(part, arborId) ?? { low: part.at - half, high: part.at + half };
 }

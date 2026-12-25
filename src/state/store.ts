@@ -29,7 +29,9 @@ export type Angle = 'free' | 'top' | 'front' | 'side';
 
 export interface Readings {
   arbors: Record<string, Reading>;
+  /** The first escapement, and all of them by id. */
   clock: ClockReading | null;
+  clocks: Record<string, ClockReading>;
   stalled: boolean;
 }
 
@@ -132,7 +134,7 @@ export const useStore = create<State>()((set) => {
     running: false,
     pace: stored ? paceFor(stored) : 1,
     sound: false,
-    readings: { arbors: {}, clock: null, stalled: true },
+    readings: { arbors: {}, clock: null, clocks: {}, stalled: true },
     start: true,
     opened: stored !== null,
     notice: null,

@@ -1,9 +1,10 @@
 import { tolerance } from './contact';
 import {
+  bodyOf,
   type Design,
-  find,
   type GearPart,
   isGear,
+  isSource,
   KITS,
   nameOf,
   type Part,
@@ -13,7 +14,9 @@ import {
 import { cover, discsOf, overlap, type Staff, solidPlates, staffsOf, top } from './frame';
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
 import { plateDistance } from './outline';
-import { ACTION_LIFT, canRun, gainOf, senseOf, storeTorque, tooFar, usualSwing } from './regulator';
+import { specOf } from './parts';
+import { ACTION_LIFT, canRun, escapementFor, gainOf, tooFar, usualSwing } from './regulator';
+import { torqueOn, workOf } from './strength';
 import { type Train, toothLoad } from './train';
 
 /** Something an engineer would mark on the drawing. */
@@ -26,16 +29,11 @@ export interface Issue {
 
 /** Torque in every arbor when the design pulls as hard as it can. */
 export function fullTorques(design: Design, train: Train): Map<string, number> {
-  const source = sourceOf(design);
-  if (!source || !train.root) return new Map();
-  const ends = design.parts
-    .filter((p) => p.kind === 'brake')
-    .map((p) => ({ arborId: p.arborId, torque: p.torque }));
-  if (source.kind === 'motor') return train.torques(ends);
-  const escapement = find(design, 'escapement');
-  if (!escapement || train.ratio(escapement.arborId) === 0) return new Map();
-  const torque = storeTorque(source, 1) / train.perTorque(escapement.arborId);
-  return train.torques([{ arborId: escapement.arborId, torque }]);
+  return new Map(
+    workOf(design, train).flatMap(({ flow, stronger }) =>
+      [...flow.through].map(([id, torque]) => [id, torque * stronger] as const),
+    ),
+  );
 }
 
 export function reviewOf(design: Design, train: Train): Issue[] {
@@ -51,7 +49,11 @@ export function reviewOf(design: Design, train: Train): Issue[] {
   clashes(design, train, say);
 
   for (const link of train.conflicts) {
-    if (!('contact' in link.via)) continue;
+    if (!('contact' in link.via)) {
+      const { part } = link.via;
+      say('error', `The train locks: ${part.name} joins two arbors that want different speeds.`, part.id);
+      continue;
+    }
     const { driver, driven } = link.via;
     if (link.efficiency <= 0)
       say('error', `${driver.name} cannot turn the worm. Drive the worm instead.`, driver.id, driven.id);
@@ -93,10 +95,13 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     );
 
   const source = sourceOf(design);
+  const sources = design.parts.filter(isSource);
   const gears = design.parts.filter(isGear);
   if (source)
+    // A gear that waits for its clutch or shifter is where it should be.
     for (const g of gears)
-      if (train.ratio(g.arborId) === 0) say('warning', `Nothing drives ${g.name}.`, g.id);
+      if (train.nodeOf(g).ratio === 0 && !sources.some((s) => train.couldReach(s.arborId, bodyOf(g))))
+        say('warning', `Nothing drives ${g.name}.`, g.id);
 
   for (const g of gears) {
     if (g.profile !== 'watch' && g.type === 'spur' && g.teeth < minTeethWithoutUndercut(g.pressureAngle))
@@ -115,9 +120,9 @@ export function reviewOf(design: Design, train: Train): Issue[] {
       );
   }
   if (train.conflicts.length === 0) {
-    const torques = fullTorques(design, train);
+    const works = workOf(design, train);
     for (const g of gears) {
-      const { safety, stress } = toothLoad(g, torques.get(g.arborId) ?? 0);
+      const { safety, stress } = toothLoad(g, g.type === 'worm' ? 0 : torqueOn(g, train, works));
       if (safety < 1.5)
         say(
           safety < 1 ? 'error' : 'warning',
@@ -127,13 +132,18 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     }
   }
 
-  const escapement = find(design, 'escapement');
-  if (source?.kind === 'spring' || source?.kind === 'weight') {
-    if (!escapement) say('warning', `Nothing slows ${source.name} down. Add an escapement.`, source.id);
-    else if (train.ratio(escapement.arborId) === 0)
-      say('warning', `${source.name} does not reach ${escapement.name} yet.`, source.id, escapement.id);
+  for (const source of sources) {
+    if (source.kind !== 'spring' && source.kind !== 'weight') continue;
+    const home = train.mechanism(source.arborId);
+    // Several barrels on one train are looked at together.
+    if (home?.sources[0] !== source) continue;
+    const escapement = escapementFor(design, train, source.arborId);
+    const far = design.parts.find((p) => p.kind === 'escapement' && train.nodeOf(p).ratio === 0);
+    if (!escapement && far)
+      say('warning', `${source.name} does not reach ${far.name} yet.`, source.id, far.id);
+    else if (!escapement) say('warning', `Nothing slows ${source.name} down. Add an escapement.`, source.id);
     else if (train.conflicts.length === 0) {
-      const swing = usualSwing(design, train, escapement);
+      const swing = usualSwing(train, escapement);
       if (tooFar(escapement, swing))
         say(
           'warning',
@@ -150,20 +160,24 @@ export function reviewOf(design: Design, train: Train): Issue[] {
         );
     }
   }
-  if (source?.kind === 'motor' && train.conflicts.length === 0 && train.steady(source) === 0)
-    say(
-      'error',
-      `${source.name} is too weak to turn the load. Gear it down more, or give it more torque.`,
-      source.id,
-    );
-  if (source?.kind === 'motor' && escapement)
-    say(
-      'warning',
-      'An escapement needs a mainspring or a weight. A motor would only force it.',
-      escapement.id,
-    );
+  for (const s of sources) {
+    if (s.kind !== 'motor' && s.kind !== 'crank') continue;
+    if (train.conflicts.length === 0 && train.steady(s) === 0)
+      say(
+        'error',
+        `${s.name} is too weak to turn the load. Gear it down more, or give it more torque.`,
+        s.id,
+      );
+    const forced = escapementFor(design, train, s.arborId);
+    if (forced)
+      say(
+        'warning',
+        `An escapement needs a mainspring or a weight. ${s.kind === 'motor' ? 'A motor' : 'A crank'} would only force it.`,
+        forced.id,
+      );
+  }
+  for (const p of design.parts) specOf(p).review?.(p, { design, train, say });
 
-  const sense = senseOf(design, train);
   for (const h of design.parts) {
     if (h.kind !== 'hand') continue;
     const ratio = train.ratio(h.arborId);
@@ -171,7 +185,7 @@ export function reviewOf(design: Design, train: Train): Issue[] {
       if (source) say('warning', `Nothing drives ${h.name}.`, h.id);
       continue;
     }
-    if (ratio * sense * (h.faces === 'up' ? -1 : 1) < 0)
+    if (train.way(h.arborId) * (h.faces === 'up' ? -1 : 1) < 0)
       say('error', `${h.name} turns backwards. One more gear in between turns it around.`, h.id);
     const gain = gainOf(design, train, h);
     if (gain !== null && Math.abs(gain) > 60)
