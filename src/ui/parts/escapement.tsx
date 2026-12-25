@@ -1,12 +1,39 @@
 import type { Design, EscapementPart } from '../../engine/design';
 import { escapeWheelOutline, palletShapes } from '../../engine/escapement';
 import { circle, spokeWindows } from '../../engine/outline';
-import { balanceRim, escapementPoints, escapementSpec } from '../../engine/regulator';
+import { innerWheel } from '../../engine/parts/calendar';
+import { cageShape, pointer } from '../../engine/parts/escapement';
+import { balanceRim, cageOf, escapementPoints, escapementSpec } from '../../engine/regulator';
 import { analyse } from '../../state/analysis';
 import type { CutProps, Drawing } from './drawing';
-import { FILL, LINING, path } from './paint';
+import { BLUED, FILL, facePath, hairspring, LINING, path } from './paint';
 
+/** A tourbillon: the cage turns with its arbor and carries all the rest, over a wheel that stands still. */
 function Plan({ design, part: e }: { design: Design; part: EscapementPart }) {
+  const cage = cageOf(e);
+  if (!cage) return <Action design={design} part={e} />;
+  const { module, roll, wheel, radius } = cage;
+  const arm = path(...cageShape(radius));
+  return (
+    <>
+      <path
+        d={facePath(innerWheel(e.fixedTeeth ?? 0, module, e.width, 0), e.radius * 0.6)}
+        fill={FILL.brass}
+        fillRule="evenodd"
+      />
+      <g data-spin={e.arborId}>
+        <path d={arm} fill={FILL.steel} fillRule="evenodd" fillOpacity={0.55} />
+        <g transform={`translate(${wheel.x} ${wheel.y})`}>
+          <Action design={design} part={e} />
+          <circle r={(module * roll) / 2} fill={FILL.steel} />
+        </g>
+        <path d={path(pointer(radius))} fill={BLUED} />
+      </g>
+    </>
+  );
+}
+
+function Action({ design, part: e }: { design: Design; part: EscapementPart }) {
   const spec = escapementSpec(e);
   const { lever, balance } = escapementPoints(e);
   // The teeth lean the way the wheel turns.
@@ -67,6 +94,12 @@ function Plan({ design, part: e }: { design: Design; part: EscapementPart }) {
               />
             ))}
           </g>
+          <path
+            className="coil"
+            fill="none"
+            data-hairspring={`${e.id} ${e.arborId} ${e.balanceRadius * 0.52}`}
+            d={hairspring(e.balanceRadius * 0.52, 0)}
+          />
         </g>
       )}
     </>
@@ -81,6 +114,33 @@ function Cut({ part, staff, x, pane }: CutProps<EscapementPart>) {
     const height = Math.max(1.5, 2 * high * k);
     return <rect key={key} x={a.x} y={a.y} width={2 * wide * k} height={height} fill={fill} />;
   };
+  const cage = cageOf(part);
+  if (cage) {
+    const { width: w, balanceAt, balanceRadius: r } = part;
+    const { radius, fixed, floor, high, module, wheel } = cage;
+    const off = Math.hypot(wheel.x, wheel.y);
+    return (
+      <>
+        {box('fixed', x, (module * (part.fixedTeeth ?? 0)) / 2, fixed, w / 2, FILL.brass)}
+        {box('floor', x, radius, floor - w / 2, w / 2, FILL.steel)}
+        {[-1, 1].map((side) =>
+          box(
+            `post${side}`,
+            x + side * radius * 0.96,
+            w * 0.6,
+            (floor + high) / 2,
+            (high - floor) / 2,
+            FILL.steel,
+          ),
+        )}
+        {box('wheel', x - off, part.radius, part.at, w / 2, FILL.steel)}
+        {box('pinion', x - off, w * 0.9, (fixed + part.at) / 2, (part.at - fixed) / 2 + w / 2, FILL.steel)}
+        {box('balance', x, r, balanceAt, 0.08 * r, FILL.brass)}
+        {box('staff', x, w * 0.3, (floor + high) / 2, (high - floor) / 2, FILL.steel)}
+        {box('roof', x, radius, high - w / 2, w / 2, FILL.steel)}
+      </>
+    );
+  }
   if (!staff.id.endsWith('/balance')) {
     const lever = staff.id.endsWith('/lever');
     const wide = part.radius * (lever ? 0.6 : 1);

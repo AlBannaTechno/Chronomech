@@ -3,13 +3,18 @@ import { linksOf, PARTS, specOf } from './parts';
 import type { BrakePart } from './parts/brake';
 import type { ClutchPart } from './parts/clutch';
 import type { CrankPart } from './parts/crank';
+import type { CrownPart } from './parts/crown';
+import type { DatePart } from './parts/date';
 import type { DifferentialPart } from './parts/differential';
 import type { EscapementPart } from './parts/escapement';
 import type { FlywheelPart } from './parts/flywheel';
 import type { FreewheelPart } from './parts/freewheel';
 import type { HandPart } from './parts/hand';
+import type { MoonPart } from './parts/moon';
 import type { MotorPart } from './parts/motor';
 import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
+import type { ReservePart } from './parts/reserve';
+import type { RotorPart } from './parts/rotor';
 import type { ShifterPart } from './parts/shifter';
 import type { SpringPart } from './parts/spring';
 import type { OnArbor } from './parts/types';
@@ -19,14 +24,19 @@ export type {
   BrakePart,
   ClutchPart,
   CrankPart,
+  CrownPart,
+  DatePart,
   DifferentialPart,
   EscapementPart,
   FlywheelPart,
   FreewheelPart,
   HandPart,
+  MoonPart,
   MotorPart,
   OnArbor,
   PlanetaryPart,
+  ReservePart,
+  RotorPart,
   ShifterPart,
   SpringPart,
   WeightPart,
@@ -124,7 +134,8 @@ export interface GearPart extends OnArbor, ToothSpec {
 
 export type Part =
   | (GearPart | PlanetaryPart | DifferentialPart | ShifterPart | ClutchPart | FreewheelPart | FlywheelPart)
-  | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart);
+  | (MotorPart | CrankPart | SpringPart | WeightPart | BrakePart | EscapementPart | HandPart)
+  | (CrownPart | RotorPart | DatePart | MoonPart | ReservePart);
 
 /** Arbors and plates that move together. */
 export interface Group {

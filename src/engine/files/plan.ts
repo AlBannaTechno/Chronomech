@@ -16,7 +16,7 @@ import { boreOf, faceOf } from '../face';
 import { mainPlate, type Staff, staffsOf, top } from '../frame';
 import { gearOutline, pitchRadius, ringOutline, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../gear';
 import { capsule, circle, plateDistance, plateOutline, spokeWindows } from '../outline';
-import { balanceRim, escapementPoints, escapementSpec, senseOf } from '../regulator';
+import { balanceRim, cageOf, escapementPoints, escapementSpec, senseOf } from '../regulator';
 import type { Train } from '../train';
 import { type Layer, line, type Mark, set } from './drawing';
 
@@ -248,7 +248,10 @@ function sideMarks(part: Part, pen: Pen): Mark[] {
 }
 
 /** Everything else that stands upright, seen from above. */
-function partMarks(design: Design, train: Train, part: Part, at: Point, pen: Pen): Mark[] {
+function partMarks(design: Design, train: Train, part: Part, home: Point, pen: Pen): Mark[] {
+  // In a tourbillon the balance is in the middle, and the escape wheel beside it.
+  const aside = part.kind === 'escapement' ? cageOf(part)?.wheel : undefined;
+  const at = aside ? { x: home.x + aside.x, y: home.y + aside.y } : home;
   const { weight, filled } = pen;
   const fill = filled ? TINT.gear : undefined;
   const area = (layer: Layer, ...loops: Vec2[][]): Mark => ({ type: 'path', layer, loops, weight, fill });
@@ -349,9 +352,9 @@ function partMarks(design: Design, train: Train, part: Part, at: Point, pen: Pen
 
 function handMarks(hand: Extract<Part, { kind: 'hand' }>, at: Point, pen: Pen): Mark[] {
   const l = hand.length;
-  const w = l * { hour: 0.045, minute: 0.026, second: 0.009 }[hand.shows];
+  const w = l * { hour: 0.045, minute: 0.026, second: 0.009, day: 0.02 }[hand.shows];
   // Ten past ten, as every maker shows a watch.
-  const angle = { hour: 54, minute: -60, second: 150 }[hand.shows] * DEG;
+  const angle = { hour: 54, minute: -60, second: 150, day: -150 }[hand.shows] * DEG;
   const outline: Vec2[] = [
     [w * 0.7, -l * 0.16],
     [w, l * 0.72],

@@ -15,6 +15,8 @@ export type Tool =
   | 'gear'
   | 'hands'
   | 'seconds'
+  | 'day'
+  | 'tourbillon'
   | 'measure'
   /** Puts a part of this kind on an arbor. */
   | Exclude<Part['kind'], 'hand'>;

@@ -3,25 +3,32 @@ import type { EscapementPart, Point } from '../../engine/design';
 import { escapeWheelOutline, palletShapes } from '../../engine/escapement';
 import type { Vec2 } from '../../engine/gear';
 import { capsule, circle, spokeWindows } from '../../engine/outline';
-import { balanceRim, escapementPoints, escapementSpec } from '../../engine/regulator';
+import { meshed } from '../../engine/parts/calendar';
+import { cageShape } from '../../engine/parts/escapement';
+import { balanceRim, cageOf, escapementPoints, escapementSpec } from '../../engine/regulator';
 import { simulation } from '../../state/simulation';
 import { rod } from '../hardware';
 import { Ribbon } from '../Ribbon';
 import { extrude } from '../solids';
 import type { Bench, Builder } from './bench';
+import { cog } from './calendar';
 import { BLUED, GARNET, GOLD, STEEL, TAU } from './tones';
 
 export const escapement: Builder<EscapementPart> = (p, bench) => {
   const { k, piece, arbor, model, lift, tick } = bench;
+  const cage = cageOf(p) && buildCage(p, bench);
   const spec = escapementSpec({ ...p, radius: p.radius * k });
   const { lever: leverAt, balance: balanceAt } = escapementPoints({ ...p, radius: p.radius * k });
   const lever = p.type === 'lever';
   const half = (p.width / 2) * k;
   const bore = (arbor.diameter / 2) * k;
   const home = new Group();
-  home.position.set(arbor.x * k, arbor.y * k, 0);
-  model.add(home);
-  lift(home, p.at);
+  if (cage) cage.add(home);
+  else {
+    home.position.set(arbor.x * k, arbor.y * k, 0);
+    model.add(home);
+    lift(home, p.at);
+  }
   home.userData.partId = p.id;
   let turning: 1 | -1 | 0 = 0;
   const wheel = new Group();
@@ -86,7 +93,7 @@ export const escapement: Builder<EscapementPart> = (p, bench) => {
   };
   const swing = new Group();
   swing.userData.partId = p.id;
-  if (lever) balance(p, bench, swing, home, balanceAt);
+  if (lever) balance(p, bench, swing, home, balanceAt, cage !== null);
   else {
     const l = p.pendulum * k;
     swing.position.set(leverAt.x, leverAt.y, 0);
@@ -123,12 +130,80 @@ export const escapement: Builder<EscapementPart> = (p, bench) => {
   });
 };
 
+/**
+ * The cage of a tourbillon and the fixed wheel under it. Returns the group that turns with the cage, with its
+ * zero at the escape wheel.
+ */
+function buildCage(p: EscapementPart, { k, piece, arbor, model, lift, tick }: Bench) {
+  const sizes = cageOf(p) as NonNullable<ReturnType<typeof cageOf>>;
+  const own = new Group();
+  own.position.set(arbor.x * k, arbor.y * k, 0);
+  own.userData.partId = p.id;
+  model.add(own);
+  lift(own, p.at);
+  const w = p.width * k;
+  const [r, m] = [sizes.radius * k, sizes.module * k];
+  const z = (height: number) => (height - p.at) * k;
+  const [fixed, floor, high] = [z(sizes.fixed), z(sizes.floor), z(sizes.high)];
+  const still = cog(piece, own, p.fixedTeeth ?? 0, m, p.width * k, r * 0.24, 5);
+  still.position.z = fixed;
+
+  const cage = new Group();
+  own.add(cage);
+  const [edge, ...holes] = cageShape(r) as [Vec2[], ...Vec2[][]];
+  piece.add(extrude(edge, holes, floor - w, floor, 0.25), STEEL, 0.32, 1, cage);
+  // The roof is only three curved arms, so that the balance stays in sight.
+  const roof = Array.from({ length: 3 }, (_, i) => (i * TAU) / 3 + Math.PI);
+  for (const [i, a] of roof.entries()) {
+    const arm = new Group();
+    arm.rotation.z = a;
+    cage.add(arm);
+    piece.add(extrude(bow(r), [], high - w * 0.8, high, 0.3), i === 0 ? BLUED : STEEL, 0.32, 1, arm);
+    const post = piece.add(rod(r * 0.035, floor - w, high + w * 0.1, 32), STEEL, 0.32, 1, arm);
+    post.position.x = r * 0.95;
+    const head = piece.add(rod(r * 0.055, high, high + w * 0.35, 32), BLUED, 0.34, 0.9, arm);
+    head.position.x = r * 0.95;
+  }
+  piece.add(rod(r * 0.13, high - w * 0.8, high + w * 0.2, 48), GOLD, 0.34, 1, cage);
+  piece.add(rod(r * 0.05, high, high + w * 0.35, 32), GARNET, 0.3, 0.1, cage);
+  // Pinion and staff of the escape wheel go down through the floor to the fixed wheel.
+  const roll = new Group();
+  roll.position.set(sizes.wheel.x * k, sizes.wheel.y * k, 0);
+  cage.add(roll);
+  const long = (p.at - sizes.fixed) * k + w;
+  const leaves = cog(piece, roll, sizes.roll, m, long, m);
+  leaves.position.z = (fixed - w / 2 + w / 2) / 2;
+  const teeth = p.fixedTeeth ?? 0;
+  const way = Math.atan2(sizes.wheel.y, sizes.wheel.x);
+  tick(() => {
+    const turned = simulation.angle(arbor.id);
+    cage.rotation.z = turned;
+    leaves.rotation.z = meshed(0, teeth, sizes.roll, turned + way) - turned;
+  });
+  const home = new Group();
+  home.position.set(sizes.wheel.x * k, sizes.wheel.y * k, 0);
+  cage.add(home);
+  return home;
+}
+
+/** An arm that swings out to the edge of the cage. */
+function bow(r: number): Vec2[] {
+  const at = (t: number, off: number): Vec2 => {
+    const x = r * 0.95 * t;
+    const y = r * 0.16 * Math.sin(Math.PI * t);
+    return [x, y + off * r * (0.05 - 0.018 * t)];
+  };
+  const steps = Array.from({ length: 25 }, (_, i) => i / 24);
+  return [...steps.map((t) => at(t, -1)), ...steps.reverse().map((t) => at(t, 1))];
+}
+
 function balance(
   p: EscapementPart,
   { k, piece, model, lift, tick }: Bench,
   swing: Group,
   home: Group,
   at: Point,
+  caged: boolean,
 ) {
   const r = p.balanceRadius * k;
   const rim = balanceRim(p.balanceRadius);
@@ -171,8 +246,13 @@ function balance(
   // The balance is on a level of its own, above the wheel it belongs to.
   level.position.set(home.position.x, home.position.y, 0);
   level.userData.partId = p.id;
-  model.add(level);
-  lift(level, p.balanceAt);
+  if (caged) {
+    level.position.z = (p.balanceAt - p.at) * k;
+    home.add(level);
+  } else {
+    model.add(level);
+    lift(level, p.balanceAt);
+  }
   const spring = new Ribbon(600, 0.36, 1.7);
   const strip = piece.add(spring.geometry, BLUED, 0.35, 1, level);
   strip.position.set(at.x, at.y, half + 3.4);

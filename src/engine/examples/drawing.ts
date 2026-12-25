@@ -36,6 +36,18 @@ export class Drawing {
     return id;
   }
 
+  name(id: string, name: string) {
+    this.design = rename(this.design, id, name);
+  }
+
+  /** Id of something by its name. */
+  idOf(name: string): string {
+    const { arbors, parts } = this.design;
+    const found = [...arbors, ...parts].find((p) => p.name === name);
+    if (!found) throw new Error(`Nothing is called "${name}"`);
+    return found.id;
+  }
+
   arbor(x: number, y: number, name: string): string {
     return this.take(addArbor(this.design, { x, y }), name);
   }

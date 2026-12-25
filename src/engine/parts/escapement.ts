@@ -1,6 +1,8 @@
-import { addEscapement } from '../compose';
+import { addEscapement, addTourbillon } from '../compose';
 import type { Disc } from '../frame';
-import { balanceRim, escapementPoints } from '../regulator';
+import type { Vec2 } from '../gear';
+import { circle, spokeWindows } from '../outline';
+import { balanceRim, cageOf, escapementPoints } from '../regulator';
 import { fine } from './size';
 import { type Field, type OnArbor, type SpecOf, TIMED } from './types';
 
@@ -20,6 +22,13 @@ export interface EscapementPart extends OnArbor {
   balanceAt: number;
   pendulum: number;
   bob: number;
+  /**
+   * Set for a tourbillon: lever, escape wheel and balance ride in a cage on the arbor, and the pinion of the
+   * escape wheel rolls around a wheel with this many teeth that stands still.
+   */
+  fixedTeeth?: number;
+  /** Leaves of that pinion. */
+  rollTeeth?: number;
 }
 
 const BEATS = [14400, 18000, 19800, 21600, 25200, 28800, 36000];
@@ -47,11 +56,27 @@ export const escapement: SpecOf<'escapement'> = {
     balanceAt: [-1e6, 1e6],
     balanceRadius: [1e-3, 1e5],
     bob: [1e-3, 1e5],
+    'fixedTeeth?': [10, 400],
+    'rollTeeth?': [5, 60],
   },
   choices: () => ({ type: ['lever', 'deadbeat'] }),
-  halfHeight: (p) => p.width / 2,
-  reach: (p) => p.radius,
+  halfHeight: (p) => cageOf(p)?.under ?? p.width / 2,
+  reach: (p) => cageOf(p)?.radius ?? p.radius,
+  // Its arbor ends under the escape wheel, so that nothing goes through the balance.
+  span: (p) => {
+    const cage = cageOf(p);
+    const half = p.width / 2;
+    return cage ? { low: cage.low, high: cage.floor } : { low: p.at - half, high: p.at + half };
+  },
   discs: (p, at) => {
+    const cage = cageOf(p);
+    if (cage)
+      return [
+        {
+          ...{ partId: p.id, staffId: p.arborId, gear: false, x: at.x, y: at.y },
+          ...{ radius: cage.radius, low: cage.low, high: cage.high },
+        },
+      ];
     const wheel: Disc = {
       ...{ partId: p.id, staffId: p.arborId, gear: false, x: at.x, y: at.y, radius: p.radius },
       ...{ low: p.at - p.width / 2, high: p.at + p.width / 2 },
@@ -89,7 +114,28 @@ export const escapement: SpecOf<'escapement'> = {
         },
         { ...size, label: 'Bob radius', value: p.bob, to: (bob: number) => ({ bob }) },
       ];
+    const caged = p.fixedTeeth !== undefined;
+    const seat = (to: Field<EscapementPart>[]) => (caged ? to.map((f) => ({ ...f, deep: true })) : to);
     return [
+      {
+        type: 'check',
+        ...{ label: 'Turns in a cage (tourbillon)', value: caged },
+        to: (on) => (d) => (on ? addTourbillon : addEscapement)(d, p.arborId).design,
+      },
+      ...(caged
+        ? [
+            {
+              type: 'number' as const,
+              ...{ label: 'Teeth of the fixed wheel', value: p.fixedTeeth ?? 0 },
+              ...{ whole: true, min: 20, max: 200, to: (fixedTeeth: number) => ({ fixedTeeth }) },
+            },
+            {
+              type: 'number' as const,
+              ...{ label: 'Leaves of the escape pinion', value: p.rollTeeth ?? 8 },
+              ...{ whole: true, min: 6, max: 20, to: (rollTeeth: number) => ({ rollTeeth }) },
+            },
+          ]
+        : []),
       ...wheel,
       {
         type: 'choice',
@@ -99,29 +145,43 @@ export const escapement: SpecOf<'escapement'> = {
         })),
         to: (b) => ({ hz: Number(b) / 7200 }),
       },
-      {
-        ...size,
-        ...{
-          label: 'Balance radius',
-          value: p.balanceRadius,
-          to: (balanceRadius: number) => ({ balanceRadius }),
+      ...seat([
+        {
+          ...size,
+          ...{
+            label: 'Balance radius',
+            value: p.balanceRadius,
+            to: (balanceRadius: number) => ({ balanceRadius }),
+          },
         },
-      },
-      {
-        type: 'number',
-        ...{ label: 'Balance height', value: p.balanceAt, unit: 'mm', step: size.step },
-        to: (balanceAt) => ({ balanceAt }),
-      },
-      {
-        type: 'number',
-        ...{ label: 'Direction to the lever', value: p.direction, unit: '°', step: 5 },
-        to: (direction) => ({ direction }),
-      },
-      {
-        type: 'number',
-        ...{ label: 'Direction to the balance', value: p.balanceDirection, unit: '°' },
-        ...{ step: 5, to: (balanceDirection: number) => ({ balanceDirection }) },
-      },
+        {
+          type: 'number',
+          ...{ label: 'Balance height', value: p.balanceAt, unit: 'mm', step: size.step },
+          to: (balanceAt) => ({ balanceAt }),
+        },
+        {
+          type: 'number',
+          ...{ label: 'Direction to the lever', value: p.direction, unit: '°', step: 5 },
+          to: (direction) => ({ direction }),
+        },
+        {
+          type: 'number',
+          ...{ label: 'Direction to the balance', value: p.balanceDirection, unit: '°' },
+          ...{ step: 5, to: (balanceDirection: number) => ({ balanceDirection }) },
+        },
+      ]),
     ];
   },
 };
+
+/** Floor and roof of the cage of a tourbillon: a ring on three arms, and its holes. */
+export const cageShape = (radius: number): Vec2[][] => [
+  circle(radius, 160),
+  ...spokeWindows(radius * 0.17, radius * 0.93, 3, radius * 0.09, 0),
+];
+/** One arm of the roof ends in a tip that shows the seconds. */
+export const pointer = (radius: number): Vec2[] => [
+  [radius * 0.92, -radius * 0.07],
+  [radius * 1.08, 0],
+  [radius * 0.92, radius * 0.07],
+];

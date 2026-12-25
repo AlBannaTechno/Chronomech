@@ -2,14 +2,19 @@ import type { Part } from '../design';
 import { brake } from './brake';
 import { clutch } from './clutch';
 import { crank } from './crank';
+import { crown } from './crown';
+import { date } from './date';
 import { differential } from './differential';
 import { escapement } from './escapement';
 import { flywheel } from './flywheel';
 import { freewheel } from './freewheel';
 import { gear } from './gear';
 import { hand } from './hand';
+import { moon } from './moon';
 import { motor } from './motor';
 import { planetary } from './planetary';
+import { reserve } from './reserve';
+import { rotor } from './rotor';
 import { shifter } from './shifter';
 import { spring } from './spring';
 import type { PartSpec, SpecOf } from './types';
@@ -22,6 +27,7 @@ import { weight } from './weight';
 export const PARTS: { [K in Part['kind']]: SpecOf<K> } = {
   ...{ gear, planetary, differential, shifter, clutch, freewheel, flywheel },
   ...{ motor, crank, spring, weight, brake, escapement, hand },
+  ...{ crown, rotor, date, moon, reserve },
 };
 
 /** The spec that belongs to a part. The kind of the part ties the two together, which the types cannot say. */

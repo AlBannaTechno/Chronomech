@@ -50,6 +50,7 @@ const become = (id: string, type: LoadType) => (design: Design) => {
 
 export const brake: SpecOf<'brake'> = {
   label: 'Load',
+  outside: true,
   tool: {
     label: 'Load',
     shelf: 'Output',

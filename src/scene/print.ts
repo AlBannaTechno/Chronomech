@@ -15,7 +15,7 @@ import { holesOf, planetPin, planetsOf } from '../engine/files/plan';
 import { type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
 import { circle, plateOutline } from '../engine/outline';
-import { escapementSpec, senseOf } from '../engine/regulator';
+import { cageOf, escapementSpec, senseOf } from '../engine/regulator';
 import { along, axisOf } from '../engine/space';
 import { hand, type Train } from '../engine/train';
 
@@ -250,7 +250,7 @@ export function designSolid(design: Design, train: Train): Solid {
         -part.width / 2,
         part.width / 2,
       );
-      place(part.arborId, part.at, wheelAngle(spec, 0, way), wheel);
+      place(part.arborId, part.at, wheelAngle(spec, 0, way), wheel, cageOf(part)?.wheel);
     } else if (part.kind === 'planetary') {
       const { sun, ring, planets, orbit, out } = planetsOf(train, part);
       const pin = planetPin(part);

@@ -117,7 +117,7 @@ export function staffsOf(design: Design): Staff[] {
     const { lever, balance } = escapementPoints(e);
     const thin = home.diameter * 0.7;
     const half = e.width / 2;
-    if (e.type === 'lever') {
+    if (e.type === 'lever' && !e.fixedTeeth) {
       list.push({
         ...{ id: `${e.id}/lever`, name: 'Lever', owner: e.id, diameter: thin, hold: 'pivots', empty: false },
         ...{ x: home.x + lever.x, y: home.y + lever.y, low: e.at - half, high: e.at + half },

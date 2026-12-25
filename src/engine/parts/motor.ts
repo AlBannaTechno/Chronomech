@@ -15,6 +15,7 @@ const RAD = Math.PI / 30;
 
 export const motor: SpecOf<'motor'> = {
   label: 'Motor',
+  outside: true,
   tool: {
     label: 'Motor',
     shelf: 'Power',

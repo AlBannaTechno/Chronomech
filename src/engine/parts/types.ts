@@ -1,6 +1,7 @@
 import type { Made } from '../compose';
 import type { Design, Kind, Part, Point } from '../design';
 import type { Disc } from '../frame';
+import type { Vec2 } from '../gear';
 import type { Effort, Joint } from '../joint';
 import type { Issue } from '../review';
 import type { Train } from '../train';
@@ -98,6 +99,21 @@ export interface ReviewContext {
   say: (level: Issue['level'], text: string, ...parts: string[]) => void;
 }
 
+/** Where a watch stands, for the parts that show it or wind it. */
+export interface Now {
+  /** Days since the midnight before it was started, as the arbor of the part has counted them. */
+  days: number;
+  /** Share of the wind that is left in the mainspring or weight. */
+  left: number;
+  /** How far the crown or the rotor has turned the mainspring since the start, rad. */
+  wound: number;
+  /** Where the rotor hangs, rad. */
+  swing: number;
+}
+/** Hands stand at nine past ten when a design is opened, as every maker shows a watch. */
+export const SET_AT = 36540;
+export const AT_START: Now = { days: SET_AT / 86400, left: 1, wound: 0, swing: -0.6 };
+
 /** Everything the engine knows about one kind of part. Sizes in mm, angles in degrees unless noted. */
 export interface PartSpec<P> {
   /** Name of the kind, also used for new ones. */
@@ -107,6 +123,10 @@ export interface PartSpec<P> {
   add?: (design: Design, arborId: string) => Made;
   /** Fields that hold the ids of further arbors. */
   links?: readonly (keyof P & string)[];
+  /** Stands on top of everything, outside the plates, and gives way to them. */
+  outside?: boolean;
+  /** Finds another place when something new is in its way. Left out, it goes on top of everything. */
+  settle?: (part: P, design: Design) => P;
   /** Left out when its arbor is duplicated. */
   single?: boolean;
   /** Space along the arbor to each side of its middle. */
@@ -134,6 +154,13 @@ export interface PartSpec<P> {
   source?: (part: P) => { torque: number; speed: number };
   /** Torques on the bodies. A source or a load has one. */
   efforts?: (part: P, context: EffortContext) => Effort[];
+  /**
+   * Angles of what moves inside it, by name, rad. For something that is read from the front they are seen
+   * from there.
+   */
+  motions?: (part: P, now: Now) => Record<string, number>;
+  /** Openings in the dial through which it is seen, as read, in mm from the axis of its arbor. */
+  windows?: (part: P) => Vec2[][];
   /** What a click does to it while the design runs, such as moving a gear lever. */
   press?: (part: P, design: Design) => Design;
   /** Anything wrong with it that the general checks do not see. */

@@ -23,7 +23,7 @@ import {
 } from '../engine/design';
 import { boundsOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
-import { circle, plateOutline, plateReach } from '../engine/outline';
+import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { axisOf } from '../engine/space';
 import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
@@ -145,8 +145,12 @@ export class DesignView {
     if (plate.role === 'dial') {
       const radius = plateReach(plate) * k;
       const faces = this.design.parts.find((p): p is HandPart => p.kind === 'hand')?.faces ?? 'up';
-      piece.add(extrude(outline, [circle(radius * 0.05, 48)], 0, thick, edge), '#ece3d4', 0.55, 0);
-      const ring = hourRing(radius * 0.05, radius * 0.985, this.design.kind === 'watch');
+      const windows = windowsOf(this.design, plate).map((w) => w.map(([x, y]): Vec2 => [x * k, y * k]));
+      const holes = [circle(radius * 0.05, 48), ...windows];
+      piece.add(extrude(outline, holes, 0, thick, edge), '#ece3d4', 0.55, 0);
+      const side = faces === 'down' ? -1 : 1;
+      const read = windows.map((w) => w.map(([x, y]): Vec2 => [side * x, y]));
+      const ring = hourRing(radius * 0.05, radius * 0.985, this.design.kind === 'watch', read);
       if (faces === 'down') ring.rotation.y = Math.PI;
       ring.position.z = faces === 'down' ? -0.1 : thick + 0.1;
       piece.group.add(ring);

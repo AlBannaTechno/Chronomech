@@ -1,5 +1,8 @@
-import type { Design } from '../engine/design';
-import { escapementFor, HAND_PERIOD, Regulator, storesOf } from '../engine/regulator';
+import { type Design, find, type HandPart, type Part, type RotorPart } from '../engine/design';
+import { specOf } from '../engine/parts';
+import { ROTOR_RATIO } from '../engine/parts/rotor';
+import { AT_START, type Now, SET_AT } from '../engine/parts/types';
+import { escapementFor, HAND_PERIOD, Regulator, storesOf, storeTurns } from '../engine/regulator';
 import { type Mechanism, Train } from '../engine/train';
 import { tick } from '../scene/sound';
 import { analyse } from './analysis';
@@ -26,11 +29,14 @@ class Simulation {
   private clocks: Clock[] = [];
   private debt = 0;
   /** Where the hands stood at the start, seconds after twelve. */
-  private setAt = 36540;
   private sinceReading = 0;
   private last = 0;
   private readonly watchers = new Set<() => void>();
   private windRequest = false;
+  /** Turns that are still to be wound into a mainspring, and how far its ratchet has come, by its id. */
+  private readonly winding = new Map<string, { due: number; done: number; nudge: number }>();
+  /** Time that the watch has been moved about on the wrist, seconds. */
+  private worn = 0;
 
   /** Calls back after every step, while anything moves. */
   watch(callback: () => void): () => void {
@@ -43,7 +49,72 @@ class Simulation {
     this.windRequest = true;
   }
 
+  private ratchet(spring: string) {
+    const r = this.winding.get(spring) ?? { due: 0, done: 0, nudge: 0 };
+    this.winding.set(spring, r);
+    return r;
+  }
+
+  /** Winds a mainspring by one turn, as the crown does. */
+  windUp(arborId: string) {
+    const spring = this.design?.parts.find((p) => p.kind === 'spring' && p.arborId === arborId);
+    if (spring) this.ratchet(spring.id).due += 1;
+  }
+
+  private keepWound(dt: number, pace: number) {
+    const { design } = this;
+    if (!design) return;
+    const give = (id: string, turns: number) =>
+      this.clocks.reduce((sum, c) => sum + c.regulator.windBy(id, turns), 0);
+    for (const [id, r] of this.winding) {
+      r.nudge = Math.max(0, r.nudge - dt * 3);
+      if (r.due <= 0) continue;
+      const turns = Math.min(r.due, dt * 0.9);
+      const taken = give(id, turns);
+      r.done += taken;
+      r.due -= turns;
+      // Fully wound, the crown only gives a little and springs back.
+      if (taken < turns * 0.5) Object.assign(r, { due: 0, nudge: 1 });
+    }
+    const rotor = design.parts.find((p): p is RotorPart => p.kind === 'rotor' && p.worn);
+    const spring = find(design, 'spring');
+    if (!rotor || !spring) return;
+    this.worn += dt * Math.min(1, pace);
+    this.ratchet(spring.id).done += give(spring.id, (rotor.perDay / ROTOR_RATIO) * ((dt * pace) / 86400));
+  }
+
+  private now(part: Part): Now {
+    const { design } = this;
+    if (!design) return AT_START;
+    const own = design.parts.find((p) => p.kind === 'spring' && p.arborId === part.arborId);
+    const store = own ?? find(design, 'spring') ?? find(design, 'weight');
+    const winding = store && this.winding.get(store.id);
+    const turns = store && this.woundOf(store.id);
+    const t = this.worn;
+    const clockwise = 'faces' in part ? this.turned(part.arborId) * (part.faces === 'up' ? -1 : 1) : 0;
+    return {
+      days: SET_AT / 86400 + ('per' in part ? clockwise / (TAU * part.per) : 0),
+      left: store && turns !== undefined && 'arborId' in store ? turns / storeTurns(store as never) : 1,
+      wound: winding ? TAU * (winding.done + 0.02 * Math.sin(Math.PI * winding.nudge)) : 0,
+      // As an arm moves: slow turns with quick ones on top, never twice the same.
+      swing: AT_START.swing + 1.7 * Math.sin(0.83 * t) + 1.1 * Math.sin(1.71 * t) + 2.2 * Math.sin(0.29 * t),
+    };
+  }
+
+  /** Angles of what moves inside a part, by name. */
+  motion(part: Part): Record<string, number> {
+    return specOf(part).motions?.(part, this.now(part)) ?? {};
+  }
+  motionOf(id: string): Record<string, number> {
+    const part = this.design?.parts.find((p) => p.id === id);
+    return part ? this.motion(part) : {};
+  }
+
   private load(design: Design, fresh: boolean) {
+    if (fresh) {
+      this.winding.clear();
+      this.worn = 0;
+    }
     const before = this.train;
     const left = (id: string) => (fresh ? undefined : this.woundOf(id));
     this.design = design;
@@ -96,6 +167,7 @@ class Simulation {
   private advance(dt: number, pace: number) {
     const { train, clocks } = this;
     if (!train) return;
+    this.keepWound(dt, pace);
     for (const c of clocks) {
       train.turn(c.mechanism, c.regulator.step(dt * pace) * c.mechanism.lead);
       const beat = Math.floor(c.regulator.released + 0.5);
@@ -147,9 +219,9 @@ class Simulation {
   }
 
   /** Angle of a hand from twelve, clockwise as it is read, radians. */
-  hand(shows: 'hour' | 'minute' | 'second', arborId: string, faces: 'up' | 'down'): number {
+  hand(shows: HandPart['shows'], arborId: string, faces: 'up' | 'down'): number {
     const clockwise = this.turned(arborId) * (faces === 'up' ? -1 : 1);
-    return (((this.setAt % HAND_PERIOD[shows]) / HAND_PERIOD[shows]) * TAU + clockwise) % TAU;
+    return (((SET_AT % HAND_PERIOD[shows]) / HAND_PERIOD[shows]) * TAU + clockwise) % TAU;
   }
 
   /** Turns that a spring or weight has left. Nothing is known while no escapement lets it down. */

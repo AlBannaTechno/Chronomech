@@ -416,7 +416,7 @@ export function Plan({ children }: { children?: ReactNode }) {
               if (opacity === 0) return null;
               return (
                 <g key={id} className={`plate ${state(id)}`} fillOpacity={opacity}>
-                  <PlateInk plate={plate} />
+                  <PlateInk plate={plate} design={design} />
                 </g>
               );
             }

@@ -1,15 +1,18 @@
 import { Group } from 'three/webgpu';
 import type { HandPart } from '../../engine/design';
 import type { Vec2 } from '../../engine/gear';
+import { offCentre } from '../../engine/parts/hand';
 import { simulation } from '../../state/simulation';
+import { smallRing } from '../dial';
 import { rod } from '../hardware';
 import { extrude } from '../solids';
 import type { Builder } from './bench';
 import { BLUED } from './tones';
 
-export const hand: Builder<HandPart> = (p, { k, piece, arbor, model, lift, tick }) => {
+export const hand: Builder<HandPart> = (p, { k, piece, arbor, model, lift, tick, design }) => {
   const l = p.length * k;
-  const w = l * (p.shows === 'hour' ? 0.045 : p.shows === 'minute' ? 0.026 : 0.009);
+  const w =
+    l * (p.shows === 'hour' ? 0.045 : p.shows === 'minute' ? 0.026 : p.shows === 'day' ? 0.02 : 0.009);
   const outline: Vec2[] = [
     [w * 0.7, -l * 0.16],
     [w, l * 0.72],
@@ -29,6 +32,12 @@ export const hand: Builder<HandPart> = (p, { k, piece, arbor, model, lift, tick 
     needle,
   );
   piece.group.add(needle);
+  const dial = design.plates.find((q) => q.role === 'dial');
+  if (dial && offCentre(design, p)) {
+    const ring = smallRing(l * 1.16, p.shows === 'day' ? 24 : 60, p.shows === 'day' ? 6 : 15);
+    ring.position.z = -Math.abs(p.at - (p.faces === 'down' ? dial.z : dial.z + dial.thickness)) * k + 0.18;
+    piece.group.add(ring);
+  }
   if (p.faces === 'down') piece.group.rotation.y = Math.PI;
   piece.group.position.set(arbor.x * k, arbor.y * k, 0);
   lift(piece.group, p.at);
