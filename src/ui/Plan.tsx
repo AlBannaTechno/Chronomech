@@ -48,7 +48,7 @@ type Gesture =
   | { type: 'pan'; x: number; y: number }
   | { type: 'box'; from: Point; to: Point }
   | { type: 'plate'; from: Point; to: Point }
-  | { type: 'foot'; plateId: string; index: number }
+  | { type: 'foot'; plateId: string; index: number; active?: boolean }
   | (Moving & { type: 'move'; active: boolean; spot: MoveSpot | null });
 
 const byHeight = (design: Design, flipped: boolean) => {
@@ -118,7 +118,6 @@ export function Plan({ children }: { children?: ReactNode }) {
         e.preventDefault();
       }
       if (e.type === 'keydown' && e.code === 'Enter' && tool === 'bridge') finishBridge();
-      if (e.type === 'keydown' && e.code === 'Escape') setGesture(null);
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
@@ -226,14 +225,17 @@ export function Plan({ children }: { children?: ReactNode }) {
       }
       return;
     }
+    // Escape has put everything back, so the pointer holds nothing any more.
+    if ('active' in gesture && gesture.active && store.draft === null) return setGesture(null);
     if (gesture.type === 'pan') {
       pane.pan(e.clientX - gesture.x, e.clientY - gesture.y);
       setGesture({ type: 'pan', x: e.clientX, y: e.clientY });
     } else if (gesture.type === 'box') setGesture({ ...gesture, to: p });
     else if (gesture.type === 'plate') setGesture({ ...gesture, to: settle(p) });
-    else if (gesture.type === 'foot')
+    else if (gesture.type === 'foot') {
       set({ draft: moveFoot(store.design, gesture.plateId, gesture.index, settle(p)) });
-    else {
+      if (!gesture.active) setGesture({ ...gesture, active: true });
+    } else {
       if (!gesture.active && Math.hypot(p.x - gesture.from.x, p.y - gesture.from.y) * eye.k < 4) return;
       const own = store.design;
       if (isFixed(gesture)) {
@@ -260,8 +262,9 @@ export function Plan({ children }: { children?: ReactNode }) {
     }
     if (g?.type === 'move') {
       const { draft } = useStore.getState();
-      if (g.active && draft) edit(draft, g.ids);
-      else {
+      if (g.active) {
+        if (draft) edit(draft, g.ids);
+      } else {
         const hits = under(p);
         // Clicking again on the same spot goes to what lies below.
         const now = selection.length === 1 ? hits.indexOf(selection[0] as string) : -1;

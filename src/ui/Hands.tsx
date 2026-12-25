@@ -480,15 +480,15 @@ function sayHandles(
 ): string {
   const { can, move, raise, fixed, outside } = grips;
   if (outside) return `${nameOf(design, lead)} is outside the picture. Press C to bring it to the middle.`;
-  const rest = 'A drag anywhere else turns the view.';
+  const rest = 'Anywhere else a drag turns the view.';
   if (fixed && !raise) return `${nameOf(design, lead)} is locked, so it stays where it is.`;
   const both = move && raise;
   const does = both
-    ? 'Drag the round handle to move it, the upper one to lift or lower it.'
+    ? 'Drag a handle to move or lift it.'
     : move
       ? `Drag the handle to move ${many ? 'them' : 'it'}.`
       : raise
-        ? 'Drag the handle to lift or lower it.'
+        ? 'Drag the handle to lift it.'
         : '';
   // One missing handle needs a word, or people look for it.
   const why =

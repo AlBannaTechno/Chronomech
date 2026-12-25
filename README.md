@@ -3,6 +3,7 @@
 A design tool for gearboxes, watch movements, clocks and large machines that runs in the browser. You start from an empty drawing in real millimetres, and place plates, bridges, arbors and gears yourself. What drives what, how fast it turns, what each tooth carries and whether anything collides follows from where the parts are.
 
 - **Three views of one design**: a plan seen from above, a section along the train as watchmakers draw it, and a 3D model that lies flat like a watch on the bench, or stands. A table lists every gear and arbor. The edges between the views can be dragged.
+- **Building in 3D**: what is selected in the 3D view has two handles. The round one moves it in the plane of the plates, with the snapping, meshing and followers of the plan. The one above it lifts or lowers a gear, a plate or a lying arbor, and says how many millimetres. A drag that starts anywhere else turns the view, and Escape puts everything back. With a tool in hand, what a click would place is shown at the pointer, on its own level.
 - **Looking inside**: the 3D model can be cut open, its frame made clear or hidden, and its parts coloured by speed or torque.
 - **Frame**: round and rectangular plates, and bridges that keep holding their arbors when those move. The main plate of a machine can have walls around it, as a housing.
 - **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
@@ -47,6 +48,8 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `contact.ts` finds gears that meet and says why they cannot run together. `train.ts` follows the contacts from the power source, and works out ratio, tooth alignment, torque and speed.
 - `frame.ts` works out where arbors end and which plates hold them. `review.ts` finds what is wrong with a design. `join.ts` says why something stands still, and joins it to what turns.
 - `regulator.ts` runs a watch or clock. The swing is solved exactly, so it stays right in slow motion and at 600 times real speed.
+- `src/ui/moving.ts` holds the drags that the plan, the section and the 3D view share: sideways with `moveTo`, up and down with `raiseBy`. `src/ui/place.ts` holds what a click with a tool does (`placeAt`) and what it would add (`comingAt`), for the plan and the 3D view alike. `src/ui/Hands.tsx` draws the handles over the 3D view.
+- While something is dragged, `DesignView.follow` moves what is built already and only makes again what has another shape. The whole model is built anew when the drag ends. A builder has to put its objects in place with `mount`, `fix` or `model.add`, so that they can be moved. `test/moving.test.ts` compares both ways.
 - `housing.ts` makes the walls around a main plate.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
@@ -83,3 +86,4 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - The wheels between a rotor and the mainspring, before a power reserve hand and before a moon disc are counted but not drawn. The rotor turns as much as it would on an average wrist.
 - The governor of a steam engine is a range of speeds, not a mechanism. The stone under a mill is drawn by itself and is not a part.
 - The pull of a belt or chain does not bend its arbors yet.
+- In the 3D view, plates are placed in their usual size, and bridges, feet of bridges and measuring stay in the plan. Heights cannot be dragged when one looks straight along the arbors, nor places when one looks along the plates. One thing at a time can be lifted. What sits on a lying arbor moves with that arbor, and along it only by its panel. During a drag the teeth keep the angle they had, and mesh when it ends.

@@ -73,6 +73,8 @@ export function Section() {
       if (id !== hovered) set({ hovered: id });
       return;
     }
+    // Escape has put everything back.
+    if (drag.active && useStore.getState().draft === null) return setDrag(null);
     const by = locate(e).y - drag.from;
     if (!drag.active && Math.abs(by) * eye.k < 4) return;
     if (!canRaise(own, drag)) return;
@@ -81,8 +83,9 @@ export function Section() {
   };
   const up = (e: PointerEvent<SVGSVGElement>) => {
     const { draft } = useStore.getState();
-    if (drag?.active && draft) edit(draft, [drag.id]);
-    else if (e.button === 0 && wantsArbor(tool)) {
+    if (drag?.active) {
+      if (draft) edit(draft, [drag.id]);
+    } else if (e.button === 0 && wantsArbor(tool)) {
       const arborId = arborUnder(e);
       if (arborId) placeOn(arborId);
     } else if (e.button === 0) {

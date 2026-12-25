@@ -30,5 +30,6 @@
 }
 .model-foot > .hint {
   max-width: 100%;
+  -webkit-line-clamp: 4;
   pointer-events: none;
 }
