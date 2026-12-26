@@ -7,8 +7,8 @@ import { governorOf } from '../../engine/parts/governor';
 import { START, steamAngle, steamPose, steamSide, steamSizes } from '../../engine/parts/steam';
 import { along, axisOf } from '../../engine/space';
 import { analyse } from '../../state/analysis';
+import { useReadings } from '../../state/readings';
 import { simulation } from '../../state/simulation';
-import { useStore } from '../../state/store';
 import { rod } from '../hardware';
 import { extrude } from '../solids';
 import type { Builder } from './bench';
@@ -227,7 +227,7 @@ export const steam: Builder<SteamPart> = (p, { design, k, piece, arbor, bore: sh
     arm.rotation.z = -pose.lean;
     cross.position.x = pose.cross;
     valve.position.x = r * 0.3 * Math.cos(angle + way * LEAD);
-    const rpm = Math.abs(useStore.getState().readings.arbors[arbor.id]?.rpm ?? 0);
+    const rpm = Math.abs(useReadings.getState().arbors[arbor.id]?.rpm ?? 0);
     speed += (Math.min(1.1, rpm / p.rpm) - speed) * 0.08;
     spin.rotation.z = angle * 2.5;
     const open = 0.28 + 0.62 * speed ** 2;

@@ -6,7 +6,7 @@ import { useStore } from '../state/store';
 import { commands } from './commands';
 import { Explained } from './Hint';
 import { Icon, type IconName } from './Icon';
-import { type Findable, search } from './search';
+import { type Findable, search } from './searching';
 import { keyOf, madeBy, onlyFor, TOOLS, type ToolEntry } from './tools';
 import { MEANINGS } from './words/parts';
 import { TERMS } from './words/terms';

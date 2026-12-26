@@ -2,8 +2,8 @@ import { type PointerEvent, useEffect, useId, useRef, useState } from 'react';
 import type { CrownPart, Design, Part } from '../../engine/design';
 import { minutesPerTurn } from '../../engine/parts/keyless';
 import { motionWork } from '../../engine/setting';
+import { useReadings } from '../../state/readings';
 import { simulation } from '../../state/simulation';
-import { useStore } from '../../state/store';
 import { Known } from '../Hint';
 import './setting.css';
 
@@ -22,7 +22,7 @@ const secondsOf = (text: string) => {
 function HandsShow() {
   const id = useId();
   // The readings come several times a second while anything moves.
-  useStore((s) => s.readings);
+  useReadings();
   const [draft, setDraft] = useState<string | null>(null);
   const time = simulation.time();
   const commit = () => {

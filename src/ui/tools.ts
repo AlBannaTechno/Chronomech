@@ -16,7 +16,7 @@ import { MACHINES, type PartTool, SHELVES, type Shelf, TIMED } from '../engine/p
 import { analyse } from '../state/analysis';
 import type { Tool } from '../state/store';
 import type { IconName } from './Icon';
-import { search } from './search';
+import { search } from './searching';
 import { MEANINGS } from './words/parts';
 
 export type { Shelf };

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, SphereGeometry } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, SphereGeometry } from 'three/webgpu';
 import { arborOf, type HarmonicPart } from '../../engine/design';
 import { circle, spokeWindows } from '../../engine/outline';
 import { cupOutline, flexed, harmonicSizes, ringInside, waveLine } from '../../engine/parts/harmonic';
@@ -15,6 +15,7 @@ function ownPoints(from: BufferGeometry) {
   const own = new BufferGeometry();
   for (const name of ['position', 'normal'])
     own.setAttribute(name, new BufferAttribute((from.getAttribute(name).array as Float32Array).slice(), 3));
+  (own.getAttribute('position') as BufferAttribute).setUsage(DynamicDrawUsage);
   own.computeBoundingSphere();
   return own;
 }

@@ -22,7 +22,7 @@ export function Model() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   // WebGPU is still young. If the graphics driver drops it, carry on with WebGL.
   const [forceWebGL, setForceWebGL] = useState(false);
-  const { angle, design, flipped, tool, set } = useStore();
+  const { angle, design, flipped, tool, view, set } = useStore();
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const hands = useHands(viewport);
   const [at, setAt] = useState<Point | null>(null);
@@ -56,6 +56,12 @@ export function Model() {
       viewport.dispose();
     };
   }, [forceWebGL]);
+
+  // On a phone there are no other views.
+  useEffect(() => {
+    if (viewport)
+      viewport.covered = view !== 'all' && view !== 'model' && host.current?.closest('.views') !== null;
+  }, [viewport, view]);
 
   return (
     <div className="pane model">

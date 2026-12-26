@@ -62,6 +62,7 @@ import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../e
 import { usualSteel } from '../engine/strong/bearing';
 import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
+import { useReadings } from '../state/readings';
 import { type Tool, useShown, useStore } from '../state/store';
 import { Fix } from './Advice';
 import { millimetres } from './Dimension';
@@ -261,7 +262,7 @@ function Performance({ design }: { design: Design }) {
 function Timing(props: { design: Design; escapement: EscapementPart; title: string }) {
   const { design, escapement, title } = props;
   const { train } = analyse(design);
-  const clock = useStore((s) => s.readings.clocks[escapement.id]);
+  const clock = useReadings((r) => r.clocks[escapement.id]);
   const stores = storesOf(train, escapement.arborId);
   const swing = usualSwing(train, escapement);
   const home = train.mechanism(escapement.arborId);

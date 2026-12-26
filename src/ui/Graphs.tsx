@@ -4,6 +4,7 @@ import { specOf } from '../engine/parts';
 import { type Store, storeTorque, swingFor } from '../engine/regulator';
 import { analyse } from '../state/analysis';
 import { usePanels } from '../state/panels';
+import { useReadings } from '../state/readings';
 import { useStore } from '../state/store';
 import { briefly, fixed, significant, torque } from './format';
 import { Icon } from './Icon';
@@ -37,15 +38,16 @@ function useHistory(design: Design, arborId: string | undefined): Sample[] {
   useEffect(() => setSamples([]), [design, arborId]);
   useEffect(
     () =>
-      useStore.subscribe((s, before) => {
-        if (s.readings === before.readings || !arborId || !s.running) return;
+      useReadings.subscribe((readings) => {
+        const { running, pace: shown } = useStore.getState();
+        if (!arborId || !running) return;
         const now = performance.now() / 1000;
         const dt = Math.min(0.5, now - last.current);
         last.current = now;
-        const r = s.readings.arbors[arborId];
+        const r = readings.arbors[arborId];
         if (!r) return;
         // A clock is watched in its own time. A motor starts in real time, however slowly it is shown.
-        const pace = s.readings.clock ? s.pace : 1;
+        const pace = readings.clock ? shown : 1;
         setSamples((known) => {
           const thin = known.length > KEEP ? known.filter((_, i) => i % 2 === 0) : known;
           const t = known.length === 0 ? 0 : (known.at(-1) as Sample).t + dt * pace;
@@ -104,7 +106,8 @@ export function Graphs() {
 
 /** What the power source can do, with the point where it works now. */
 function Source({ design }: { design: Design }) {
-  const { readings, running } = useStore();
+  const readings = useReadings();
+  const running = useStore((s) => s.running);
   const { train, speed } = analyse(design);
   const source = sourceOf(design);
   if (source && isEngine(source)) {

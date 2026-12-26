@@ -8,7 +8,7 @@ import { copyLink, base as homeLink } from '../state/share';
 import { centreOnSelection, useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
 import { goHome } from './navigate';
-import type { Findable } from './search';
+import type { Findable } from './searching';
 
 export const VIEWS: { id: ViewName; label: string }[] = [
   { id: 'all', label: 'All views' },

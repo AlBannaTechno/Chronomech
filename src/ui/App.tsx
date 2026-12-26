@@ -6,6 +6,7 @@ import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
 import { type Sizes, usePanels } from '../state/panels';
+import { useReadings } from '../state/readings';
 import { useShared } from '../state/share';
 import { simulation } from '../state/simulation';
 import { centreOnSelection, PACES, type Tool, useStore, type ViewName } from '../state/store';
@@ -247,11 +248,11 @@ function Header() {
 }
 
 function Run() {
-  const { design, running, pace, sound, readings, set } = useStore();
+  const { design, running, pace, sound, set } = useStore();
   const { train } = analyse(design);
   const motor = design.parts.some((p) => p.kind === 'motor');
   const paces = motor ? PACES.motor : PACES.clock;
-  const { clock } = readings;
+  const clock = useReadings((r) => r.clock);
   const { graphs, set: open } = usePanels();
   return (
     <div className="run">

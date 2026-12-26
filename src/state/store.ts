@@ -1,8 +1,6 @@
 import { create } from 'zustand';
 import { type GearSettings, gearSettings } from '../engine/compose';
 import { type Design, emptyDesign, type GearType, type Kind, type Part, type Point } from '../engine/design';
-import type { ClockReading } from '../engine/regulator';
-import type { Reading } from '../engine/train';
 import { freeName, loadCurrent, loadSteps, newId, saveDesign, saveSteps, storeCurrent } from './designs';
 import type { Paint } from './flow';
 import { madeAt, pack, stamp, unpack } from './steps';
@@ -28,14 +26,6 @@ export type Cover = 'solid' | 'clear' | 'hidden';
 /** How the 3D view is cut open: how far through the model, 0 to 1, or not at all. */
 export type Cut = number | null;
 export type Angle = 'free' | 'top' | 'front' | 'side';
-
-export interface Readings {
-  arbors: Record<string, Reading>;
-  /** The first escapement, and all of them by id. */
-  clock: ClockReading | null;
-  clocks: Record<string, ClockReading>;
-  stalled: boolean;
-}
 
 interface State {
   design: Design;
@@ -74,7 +64,6 @@ interface State {
   /** Seconds of the machine for each second that passes. */
   pace: number;
   sound: boolean;
-  readings: Readings;
   /** The first screen. */
   start: boolean;
   /** Whether there is a design to go back to from it. */
@@ -170,7 +159,6 @@ export const useStore = create<State>()((set) => {
     running: false,
     pace: stored ? paceFor(stored) : 1,
     sound: false,
-    readings: { arbors: {}, clock: null, clocks: {}, stalled: true },
     start: true,
     opened: stored !== null,
     notice: null,

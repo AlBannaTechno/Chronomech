@@ -1,4 +1,4 @@
-import { type Findable, search } from '../search';
+import { type Findable, search } from '../searching';
 
 /** A technical word in plain language. */
 export interface Term extends Findable {

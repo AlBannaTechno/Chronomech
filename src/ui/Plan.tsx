@@ -42,6 +42,7 @@ import { Dimension, millimetres } from './Dimension';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { gridStep, gripAt, isFixed, type Moving, moveTo, sayMove, settleAt, takeHold } from './moving';
+import { Painter } from './painter';
 import { niceStep, type Pane, usePane } from './pane';
 import { CogInk } from './parts/inner';
 import { frontOf } from './parts/works';
@@ -122,10 +123,34 @@ export function Plan({ children }: { children?: ReactNode }) {
   const ink = useRef<SVGGElement>(null);
   const grip = gripAt(design, eye.k, snap, free);
 
+  const canvas = useRef<HTMLCanvasElement>(null);
+  /** Shows where everything is now: painted while it runs, and in the drawing itself while it stands still. */
+  const show = useRef(() => {});
+  const { size } = pane;
+  useLayoutEffect(() => show.current());
+  // Behind another view it stands still, and is put right as soon as it is back.
+  const seen = store.view === 'all' || store.view === 'plan';
+  const room = useRef(size);
+  room.current = size;
   useLayoutEffect(() => {
-    if (ink.current) pose(ink.current);
-  });
-  useEffect(() => simulation.watch(() => ink.current && pose(ink.current)), []);
+    const [drawing, paper] = [ink.current, canvas.current];
+    if (!drawing || !paper) return;
+    const painter = new Painter(drawing, paper);
+    show.current = () => {
+      const { running, draft } = useStore.getState();
+      const painted =
+        running && draft === null && painter.paint(room.current, (put) => pose(drawing, simulation, put));
+      if (!painted) pose(drawing);
+      drawing.style.display = painted ? 'none' : '';
+      paper.hidden = !painted;
+    };
+    show.current();
+    return () => {
+      show.current = () => {};
+      painter.dispose();
+    };
+  }, []);
+  useEffect(() => (seen ? simulation.watch(() => show.current()) : undefined), [seen]);
   useEffect(() => {
     setBridge({ staffs: [], feet: [] });
     setSpan([]);
@@ -375,6 +400,10 @@ export function Plan({ children }: { children?: ReactNode }) {
 
   return (
     <div className="pane plan">
+      <svg className="underlay" aria-hidden="true">
+        <Grid pane={pane} step={kit.grid} mirror={flipped} />
+      </svg>
+      <canvas className="underlay" ref={canvas} style={size} hidden />
       <svg
         ref={pane.svg}
         style={{ cursor }}
@@ -394,7 +423,6 @@ export function Plan({ children }: { children?: ReactNode }) {
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <Grid pane={pane} step={kit.grid} mirror={flipped} />
         <g transform={pane.transform} className="ink" ref={ink}>
           {items.map(({ id, plate, part, inner, layer }) => {
             if (hidden(id)) return null;

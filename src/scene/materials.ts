@@ -1,38 +1,52 @@
 import {
   abs,
+  attribute,
   cameraFar,
   cameraNear,
   cameraPosition,
   color,
+  cross,
+  dot,
+  Fn,
   float,
   floor,
   fract,
   frontFacing,
   fwidth,
+  int,
+  ivec2,
   length,
   mix,
   mod,
+  normalGeometry,
   normalLocal,
   normalWorld,
   output,
+  positionGeometry,
   positionLocal,
   positionView,
   positionWorld,
   smoothstep,
+  textureLoad,
   uniform,
+  varying,
   vec2,
+  vec3,
   vec4,
   viewZToPerspectiveDepth,
 } from 'three/tsl';
 import {
   Color,
+  DataTexture,
   DoubleSide,
+  FloatType,
   FrontSide,
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
   type Node,
   type NodeFrame,
   type Plane,
+  RGBAFormat,
   Vector3,
 } from 'three/webgpu';
 
@@ -58,13 +72,23 @@ export const newLook = (slant: 1 | -1 = 1): Look => ({
   paint: new Color('#ddd2c3'),
 });
 
-const PLAIN = newLook();
+export const PLAIN = newLook();
 const own = <K extends keyof Look>(key: K, start: Look[K] & (number | Color)) =>
   uniform(start as number).onObjectUpdate(
     ({ object }: NodeFrame) => ((object?.userData.look as Look | undefined) ?? PLAIN)[key] as number,
   );
 
-const look = {
+/** What the shader of a metal has to know about the part that it draws. */
+interface Traits {
+  chosen: Node<'float'>;
+  hovered: Node<'float'>;
+  fault: Node<'float'>;
+  painted: Node<'float'>;
+  slant: Node<'float'>;
+  paint: Node<'color'>;
+}
+
+const look: Traits = {
   chosen: own('chosen', 0),
   hovered: own('hovered', 0),
   fault: own('fault', 0),
@@ -83,11 +107,11 @@ const cut = { normal: uniform(new Vector3(0, 0, -1)), constant: uniform(0) };
  * Behind the cut one looks into the bodies, at the backs of their walls. Those are drawn as if the cut were
  * closed: a flat tone with hatching that lies in the plane of the cut.
  */
-function cap(tone: Node<'color'>) {
+function cap(tone: Node<'color'>, slant: Node<'float'>) {
   const ray = positionWorld.sub(cameraPosition).normalize();
   const far = cut.normal.dot(cameraPosition).add(cut.constant).negate().div(cut.normal.dot(ray));
   const at = cameraPosition.add(ray.mul(far));
-  const along = at.x.add(at.z).add(at.y.mul(look.slant)).mul(15);
+  const along = at.x.add(at.z).add(at.y.mul(slant)).mul(15);
   const line = abs(fract(along).sub(0.5));
   const soft = fwidth(along).clamp(0.001, 0.5);
   const ink = smoothstep(float(0.09).add(soft), float(0.09), line).mul(0.34);
@@ -97,11 +121,12 @@ function cap(tone: Node<'color'>) {
 
 export type Finish = 'plain' | 'striped' | 'grained';
 
-function finished(tone: Node<'color'>, finish: Finish) {
-  const flat = abs(normalLocal.z).greaterThan(0.9);
+/** `at` and `up` are a point of the body and the height of its normal, as it was built. */
+function finished(tone: Node<'color'>, finish: Finish, at: Node<'vec3'>, up: Node<'float'>) {
+  const flat = abs(up).greaterThan(0.9);
   if (finish === 'striped') {
     // Broad parallel strokes, as a finishing wheel leaves them on the bridges of a movement.
-    const stroke = fract(positionLocal.x.mul(0.82).add(positionLocal.y.mul(0.57)).div(11));
+    const stroke = fract(at.x.mul(0.82).add(at.y.mul(0.57)).div(11));
     const face = flat.select(stroke, float(0.5));
     return {
       tone: mix(tone, color('#ffffff'), face.mul(0.09)) as unknown as Node<'color'>,
@@ -109,7 +134,7 @@ function finished(tone: Node<'color'>, finish: Finish) {
     };
   }
   // Small overlapping circles, ground in rows, as on the plate under the wheels.
-  const cell = positionLocal.xy.div(4.4);
+  const cell = at.xy.div(4.4);
   const row = floor(cell.y);
   const spot = fract(vec2(cell.x.add(mod(row, 2).mul(0.5)), cell.y)).sub(0.5);
   const ring = smoothstep(0.16, 0.6, length(spot));
@@ -121,13 +146,16 @@ function finished(tone: Node<'color'>, finish: Finish) {
 }
 
 const metals = new Map<string, MeshPhysicalNodeMaterial>();
+/** Which way the hatching of a material runs. */
+const slants = new WeakMap<MeshPhysicalNodeMaterial, Node<'float'>>();
 let opened = false;
 
 /** Shows the backs of walls as cut faces, or not at all. */
 function dress(material: MeshPhysicalNodeMaterial) {
   material.side = opened ? DoubleSide : FrontSide;
   const tone = material.colorNode as unknown as Node<'color'>;
-  material.outputNode = opened ? frontFacing.select(output, vec4(cap(tone), 1)) : null;
+  const slant = slants.get(material) ?? look.slant;
+  material.outputNode = opened ? frontFacing.select(output, vec4(cap(tone, slant), 1)) : null;
   // An arbor and its hole share a wall. The cut face that it closes goes before it.
   material.depthNode = opened
     ? viewZToPerspectiveDepth(
@@ -148,7 +176,27 @@ export function openMetals(plane: Plane | null) {
   if (opened === (plane !== null)) return;
   opened = plane !== null;
   for (const material of metals.values()) dress(material);
+  dress(together);
 }
+
+/** Chalk takes the place of metal when colours carry a meaning. */
+function coat(material: MeshPhysicalNodeMaterial, tone: Node<'color'>, metalness: Node<'float'>, by: Traits) {
+  const base = mix(tone, by.paint, by.painted);
+  material.metalnessNode = mix(metalness, float(0.1), by.painted);
+  const marked = mix(mix(base, color(FAULT), by.fault.mul(0.7)), color(CHOSEN), by.chosen.mul(0.55));
+  material.colorNode = mix(marked, color(CHOSEN), by.hovered.mul(0.2));
+}
+
+/** What a metal is made of, for those who draw it together with others. */
+export interface Metal {
+  tone: Color;
+  roughness: number;
+  metalness: number;
+  finish: Finish;
+}
+const made = new WeakMap<object, Metal>();
+/** The metal that a material shows, or nothing when it is something else. */
+export const metalOf = (material: object): Metal | undefined => made.get(material);
 
 /**
  * Machined and anodised metals: satin, never mirror-like. Shared by everything with the same finish. A part
@@ -163,19 +211,77 @@ export function metal(hex: string, roughness: number, metalness = 0.9, finish: F
   const material = new MeshPhysicalNodeMaterial({ roughness, metalness });
   let tone = color(hex) as unknown as Node<'color'>;
   if (finish !== 'plain') {
-    const made = finished(tone, finish);
-    tone = made.tone;
-    material.roughnessNode = made.roughness;
+    const surface = finished(tone, finish, positionLocal, normalLocal.z);
+    tone = surface.tone;
+    material.roughnessNode = surface.roughness;
   }
-  // Chalk takes the place of metal when colours carry a meaning.
-  const base = mix(tone, look.paint, look.painted);
-  material.metalnessNode = mix(float(metalness), float(0.1), look.painted);
-  const marked = mix(mix(base, color(FAULT), look.fault.mul(0.7)), color(CHOSEN), look.chosen.mul(0.55));
-  material.colorNode = mix(marked, color(CHOSEN), look.hovered.mul(0.2));
+  coat(material, tone, float(metalness), look);
   metals.set(key, material);
+  made.set(material, { tone: new Color(hex), roughness, metalness, finish });
   if (opened) dress(material);
   return material;
 }
+
+// ------------------------------------------------------------ many bodies at once
+
+/**
+ * Many bodies are drawn in one go. Each point of them carries the number of its body, under which a table
+ * keeps where the body is, what it is made of and how it looks: eight times four numbers.
+ */
+export const FACTS = { texels: 8, inRow: 64 } as const;
+export const FINISHES: Finish[] = ['plain', 'striped', 'grained'];
+
+export function factsFor(bodies: number) {
+  const rows = Math.max(1, Math.ceil(bodies / FACTS.inRow));
+  const wide = FACTS.texels * FACTS.inRow;
+  return new DataTexture(new Float32Array(wide * rows * 4), wide, rows, RGBAFormat, FloatType);
+}
+
+/** The one material for all metals of all bodies that are drawn together. The mesh has its table as `facts`. */
+export const together = (() => {
+  const table = textureLoad(factsFor(1)).onObjectUpdate(
+    ({ object }: NodeFrame) => object?.userData.facts as DataTexture,
+  );
+  const body = int(attribute('body', 'float'));
+  const fact = (n: number) =>
+    textureLoad(
+      table,
+      ivec2(body.mod(FACTS.inRow).mul(FACTS.texels).add(n), body.div(FACTS.inRow)),
+    ) as unknown as Node<'vec4'>;
+  const each = (n: number) => varying(fact(n)).setInterpolation('flat') as unknown as Node<'vec4'>;
+
+  const material = new MeshPhysicalNodeMaterial();
+  material.positionNode = Fn(() => {
+    const [x, y, z] = [fact(0).toVar(), fact(1).toVar(), fact(2).toVar()];
+    // Normals keep their right angle when a body is stretched along one side only.
+    const [a, b, c] = [vec3(x.x, y.x, z.x), vec3(x.y, y.y, z.y), vec3(x.z, y.z, z.z)];
+    const n = normalGeometry;
+    normalLocal.assign(cross(b, c).mul(n.x).add(cross(c, a).mul(n.y)).add(cross(a, b).mul(n.z)).normalize());
+    const at = vec4(positionGeometry, 1);
+    return vec3(dot(x, at), dot(y, at), dot(z, at));
+  })() as unknown as Node<'vec3'>;
+
+  const [own, paint, marks, kind] = [each(3), each(4), each(5), each(6)];
+  const by: Traits = {
+    chosen: marks.x,
+    hovered: marks.y,
+    fault: marks.z,
+    painted: marks.w,
+    slant: kind.y,
+    paint: paint.rgb as unknown as Node<'color'>,
+  };
+  const plain = own.rgb as unknown as Node<'color'>;
+  const at = varying(positionGeometry) as unknown as Node<'vec3'>;
+  const up = varying(normalGeometry.z) as unknown as Node<'float'>;
+  const striped = finished(plain, 'striped', at, up);
+  const grained = finished(plain, 'grained', at, up);
+  const which = <T extends 'color' | 'float'>(none: Node<T>, first: Node<T>, second: Node<T>) =>
+    kind.x.lessThan(0.5).select(none, kind.x.lessThan(1.5).select(first, second)) as unknown as Node<T>;
+  coat(material, which(plain, striped.tone, grained.tone), paint.w, by);
+  material.roughnessNode = which(own.w, striped.roughness, grained.roughness);
+  slants.set(material, by.slant);
+  return material;
+})();
 
 /** Pencil-drawing view: outlines are dark, faces nearly clear, so inner parts stay visible. */
 export const ghost = (() => {

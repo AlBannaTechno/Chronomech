@@ -4,6 +4,7 @@ import { PARTS, specOf } from '../../engine/parts';
 import { betterSeat, inTheWay, reseat } from '../../engine/parts/seat';
 import { wakeSound } from '../../scene/sound';
 import { analyse } from '../../state/analysis';
+import { useReadings } from '../../state/readings';
 import { simulation } from '../../state/simulation';
 import { useStore } from '../../state/store';
 import { Fix } from '../Advice';
@@ -19,7 +20,7 @@ function press(id: string, key: string) {
 
 /** The buttons of a part, as things are right now. */
 export function ActButtons({ part }: { part: Part }) {
-  useStore((s) => s.readings);
+  useReadings();
   const { buttons } = simulation.actsOf(part.id);
   if (buttons.length === 0) return null;
   return (
@@ -36,7 +37,7 @@ export function ActButtons({ part }: { part: Part }) {
 /** What a part does while the design runs: what it shows now, and its buttons. */
 export function Acts({ design, part }: { design: Design; part: Part }) {
   // The readings come several times a second while it runs.
-  useStore((s) => s.readings);
+  useReadings();
   const spec = specOf(part);
   if (!spec.act) return null;
   const { reads } = simulation.actsOf(part.id);
@@ -88,13 +89,13 @@ const PLACED = ['per', 'faces', 'width', 'size', 'edge', 'length', 'distance', '
 
 /** The name of a part, and what it shows right now. */
 export function ActName({ part }: { part: Part }) {
-  useStore((s) => s.readings);
+  useReadings();
   return [part.name, ...simulation.actsOf(part.id).reads.map((r) => r.text)].join(': ');
 }
 
 /** The parts with buttons but without a switch, with the name of each. */
 export function ActControls({ parts }: { parts: Part[] }) {
-  useStore((s) => s.readings);
+  useReadings();
   return parts
     .filter((p) => simulation.actsOf(p.id).buttons.length > 0)
     .map((part) => (

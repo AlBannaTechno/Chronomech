@@ -4,6 +4,7 @@ import { builtinAOContext, mrt, normalView, pass, screenUV } from 'three/tsl';
 import {
   ClippingGroup,
   type Matrix4,
+  MeshBasicNodeMaterial,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
@@ -22,11 +23,14 @@ import { analyse } from '../state/analysis';
 import type { Film } from '../state/files';
 import { type Paint, paintOf } from '../state/flow';
 import { press } from '../state/press';
+import { simulation } from '../state/simulation';
 import { type Angle, centreOnSelection, useStore } from '../state/store';
 import { onAwake } from './awake';
+import { Batch, DRAWN_TOGETHER } from './Batch';
 import { DesignView } from './DesignView';
 import { openMetals } from './materials';
 import { around, distanceFor, turnedAt } from './orbit';
+import { Sharpness } from './sharpness';
 import { buildStudio, FLOOR_Y, type Studio } from './studio';
 
 /** Where the camera looks from, for something that lies on the table and for something that stands. */
@@ -48,7 +52,6 @@ const VIEWS: Record<'flat' | 'upright', Record<Angle, Vector3>> = {
 const FROM_GROUND = new Vector3(-0.85, 0.3, 0.75);
 const FIELD = 28;
 const WARM_UP = 3;
-const MIN_PIXEL_RATIO = 0.75;
 /** Frames that are still drawn after the last change, so that soft shade and damping come to rest. */
 const LINGER = 4;
 /** Room for the buttons over the picture, in pixels: beside it, and above and below it. */
@@ -67,13 +70,18 @@ export class Viewport {
   private readonly controls: OrbitControls;
   private pipeline: RenderPipeline | null = null;
   private view: DesignView | null = null;
+  /** Draws the metal of the view. */
+  private batch: Batch | null = null;
   private design: Design | null = null;
   private flipped = false;
   private studio: Studio | null = null;
   private readonly resizer = new ResizeObserver(() => {
+    this.measure();
     this.resized = true;
     this.wake();
   });
+  /** Room for the picture, in pixels. To ask the page for it lets it work out all of its drawings first. */
+  private room = { width: 0, height: 0 };
   /** Everything that can be cut open. */
   private readonly block = new ClippingGroup();
   private readonly plane = new Plane(new Vector3(0, 0, -1), 0);
@@ -93,13 +101,14 @@ export class Viewport {
   /** Which way the camera looked in the last frame. */
   private readonly facing = new Quaternion();
   private flight: { from: Vector3; to: Vector3; aimFrom: Vector3; aimTo: Vector3; t: number } | null = null;
-  private pixelRatio = Math.min(window.devicePixelRatio, 2);
-  private frameTime = 1 / 60;
-  private sinceCheck = 0;
+  private readonly sharpness = new Sharpness(Math.min(window.devicePixelRatio, 2));
   /** A new size empties the canvas, so it waits for the next frame, which fills it again at once. */
   private resized = false;
   /** Frames left to draw. */
   private left = LINGER;
+  private unseen = false;
+  /** Whether more than the camera has moved since the last picture. */
+  private moved = true;
   /** The last picture before a rest is drawn as fine as the screen allows. */
   private fine = false;
   /** Whether a person has moved the camera since it was last placed. */
@@ -126,7 +135,8 @@ export class Viewport {
     options: ViewportOptions,
   ) {
     this.renderer = new WebGPURenderer({
-      antialias: true,
+      // The picture is made smooth in a pass of its own, and only copied to the canvas.
+      antialias: false,
       powerPreference: 'high-performance',
       forceWebGL: options.forceWebGL,
     });
@@ -146,7 +156,10 @@ export class Viewport {
       const { around, selection } = useStore.getState();
       this.pivot = around === 'chosen' ? (this.view?.middleOf(selection) ?? null) : null;
     });
-    this.controls.addEventListener('change', () => this.wake());
+    this.controls.addEventListener('change', () => this.wake(false));
+    this.raycaster.layers.enable(DRAWN_TOGETHER);
+    // It is done once for each picture, and not again for its shadows and its shade.
+    this.scene.matrixWorldAutoUpdate = false;
     this.block.clippingPlanes = [this.plane];
     this.block.clipShadows = true;
     this.block.enabled = false;
@@ -156,8 +169,28 @@ export class Viewport {
       signal.addEventListener('abort', stop);
   }
 
-  private wake() {
+  private measure() {
+    this.room = { width: this.host.clientWidth, height: this.host.clientHeight };
+  }
+
+  /** Set while something else fills the window. Nothing is drawn then, unless a picture or a film is asked for. */
+  set covered(covered: boolean) {
+    this.unseen = covered;
+    if (!covered) this.wake();
+  }
+
+  /** Asks for new pictures. Shadows stay as they are when only the camera moves. */
+  private wake(moved = true) {
     this.left = LINGER;
+    this.moved ||= moved;
+  }
+
+  private draw() {
+    this.scene.updateMatrixWorld();
+    if (this.batch?.sync()) this.moved = true;
+    if (this.moved) this.studio?.shade();
+    this.moved = false;
+    this.pipeline?.render();
   }
 
   /** Resolves once the first frame is on screen. */
@@ -165,12 +198,13 @@ export class Viewport {
     await this.renderer.init();
     if (this.cleanup.signal.aborted) return;
     this.host.appendChild(this.renderer.domElement);
+    this.measure();
     this.studio = buildStudio(this.scene, this.renderer);
     this.show();
     this.place(this.request.to);
     this.pipeline = this.buildPipeline();
     this.resizer.observe(this.host);
-    this.resize(this.pixelRatio);
+    this.resize(this.sharpness.ratio);
     this.listen();
     await new Promise<void>((resolve) => {
       this.renderer.setAnimationLoop((time) => {
@@ -241,7 +275,7 @@ export class Viewport {
     this.camera.updateMatrixWorld();
     const at = this.view.toWorld(p).project(this.camera);
     if (at.z > 1) return null;
-    const { clientWidth: w, clientHeight: h } = this.host;
+    const { width: w, height: h } = this.room;
     return { x: ((at.x + 1) / 2) * w, y: ((1 - at.y) / 2) * h };
   }
 
@@ -257,7 +291,7 @@ export class Viewport {
       .sub(at)
       .normalize();
     return {
-      k: (this.view.millimetre * this.host.clientHeight) / (2 * tan * Math.max(1e-6, depth)),
+      k: (this.view.millimetre * this.room.height) / (2 * tan * Math.max(1e-6, depth)),
       along: Math.abs(up.dot(sight.normalize())),
     };
   }
@@ -351,17 +385,17 @@ export class Viewport {
     camera.position.y = Math.max(camera.position.y, FLOOR_Y + 0.1);
     camera.lookAt(this.controls.target);
     camera.updateProjectionMatrix();
-    this.pipeline?.render();
+    this.draw();
     film.take(renderer.domElement);
   }
 
   private expose(resolve: (picture: Blob | null) => void) {
-    const { clientWidth: width, clientHeight: height } = this.host;
+    const { width, height } = this.room;
     if (width === 0 || height === 0) return resolve(null);
     const fine = 2 * Math.max(1, window.devicePixelRatio);
     this.renderer.setPixelRatio(Math.min(fine, 4096 / Math.max(width, height)));
     this.renderer.setSize(width, height);
-    this.pipeline?.render();
+    this.draw();
     // The canvas has to be read before the browser shows it, so there is no waiting in between.
     this.renderer.domElement.toBlob(resolve, 'image/png');
     this.resized = true;
@@ -374,6 +408,7 @@ export class Viewport {
     this.resizer.disconnect();
     this.controls.dispose();
     this.renderer.domElement.remove();
+    this.batch?.dispose();
     if (this.pipeline) {
       this.renderer.setAnimationLoop(null);
       this.pipeline.dispose();
@@ -381,11 +416,16 @@ export class Viewport {
     }
   }
 
+  /** What a cut shows of the backs of walls needs the materials themselves. */
+  private readonly bare = new MeshBasicNodeMaterial();
+  private shapes: ReturnType<typeof pass> | null = null;
+
   private buildPipeline() {
     // A first pass finds depth and normals, from which corners and crevices get their soft shade.
     const shapes = pass(this.scene, this.camera);
     shapes.transparent = false;
     shapes.setMRT(mrt({ output: normalView }));
+    this.shapes = shapes;
     const shade = ao(shapes.getTextureNode('depth'), shapes.getTextureNode(), this.camera);
     shade.resolutionScale = 0.5;
     shade.radius.value = 0.2;
@@ -398,14 +438,18 @@ export class Viewport {
 
   /** Builds the model of the design as it is now. */
   private show() {
+    simulation.catchUp();
     const { design, flipped } = useStore.getState();
     this.design = design;
     this.flipped = flipped;
     this.propose(null);
     this.view?.dispose();
+    this.batch?.dispose();
     this.view = new DesignView(design, analyse(design), flipped);
-    this.block.add(this.view.root);
+    this.batch = new Batch(this.view.root);
+    this.block.add(this.view.root, this.batch.group);
     this.studio?.fit(this.view.size.radius);
+    this.sharpness.restart();
     this.update();
     this.applyPaint();
     // Along the way to the viewer when it lies, and sideways when it stands and shows its face.
@@ -451,6 +495,7 @@ export class Viewport {
       this.plane.constant = upright ? -at : at;
     }
     openMetals(cut === null ? null : this.plane);
+    if (this.shapes) this.shapes.overrideMaterial = cut === null ? this.bare : null;
   }
 
   /** From the model towards the camera, for each of the usual sides. */
@@ -482,7 +527,7 @@ export class Viewport {
     const way = this.wayOf(angle);
     const right = new Vector3(0, 1, 0).cross(way).normalize();
     const up = way.clone().cross(right);
-    const { clientWidth: w, clientHeight: h } = this.host;
+    const { width: w, height: h } = this.room;
     const tan = Math.tan((FIELD * Math.PI) / 360);
     const free = (all: number, margin: number) => Math.max(0.6, 1 - (2 * margin) / Math.max(1, all));
     const wide = tan * (h > 0 ? w / h : 1.4) * free(w, MARGIN.x);
@@ -583,6 +628,7 @@ export class Viewport {
         return film.done(error as Error);
       }
     }
+    if (this.unseen && !this.asked && this.warmth >= WARM_UP) return;
     if (s.design !== this.design || s.flipped !== this.flipped) {
       const before = this.view.size;
       const [from, turned] = [this.view.frame(), s.flipped !== this.flipped];
@@ -622,7 +668,8 @@ export class Viewport {
     this.mark();
     this.controls.update(dt);
     this.turnAround();
-    if (this.flight || (s.running && s.draft === null) || this.warmth < WARM_UP) this.wake();
+    if (this.flight) this.wake(false);
+    if ((s.running && s.draft === null) || this.warmth < WARM_UP) this.wake();
     if (this.left === 0) return this.rest();
     this.left--;
     if (this.update()) this.wake();
@@ -641,26 +688,26 @@ export class Viewport {
     }
     if (this.fine) this.resized = true;
     this.fine = false;
-    if (this.resized) this.resize(this.pixelRatio);
+    if (this.resized) this.resize(this.sharpness.ratio);
     this.camera.position.y = Math.max(this.camera.position.y, FLOOR_Y + 0.1);
     this.camera.lookAt(this.controls.target);
     this.facing.copy(this.camera.quaternion);
     if (this.asked) {
       this.expose(this.asked);
       this.asked = null;
-    } else this.pipeline?.render();
+    } else this.draw();
     this.drawn?.();
     this.warmth++;
-    this.adaptQuality(raw);
+    if (this.sharpness.count(raw)) this.resized = true;
   }
 
   /** Nothing moves: one last fine picture, and then none until something changes. */
   private rest() {
     const best = Math.min(window.devicePixelRatio, 2);
-    if (this.fine || this.pixelRatio >= best) return;
+    if (this.fine || this.sharpness.ratio >= best) return;
     this.fine = true;
     this.resize(best);
-    this.pipeline?.render();
+    this.draw();
   }
 
   /** Marks what is under the pointer, as the drawings do. */
@@ -679,22 +726,9 @@ export class Viewport {
     return this.hit({ clientX: x, clientY: y })?.id ?? null;
   }
 
-  /** Lowers the resolution on slow machines instead of dropping frames. */
-  private adaptQuality(frameTime: number) {
-    if (frameTime > 0.5) return; // The tab was in the background.
-    this.frameTime += (frameTime - this.frameTime) * 0.05;
-    this.sinceCheck += frameTime;
-    if (this.sinceCheck < 2) return;
-    this.sinceCheck = 0;
-    if (this.frameTime > 1 / 42 && this.pixelRatio > MIN_PIXEL_RATIO) {
-      this.pixelRatio = Math.max(MIN_PIXEL_RATIO, this.pixelRatio * 0.8);
-      this.resized = true;
-    }
-  }
-
   private resize(pixelRatio: number) {
     this.resized = false;
-    const { clientWidth: width, clientHeight: height } = this.host;
+    const { width, height } = this.room;
     if (width === 0 || height === 0) return;
     const before = this.camera.aspect;
     this.renderer.setPixelRatio(pixelRatio);

@@ -13,6 +13,7 @@ import { awake } from '../scene/awake';
 import { strikeNote, tick } from '../scene/sound';
 import { Acts } from './acts';
 import { analyse } from './analysis';
+import { useReadings } from './readings';
 import { useStore } from './store';
 
 const TAU = Math.PI * 2;
@@ -284,13 +285,25 @@ export class Simulation {
     for (let i = 0; i < steps; i++) this.advance(STEP, pace);
   }
 
+  /**
+   * Takes over the design that is open. Whoever shows a new design asks for this first, because it may be faster
+   * than the next picture, and the parts of one design cannot be moved by what another one does.
+   */
+  catchUp() {
+    const { design, past, future } = useStore.getState();
+    if (design === this.design) return;
+    // A design that was just opened starts from the beginning.
+    this.load(design, past.length === 0 && future.length === 0);
+    this.unseen = true;
+  }
+
   protected frame(now: number) {
     const dt = Math.min(0.05, Math.max(0, now - this.last));
     this.last = now;
     const s = useStore.getState();
-    const changed = s.design !== this.design || (this.unseen && !this.held);
-    // A design that was just opened starts from the beginning.
-    if (s.design !== this.design) this.load(s.design, s.past.length === 0 && s.future.length === 0);
+    const before = this.design;
+    this.catchUp();
+    const changed = this.design !== before || (this.unseen && !this.held);
     if (!this.held) this.unseen = false;
     if (this.windRequest) {
       this.windRequest = false;
@@ -350,7 +363,7 @@ export class Simulation {
     const arbors = Object.fromEntries([...train.readings].map(([id, r]) => [id, { ...r }]));
     const clock = Object.values(clocks)[0] ?? null;
     const stalled = !clock && !train.mechanisms.some((m) => m.sources.length > 0 && this.turns(m));
-    useStore.getState().set({ readings: { arbors, clock, clocks, stalled } });
+    useReadings.setState({ arbors, clock, clocks, stalled });
   }
 
   private turns(m: Mechanism) {

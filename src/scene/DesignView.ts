@@ -825,22 +825,25 @@ export class DesignView {
 
   // ------------------------------------------------------------ between the screen and the design
 
+  /** Where the model lies in the world. What is in it does not matter for that, and may be a lot. */
+  private get lies(): Matrix4 {
+    this.model.updateWorldMatrix(true, false);
+    return this.model.matrixWorld;
+  }
+
   /** A ray in the world, as it goes through the model in its own size. */
   private within(ray: Ray): Ray {
-    this.root.updateMatrixWorld(true);
-    return ray.clone().applyMatrix4(this.model.matrixWorld.clone().invert());
+    return ray.clone().applyMatrix4(this.lies.clone().invert());
   }
 
   /** Where a point of the design is in the world, as it is shown now. */
   toWorld([x, y, z]: Vec3): Vector3 {
-    this.root.updateMatrixWorld(true);
-    return new Vector3(x * this.k, y * this.k, this.height(z)).applyMatrix4(this.model.matrixWorld);
+    return new Vector3(x * this.k, y * this.k, this.height(z)).applyMatrix4(this.lies);
   }
 
   /** The point of the design at a place in the world. */
   toDesign(at: Vector3): Vec3 {
-    this.root.updateMatrixWorld(true);
-    const p = at.clone().applyMatrix4(this.model.matrixWorld.clone().invert());
+    const p = at.clone().applyMatrix4(this.lies.clone().invert());
     return [p.x / this.k, p.y / this.k, this.heightAt(p.z)];
   }
 
@@ -863,8 +866,7 @@ export class DesignView {
 
   /** How the design lies in the world. */
   frame(): Matrix4 {
-    this.root.updateMatrixWorld(true);
-    return this.model.matrixWorld.clone();
+    return this.lies.clone();
   }
 
   /** Size of a millimetre in the world. */

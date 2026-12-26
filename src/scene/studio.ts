@@ -40,6 +40,8 @@ function daylightRoom() {
 export interface Studio {
   /** Sizes the shadows for a design of this radius, in world units. */
   fit: (radius: number) => void;
+  /** Draws the shadows again with the next picture. Without this they stay as they are. */
+  shade: () => void;
 }
 
 export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
@@ -56,6 +58,7 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.radius = 5;
   sun.shadow.normalBias = 0.012;
+  sun.shadow.autoUpdate = false;
   scene.add(sun);
 
   // The ground only catches shadow, so the backdrop runs on without a horizon.
@@ -76,6 +79,9 @@ export function buildStudio(scene: Scene, renderer: WebGPURenderer): Studio {
       for (const [side, value] of Object.entries(box))
         Object.assign(sun.shadow.camera, { [side]: value * reach });
       sun.shadow.camera.updateProjectionMatrix();
+    },
+    shade() {
+      sun.shadow.needsUpdate = true;
     },
   };
 }

@@ -782,6 +782,20 @@ input.naming:not(:hover, :focus) {
   touch-action: none;
   user-select: none;
 }
+.pane > .underlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pane > .underlay[hidden] {
+  display: none;
+}
+.pane > .underlay + svg {
+  position: relative;
+}
 .model {
   background: #e4d9ca;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { search } from '../src/ui/search';
+import { search } from '../src/ui/searching';
 import { keyOf, toolsFor } from '../src/ui/tools';
 
 const found = (query: string) => search(toolsFor('machine'), query).map((t) => t.label);
