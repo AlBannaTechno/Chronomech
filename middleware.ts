@@ -109,6 +109,7 @@ const page = (problem: string, status: number) =>
     </form>
     <script>
       document.forms[0].action = '/' + location.hash;
+      document.forms[0].onsubmit = () => { document.querySelector('button').textContent = 'Opening…'; };
     </script>
   </body>
 </html>

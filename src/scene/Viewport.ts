@@ -107,6 +107,7 @@ export class Viewport {
   /** Frames left to draw. */
   private left = LINGER;
   private unseen = false;
+  private arrived: (() => void) | null = null;
   /** Whether more than the camera has moved since the last picture. */
   private moved = true;
   /** The last picture before a rest is drawn as fine as the screen allows. */
@@ -130,10 +131,10 @@ export class Viewport {
   /** While it is filmed, the picture has the size of the film, and only the film moves anything. */
   private film: { film: Film; seat: (seconds: number) => void; done: (error?: Error) => void } | null = null;
 
-  constructor(
-    private readonly host: HTMLElement,
-    options: ViewportOptions,
-  ) {
+  /** Where it is on the page. Without a place it only gets its materials ready. */
+  private host: HTMLElement | null = null;
+
+  constructor(options: ViewportOptions) {
     this.renderer = new WebGPURenderer({
       // The picture is made smooth in a pass of its own, and only copied to the canvas.
       antialias: false,
@@ -170,7 +171,7 @@ export class Viewport {
   }
 
   private measure() {
-    this.room = { width: this.host.clientWidth, height: this.host.clientHeight };
+    this.room = { width: this.host?.clientWidth ?? 0, height: this.host?.clientHeight ?? 0 };
   }
 
   /** Set while something else fills the window. Nothing is drawn then, unless a picture or a film is asked for. */
@@ -193,18 +194,14 @@ export class Viewport {
     this.pipeline?.render();
   }
 
-  /** Resolves once the first frame is on screen. */
-  async start(): Promise<void> {
+  /** Resolves once the first picture is drawn. It shows a sample that nobody sees, for its materials. */
+  async start(sample = useStore.getState().design): Promise<void> {
     await this.renderer.init();
     if (this.cleanup.signal.aborted) return;
-    this.host.appendChild(this.renderer.domElement);
-    this.measure();
     this.studio = buildStudio(this.scene, this.renderer);
-    this.show();
+    this.show(sample);
     this.place(this.request.to);
     this.pipeline = this.buildPipeline();
-    this.resizer.observe(this.host);
-    this.resize(this.sharpness.ratio);
     this.listen();
     await new Promise<void>((resolve) => {
       this.renderer.setAnimationLoop((time) => {
@@ -212,6 +209,47 @@ export class Viewport {
         resolve();
       });
     });
+  }
+
+  /** Shows the open design in a place on the page. Resolves with the first picture of it. */
+  attach(host: HTMLElement): Promise<void> {
+    const { design, flipped, angle, fitted, centred } = useStore.getState();
+    this.host = host;
+    host.appendChild(this.renderer.domElement);
+    this.measure();
+    if (design !== this.design || flipped !== this.flipped) this.show();
+    Object.assign(this, { request: angle, fitted, centred, flight: null, pivot: null, unseen: false });
+    this.camera.aspect = 1;
+    this.place(angle.to);
+    this.resizer.observe(host);
+    this.resize(this.sharpness.ratio);
+    this.wake();
+    return new Promise((resolve) => {
+      this.arrived = resolve;
+    });
+  }
+
+  /** Takes it off the page, unless it is somewhere else already. It stays ready for the next time. */
+  detach(host: HTMLElement) {
+    if (this.host !== host) return;
+    this.release();
+    this.propose(null);
+    this.hold(false);
+    this.point(null);
+    this.pointer = null;
+    this.renderer.domElement.remove();
+    this.host = null;
+    this.measure();
+  }
+
+  /** Lets go of those who wait for a picture or a film. */
+  private release() {
+    this.asked?.(null);
+    this.asked = null;
+    this.film?.done(new Error('The 3D view was closed'));
+    this.resizer.disconnect();
+    this.arrived?.();
+    this.arrived = null;
   }
 
   /** The view as it is now, as a PNG with twice the dots. It is taken with the next frame. */
@@ -403,9 +441,7 @@ export class Viewport {
 
   dispose() {
     this.cleanup.abort();
-    this.asked?.(null);
-    this.film?.done(new Error('The 3D view was closed'));
-    this.resizer.disconnect();
+    this.release();
     this.controls.dispose();
     this.renderer.domElement.remove();
     this.batch?.dispose();
@@ -436,10 +472,11 @@ export class Viewport {
     return pipeline;
   }
 
-  /** Builds the model of the design as it is now. */
-  private show() {
+  /** Builds the model of the design as it is now, or of a sample. */
+  private show(sample?: Design) {
     simulation.catchUp();
-    const { design, flipped } = useStore.getState();
+    const { design: own, flipped } = useStore.getState();
+    const design = sample ?? own;
     this.design = design;
     this.flipped = flipped;
     this.propose(null);
@@ -617,9 +654,12 @@ export class Viewport {
     this.lastTime = now;
     const dt = Math.min(Math.max(raw, 0), 0.05);
     const s = useStore.getState();
-    // Behind the start screen nothing is drawn, once the materials are ready.
-    const wanted = !s.start || this.warmth < WARM_UP;
-    if (!wanted || !this.view) return;
+    if (!this.view) return;
+    // With no place to be shown in nothing is drawn, once the materials are ready.
+    if (!this.host || s.start) {
+      if (this.warmth++ < WARM_UP) this.draw();
+      return;
+    }
     if (this.film) {
       const { film } = this;
       try {
@@ -697,6 +737,8 @@ export class Viewport {
       this.asked = null;
     } else this.draw();
     this.drawn?.();
+    this.arrived?.();
+    this.arrived = null;
     this.warmth++;
     if (this.sharpness.count(raw)) this.resized = true;
   }

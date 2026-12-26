@@ -28,6 +28,7 @@ import { Properties } from './Properties';
 import { Ribbon } from './Ribbon';
 import { Finding, Search } from './Search';
 import { Section } from './Section';
+import { Side, useFolded } from './Side';
 import { Splitter } from './Splitter';
 import { Start } from './Start';
 import { Table } from './Table';
@@ -96,6 +97,11 @@ export function App() {
   const { start, view, set } = useStore();
   const { sheet, finder, graphs, sizes } = usePanels();
   const wished = useWished();
+  const away = useFolded();
+  // What was just made is told beside it.
+  useEffect(() => {
+    if (wished) usePanels.getState().fold('properties', false);
+  }, [wished]);
   useEffect(() => {
     void connect();
     return simulation.start();
@@ -136,10 +142,18 @@ export function App() {
   );
   return (
     <>
-      <main data-graphs={graphs} inert={covered} style={shares(sizes)}>
+      <main
+        data-graphs={graphs}
+        data-tree={away.tree ? 'away' : undefined}
+        data-properties={away.properties ? 'away' : undefined}
+        inert={covered}
+        style={shares(sizes)}
+      >
         <Header />
         <Ribbon />
-        <Tree />
+        <Side name="tree" away={away.tree}>
+          <Tree />
+        </Side>
         <div className="views" data-view={view} style={shares(sizes)}>
           <div className="plan-place">
             <Plan>{<Sheet />}</Plan>
@@ -160,7 +174,9 @@ export function App() {
         </div>
         {graphs && <Graphs />}
         {graphs && <Splitter edge="graphs" label="Height of the graphs" />}
-        {finder ? <Finder /> : wished ? <Wished /> : <Properties />}
+        <Side name="properties" away={away.properties}>
+          {finder ? <Finder /> : wished ? <Wished /> : <Properties />}
+        </Side>
         {sheet === 'library' && <Library />}
         {sheet === 'search' && <Search />}
         {sheet === 'new' && <NewDesign />}

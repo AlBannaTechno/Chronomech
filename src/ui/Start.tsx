@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Design, KITS, type Kind } from '../engine/design';
 import { EXAMPLES } from '../engine/examples';
+import { prepare, shown } from '../scene/stage';
 import {
   deleteDesign,
   freeName,
@@ -17,6 +18,7 @@ import { useStore } from '../state/store';
 import { Blanks } from './Blank';
 import { Wishing } from './Helper';
 import { Icon } from './Icon';
+import { Cogs } from './Loading';
 import { Finding } from './Search';
 import { Sketch } from './Sketch';
 
@@ -29,7 +31,14 @@ const GROUPS: { kind: Kind; name: string }[] = [
 
 /** The first screen: an empty drawing, one's own designs, or an example. */
 export function Start() {
-  const { design, opened, open, set } = useStore();
+  const { design, opened, open: begin, set } = useStore();
+  /** What was just clicked. The workspace takes a moment, so this says first that the click has arrived. */
+  const [opening, setOpening] = useState<Design | null>(null);
+  const open = (d: Design) => {
+    if (opening) return;
+    setOpening(d);
+    void shown().then(() => begin(d));
+  };
   const [designs, setDesigns] = useState(loadDesigns);
   const [deleted, setDeleted] = useState<Design | null>(null);
 
@@ -88,10 +97,11 @@ export function Start() {
           <ul className="files">
             {designs.map((d) => (
               <li key={d.id}>
-                <button type="button" onClick={() => open(d)}>
+                <button type="button" aria-busy={opening === d} onClick={() => open(d)}>
                   <Seen>
                     <Sketch design={d} />
                   </Seen>
+                  {opening === d && <Cogs />}
                   <b>{d.name}</b>
                   <small>
                     {KITS[d.kind].label},{' '}
@@ -136,14 +146,14 @@ export function Start() {
           </p>
         )}
         <h2>Or open a finished example and change it</h2>
-        <Gallery open={open} />
+        <Gallery open={open} opening={opening} />
       </div>
     </section>
   );
 }
 
 /** The examples by kind. They are drawn a few at a time, so that the page is there at once. */
-function Gallery({ open }: { open: (design: Design) => void }) {
+function Gallery({ open, opening }: { open: (design: Design) => void; opening: Design | null }) {
   const [ready, setReady] = useState(drawn);
   useEffect(() => {
     if (ready >= EXAMPLES.length) return;
@@ -157,6 +167,12 @@ function Gallery({ open }: { open: (design: Design) => void }) {
     });
     return () => cancelAnimationFrame(next);
   }, [ready]);
+  // With the page complete, the 3D view gets ready for whatever is opened first.
+  useEffect(() => {
+    if (ready < EXAMPLES.length) return;
+    const wait = window.setTimeout(prepare, 250);
+    return () => window.clearTimeout(wait);
+  }, [ready]);
   const known = EXAMPLES.slice(0, ready);
   return (
     <div className="examples" aria-busy={ready < EXAMPLES.length}>
@@ -168,10 +184,11 @@ function Gallery({ open }: { open: (design: Design) => void }) {
             <ul className="files">
               {own.map((e) => (
                 <li key={e.id}>
-                  <button type="button" onClick={() => open(e.design)}>
+                  <button type="button" aria-busy={opening === e.design} onClick={() => open(e.design)}>
                     <Seen>
                       <Sketch design={e.design} />
                     </Seen>
+                    {opening === e.design && <Cogs />}
                     <b>{e.design.name}</b>
                     <small>{e.text}</small>
                   </button>

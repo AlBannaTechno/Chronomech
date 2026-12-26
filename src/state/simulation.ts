@@ -178,7 +178,8 @@ export class Simulation {
 
   private now(part: Part): Now {
     const { design } = this;
-    if (!design) return AT_START;
+    // A part of another design stands still.
+    if (!design?.parts.some((p) => p.id === part.id && p.kind === part.kind)) return AT_START;
     const memory = this.acts.memoryOf(part.id);
     const own = design.parts.find((p) => p.kind === 'spring' && p.arborId === part.arborId);
     const store = own ?? find(design, 'spring') ?? find(design, 'weight');

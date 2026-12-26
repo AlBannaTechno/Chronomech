@@ -1,13 +1,15 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { isGear, type Kind, nameOf, type Point } from '../engine/design';
 import { WANTED_YEARS } from '../engine/strength';
-import { Viewport } from '../scene/Viewport';
+import { enter } from '../scene/stage';
+import type { Viewport } from '../scene/Viewport';
 import { camera } from '../state/files';
 import { flowOf, type Paint, SPARE } from '../state/flow';
 import { type Angle, type Cover, centreOnSelection, useStore } from '../state/store';
 import { duration, significant, torque } from './format';
 import { useHands } from './Hands';
 import { Icon } from './Icon';
+import { Loading } from './Loading';
 
 const ANGLES: { to: Angle; label: string }[] = [
   { to: 'free', label: 'Angle' },
@@ -20,42 +22,42 @@ const ANGLES: { to: Angle; label: string }[] = [
 export function Model() {
   const host = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-  // WebGPU is still young. If the graphics driver drops it, carry on with WebGL.
-  const [forceWebGL, setForceWebGL] = useState(false);
+  /** Goes up when the graphics were lost and are started again. */
+  const [tries, setTries] = useState(0);
   const { angle, design, flipped, tool, view, set } = useStore();
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const hands = useHands(viewport);
   const [at, setAt] = useState<Point | null>(null);
 
+  // Another try starts it anew.
   useEffect(() => {
     if (!host.current) return;
-    let current = true;
-    const viewport = new Viewport(host.current, {
-      forceWebGL,
-      onDeviceLost: () => (forceWebGL ? setStatus('failed') : setForceWebGL(true)),
-    });
-    if (import.meta.env.DEV) Object.assign(window, { viewport });
-    viewport.start().then(
-      () => {
-        if (!current) return;
+    setStatus('loading');
+    const leave = enter(host.current, {
+      ready: (viewport) => {
+        if (import.meta.env.DEV) Object.assign(window, { viewport });
         setStatus('ready');
         setViewport(viewport);
         camera.take = () => viewport.picture();
         camera.film = (film) => viewport.shoot(film);
       },
-      (error: unknown) => {
-        console.error(error);
-        if (current) setStatus('failed');
+      lost: (again) => {
+        setViewport(null);
+        if (again) setTries((n) => n + 1);
+        else setStatus('failed');
       },
-    );
+      failed: (error) => {
+        console.error(error);
+        setStatus('failed');
+      },
+    });
     return () => {
-      current = false;
       camera.take = null;
-      setViewport(null);
       camera.film = null;
-      viewport.dispose();
+      setViewport(null);
+      leave();
     };
-  }, [forceWebGL]);
+  }, [tries]);
 
   // On a phone there are no other views.
   useEffect(() => {
@@ -104,7 +106,7 @@ export function Model() {
         <Around />
         <Look />
       </div>
-      {status === 'loading' && <p className="empty">Preparing the 3D view…</p>}
+      {status === 'loading' && <Loading>Preparing the 3D view…</Loading>}
       {status === 'failed' && (
         <p className="empty">
           The 3D view could not start. Turn on hardware acceleration in your browser settings, then reload.

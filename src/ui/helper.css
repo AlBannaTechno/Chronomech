@@ -109,12 +109,12 @@
   position: relative;
 }
 .wished .head h1 {
-  padding-right: 32px;
+  padding-right: 36px;
 }
 .wished .head .round {
   position: absolute;
   top: 8px;
-  right: 8px;
+  right: 48px;
 }
 .wished li + li,
 .wished ul + .none {

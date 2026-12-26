@@ -86,6 +86,17 @@ export function commands(): Command[] {
       text: 'Speed and torque as curves, while it runs',
       ...{ words: 'chart curve speed torque plot', run: () => panels.set({ graphs: !panels.graphs }) },
     },
+    {
+      ...{
+        label: 'More room for the drawings',
+        icon: 'fold',
+        words: 'hide close minimize collapse panels side',
+      },
+      text: 'Puts the panels on the left and right away. The strips that stay bring them back',
+      run: () => {
+        for (const side of ['tree', 'properties'] as const) panels.fold(side, true);
+      },
+    },
     ...VIEWS.map(
       (v): Command => ({
         ...{ label: v.id === 'all' ? v.label : `${v.label} view`, icon: 'enlarge', words: 'show window' },

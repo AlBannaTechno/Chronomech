@@ -31,9 +31,38 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23b0472a' stroke-width='5' stroke-dasharray='4.3 2.6'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%230f7a83' stroke-width='2.5'/%3E%3C/svg%3E"
     />
+    <style>
+      /* Shows before anything else of the app is there. The app uses it as well, see src/ui/Loading.tsx. */
+      body { margin: 0; background: #ede5da; }
+      .loading { display: grid; place-content: center; justify-items: center; gap: 14px; color: #5f5146; text-align: center; font: 400 13px/18px "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif; pointer-events: none; }
+      .loading.whole { min-height: 100dvh; }
+      .loading b { color: #2e2620; font: 500 28px/34px "Jost Variable", Jost, Futura, sans-serif; }
+      .loading p { margin: 0; }
+      .cogs { display: flex; }
+      .cogs svg { width: 46px; height: 46px; fill: none; will-change: transform; animation: cog 7s linear infinite; }
+      .cogs svg + svg { margin-left: -13.5px; animation-direction: reverse; }
+      .cogs circle:first-child { stroke: #b0472a; stroke-width: 4.4; stroke-dasharray: 4.3 2.6115; }
+      .cogs circle:last-child { stroke: #0f7a83; stroke-width: 2.4; }
+      .cogs svg + svg circle:first-child { stroke: #8a6426; }
+      .loading.late { animation: late 0.25s 0.2s both; }
+      @keyframes cog { to { transform: rotate(360deg); } }
+      @keyframes late { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .cogs svg { animation-duration: 40s; } }
+    </style>
+    <noscript><style>.loading { display: none; }</style></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="loading whole" role="status">
+        <b>Chronomech</b>
+        <span class="cogs">
+          <svg viewBox="-16 -16 32 32" aria-hidden="true"><g transform="rotate(-11.2)"><circle r="11" /><circle r="7.6" /></g></svg>
+          <svg viewBox="-16 -16 32 32" aria-hidden="true"><g transform="rotate(-29.2)"><circle r="11" /><circle r="7.6" /></g></svg>
+        </span>
+        <p>Loading the workshop…</p>
+      </div>
+    </div>
+    <noscript>Chronomech needs JavaScript.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

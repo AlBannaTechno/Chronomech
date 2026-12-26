@@ -8,6 +8,7 @@ import { FACTS, ghost } from '../src/scene/materials';
 import { Sharpness } from '../src/scene/sharpness';
 import { extrude } from '../src/scene/solids';
 import { analyse } from '../src/state/analysis';
+import { usePanels } from '../src/state/panels';
 import { simulation } from '../src/state/simulation';
 import { useStore } from '../src/state/store';
 import { matrixOf } from '../src/ui/painter';
@@ -199,5 +200,31 @@ describe('painting a drawing', () => {
     near('translate(2 0) scale(0.5 1)', [0.5, 0, 0, 1, 2, 0]);
     near('scale(2)', [2, 0, 0, 2, 0, 0]);
     near('matrix(1 2 3 4 5e-1 -6)', [1, 2, 3, 4, 0.5, -6]);
+  });
+});
+
+describe('a part of another design', () => {
+  it('stands still, whatever is running', () => {
+    // The 3D view gets ready with a sample before anything is opened.
+    for (const running of [EXAMPLES[0], EXAMPLES.at(-1)]) {
+      useStore.getState().open(running?.design as Design);
+      simulation.catchUp();
+      for (const { id, design } of EXAMPLES)
+        for (const part of design.parts) expect(() => simulation.motion(part), id).not.toThrow();
+    }
+  });
+});
+
+describe('the panels at the side', () => {
+  it('come back when something in them is asked for', () => {
+    const { fold, set } = usePanels.getState();
+    fold('tree', true);
+    fold('properties', true);
+    set({ graphs: true });
+    expect(usePanels.getState().folded).toEqual({ tree: true, properties: true });
+    set({ history: true });
+    expect(usePanels.getState().folded).toEqual({ tree: false, properties: true });
+    set({ finder: true });
+    expect(usePanels.getState().folded).toEqual({ tree: false, properties: false });
   });
 });

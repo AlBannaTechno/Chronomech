@@ -18,6 +18,8 @@ const DRAWINGS = {
       <path d="M15 9.3a4 4 0 0 1 0 5.4M17.5 6.8a7.5 7.5 0 0 1 0 10.4" />
     </>
   ),
+  fold: <path d="M19 5v14M14.5 7.5 10 12l4.5 4.5M5 12h5" />,
+  unfold: <path d="M5 5v14M9.5 7.5 14 12l-4.5 4.5M14 12h5" />,
   back: <path d="M19 12H5.5M11 6l-6 6 6 6" />,
   planetary: (
     <>

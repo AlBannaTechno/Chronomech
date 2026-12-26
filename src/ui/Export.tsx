@@ -8,7 +8,6 @@ import { partsList, plain, toCsv } from '../engine/files/parts';
 import { gearMarks, isFlat, planMarks, plateMarks } from '../engine/files/plan';
 import { weighed } from '../engine/files/sheet';
 import { windowsOf } from '../engine/outline';
-import { designSolid, gearSolid, plateSolid, toStl } from '../scene/print';
 import { analyse } from '../state/analysis';
 import {
   camera,
@@ -56,7 +55,8 @@ function saveSvg(design: Design, flipped: boolean) {
   return deliver(`${fileName(design.name)}.svg`, toSvg(marks, design.name), 'image/svg+xml');
 }
 
-function saveStl(design: Design, what: string) {
+async function saveStl(design: Design, what: string) {
+  const { designSolid, gearSolid, plateSolid, toStl } = await import('../scene/print');
   const { train, staffs } = analyse(design);
   const gear = design.parts.filter(isGear).find((g) => g.id === what);
   const plate = design.plates.find((p) => p.id === what);

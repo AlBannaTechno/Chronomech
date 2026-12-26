@@ -176,7 +176,9 @@ main {
   grid-template:
     "bar bar bar" 44px
     "ribbon ribbon ribbon" auto
-    "tree views properties" minmax(0, 1fr) / 208px minmax(0, 1fr) 280px;
+    "tree views properties" minmax(0, 1fr) / var(--left) minmax(0, 1fr) var(--right);
+  --left: 208px;
+  --right: 280px;
   background: var(--line);
   gap: 1px;
 }
@@ -185,7 +187,9 @@ main[data-graphs="true"] {
     "bar bar bar" 44px
     "ribbon ribbon ribbon" auto
     "tree views properties" minmax(0, 1fr)
-    "graphs graphs properties" clamp(176px, calc(var(--graphs, 0.2) * 100%), 50%) / 208px minmax(0, 1fr) 280px;
+    "graphs graphs properties" clamp(176px, calc(var(--graphs, 0.2) * 100%), 50%) / var(--left) minmax(0, 1fr) var(
+      --right
+    );
 }
 .bar {
   grid-area: bar;
@@ -306,6 +310,59 @@ input.naming:not(:hover, :focus) {
   font: var(--strong);
   padding: 12px 12px 4px;
 }
+/* Room for the button that puts the panel away. */
+.properties > .head,
+.properties > section:first-child > h2 {
+  padding-right: 44px;
+}
+.put-away {
+  z-index: 2;
+  align-self: start;
+  justify-self: end;
+  width: 32px;
+  height: 32px;
+  margin: 5px 7px 0 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--quiet);
+}
+.put-away.of-tree {
+  grid-area: tree;
+}
+.put-away.of-properties {
+  grid-area: properties;
+}
+.put-away:hover,
+.strip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  background: var(--panel);
+  color: var(--quiet);
+}
+.strip.tree {
+  grid-area: tree;
+}
+.strip.properties {
+  grid-area: properties;
+}
+.strip > span {
+  writing-mode: vertical-rl;
+  font: var(--strong);
+}
+.trouble {
+  display: grid;
+  justify-items: center;
+  color: var(--sienna);
+}
 .tree .none {
   padding: 0 12px;
 }
@@ -313,7 +370,7 @@ input.naming:not(:hover, :focus) {
   position: sticky;
   top: 0;
   z-index: 1;
-  margin: 8px;
+  margin: 8px 44px 8px 8px;
 }
 .tree > .segments button {
   flex: 1;
@@ -729,7 +786,7 @@ input.naming:not(:hover, :focus) {
   bottom: calc(var(--section, 0.3) * 100% - 4px);
 }
 .splitter.of-graphs {
-  right: 280px;
+  right: var(--right);
   bottom: calc(clamp(176px, var(--graphs, 0.2) * 100%, 50%) - 4px);
 }
 .views {
@@ -1215,6 +1272,10 @@ p.legend {
   pointer-events: none;
 }
 
+.pane > .loading {
+  position: absolute;
+  inset: 0;
+}
 .stand {
   fill: var(--sheet);
   stroke: var(--petrol);
@@ -1970,6 +2031,19 @@ td .entry input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The click has arrived, and what it opens is on its way. */
+.files [aria-busy="true"] {
+  position: relative;
+}
+.files [aria-busy="true"] .sketch {
+  opacity: 0.35;
+}
+.files .cogs {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  translate: -50%;
+}
 .sketch {
   display: block;
   height: 130px;
@@ -2200,12 +2274,9 @@ td .entry input {
 }
 
 @media (max-width: 1240px) {
-  main,
-  main[data-graphs="true"] {
-    grid-template-columns: 172px minmax(0, 1fr) 252px;
-  }
-  .splitter.of-graphs {
-    right: 252px;
+  main {
+    --left: 172px;
+    --right: 252px;
   }
   /* There is no room for these, and the library has them all. */
   .lately {
@@ -2224,6 +2295,14 @@ td .entry input {
   .ribbon fieldset {
     padding-inline: 3px;
   }
+}
+
+/* Panels that are put away leave a strip that brings them back. */
+main[data-tree="away"] {
+  --left: 36px;
+}
+main[data-properties="away"] {
+  --right: 36px;
 }
 
 @media (max-width: 1420px) {
@@ -2432,5 +2511,46 @@ kbd {
   }
   .finder-field i {
     display: none;
+  }
+}
+
+/* A tablet held upright. The bar takes two lines, so that nothing in it is out of reach. */
+@media (max-width: 960px) {
+  main {
+    min-width: 740px;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  main[data-graphs="true"] {
+    grid-template-rows: auto auto minmax(0, 1fr) clamp(176px, calc(var(--graphs, 0.2) * 100%), 50%);
+  }
+  .bar {
+    flex-wrap: wrap;
+    padding-block: 7px;
+  }
+  /* The name takes what is left of the first line, so the views begin the second. */
+  .bar .naming {
+    flex: 1 0 200px;
+  }
+  .bar .finder-field {
+    width: 160px;
+  }
+  .views-tabs {
+    order: 1;
+    margin: 0;
+  }
+  .run {
+    order: 1;
+    margin-left: auto;
+  }
+  .bar .segments button {
+    padding: 0 12px;
+  }
+}
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .put-away {
+    width: 38px;
+    height: 38px;
+    margin: 2px 4px 0 0;
   }
 }
