@@ -75,6 +75,24 @@ export function handlesOf(design: Design, id: string): Handle[] {
 export const pulled = (design: Design, handle: Handle, by: number, step: number, follow = true) =>
   grounded(design, handle.pull(by, step, follow));
 
+/** One step more or less of what a thing is most asked for: the teeth of a gear, else how large it is. */
+export function sized(design: Design, id: string, by: number): Design {
+  const list = handlesOf(design, id);
+  const [n] = (list.find((h) => h.what === 'rim') ?? list.find((h) => h.what === 'end'))?.numbers ?? [];
+  return n ? n.to(within(neat(n.value + by * (n.step ?? 1)), n.min, n.max)) : design;
+}
+
+/** Slides a part on a lying arbor along it by a step in the plan. Null when the step goes across, or it stands. */
+export function slid(design: Design, id: string, [x, y]: [number, number], follow: boolean): Design | null {
+  const part = design.parts.find((p) => p.id === id);
+  const arbor = design.arbors.find((a) => a.id === part?.arborId);
+  if (!part || !arbor?.lying || [id, arbor.id].some((i) => design.locked.includes(i))) return null;
+  const { d } = axisOf(arbor);
+  const by = x * d[0] + y * d[1];
+  if (Math.abs(by) < Math.hypot(x, y) * 0.7) return null;
+  return updatePart(design, id, { at: neat(part.at + by) }, follow);
+}
+
 // ---------------------------------------------------------------- arbors
 
 function ofArbor(design: Design, arbor: Arbor): Handle[] {

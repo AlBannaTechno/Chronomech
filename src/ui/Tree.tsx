@@ -5,6 +5,7 @@ import { usePanels } from '../state/panels';
 import { useStore } from '../state/store';
 import { History } from './History';
 import { Icon } from './Icon';
+import { flagOf, openMenu } from './Menu';
 import { placeOn, wantsArbor } from './place';
 
 /** What the design is made of, or how it came about. */
@@ -91,13 +92,7 @@ function Row(props: {
   const arborId =
     design.parts.find((p) => p.id === id)?.arborId ?? design.arbors.find((a) => a.id === id)?.id;
   const { faults } = analyse(design);
-  const members = design.groups.find((g) => g.id === id)?.members ?? [id];
-  const flag = (list: 'hidden' | 'locked') => {
-    const on = members.every((m) => design[list].includes(m));
-    const others = design[list].filter((m) => !members.includes(m));
-    return { on, flip: () => edit({ ...design, [list]: on ? others : [...others, ...members] }) };
-  };
-  const [hidden, locked] = [flag('hidden'), flag('locked')];
+  const [hidden, locked] = [flagOf(design, [id], 'hidden'), flagOf(design, [id], 'locked')];
   return (
     <li
       className={`row ${inside ? 'inside' : ''}`}
@@ -107,6 +102,7 @@ function Row(props: {
       data-hidden={hidden.on}
       onPointerEnter={() => set({ hovered: id })}
       onPointerLeave={() => set({ hovered: null })}
+      onContextMenu={(e) => openMenu(e, id)}
     >
       <button
         type="button"
@@ -126,7 +122,7 @@ function Row(props: {
           data-on={locked.on}
           title={locked.on ? 'Unlock' : 'Lock in place'}
           aria-label={`${locked.on ? 'Unlock' : 'Lock'} ${name}`}
-          onClick={locked.flip}
+          onClick={() => edit(locked.flipped())}
         >
           <Icon name={locked.on ? 'locked' : 'free'} />
         </button>
@@ -137,7 +133,7 @@ function Row(props: {
         data-on={hidden.on}
         title={hidden.on ? 'Show' : 'Hide'}
         aria-label={`${hidden.on ? 'Show' : 'Hide'} ${name}`}
-        onClick={hidden.flip}
+        onClick={() => edit(hidden.flipped())}
       >
         <Icon name={hidden.on ? 'hidden' : 'shown'} />
       </button>

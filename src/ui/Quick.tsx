@@ -19,6 +19,7 @@ import type { Change, Field } from '../engine/parts/types';
 import { useStore } from '../state/store';
 import { NumberField } from './Fields';
 import { Icon, type IconName } from './Icon';
+import { flagOf, openMenu } from './Menu';
 import './quick.css';
 
 /** The view that a person last worked in. Only that one shows the bar, so that it is never there twice. */
@@ -157,8 +158,8 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
   const arbor = design.arbors.find((a) => a.id === id);
   const plate = design.plates.find((p) => p.id === id);
   const held = design.groups.find((g) => g.id === id);
-  const locks = held?.members ?? selection;
-  const locked = locks.every((i) => design.locked.includes(i));
+  const lock = flagOf(design, selection, 'locked');
+  const locked = lock.on;
   const own = () => {
     if (several)
       return (
@@ -216,10 +217,7 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
           icon={locked ? 'locked' : 'free'}
           title={locked ? 'Unlock, so that it can be changed' : 'Lock in place'}
           on={locked}
-          onClick={() => {
-            const others = design.locked.filter((l) => !locks.includes(l));
-            edit({ ...design, locked: locked ? others : [...others, ...locks] });
-          }}
+          onClick={() => edit(lock.flipped())}
         />
       )}
       <Key
@@ -231,6 +229,17 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
         }}
       />
       <Key icon="bin" title="Delete" onClick={() => edit(remove(design, selection), [])} />
+      <button
+        type="button"
+        title="Everything else that can be done with it. A right click opens this too"
+        aria-label="More actions"
+        onClick={(e) => {
+          const { left, bottom } = e.currentTarget.getBoundingClientRect();
+          openMenu({ clientX: left, clientY: bottom + 6 }, id);
+        }}
+      >
+        <Icon name="dots" />
+      </button>
     </>
   );
 }

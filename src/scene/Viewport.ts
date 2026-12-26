@@ -126,6 +126,8 @@ export class Viewport {
   drawn: (() => void) | null = null;
   /** Gets a click first. True when that is all there is to it. */
   click: ((e: PointerEvent) => boolean) | null = null;
+  /** Gets a click with the right button, and what lies under it. */
+  menu: ((e: PointerEvent, id: string | null) => void) | null = null;
   /** Takes the place of the usual cursor, and of marking what is under the pointer. */
   private cursor: string | null = null;
   /** While it is filmed, the picture has the size of the film, and only the film moves anything. */
@@ -814,7 +816,9 @@ export class Viewport {
     canvas.addEventListener(
       'pointerup',
       (e) => {
-        if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4 || e.button !== 0) return;
+        if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4) return;
+        if (e.button === 2) this.menu?.(e, this.under({ x: e.clientX, y: e.clientY }));
+        if (e.button !== 0) return;
         if (this.click?.(e)) return;
         const { select, set } = useStore.getState();
         set({ tool: 'select' });

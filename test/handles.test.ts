@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { partnersOf, placeGear, remove, spanOf, stretchTo, updatePart } from '../src/engine/compose';
+import {
+  gearSettings,
+  partnersOf,
+  placeGear,
+  remove,
+  spanOf,
+  stretchTo,
+  updatePart,
+} from '../src/engine/compose';
 import { arborOf, type Design, halfHeight, isGear, type Part, reach } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
-import { type Handle, handlesOf, pulled } from '../src/engine/handles';
+import { type Handle, handlesOf, pulled, sized, slid } from '../src/engine/handles';
 import { reviewOf } from '../src/engine/review';
 import { supportOf } from '../src/engine/support';
+import { gearTarget } from '../src/engine/target';
 import { Train } from '../src/engine/train';
 
 const example = (id: string) => EXAMPLES.find((e) => e.id === id)?.design as Design;
@@ -175,5 +184,27 @@ describe('gears on a lying arbor', () => {
         const next = updatePart(design, gear.id, { teeth: gear.teeth + 1 });
         expect(running(next), `${design.name}: ${gear.name}`).toBe(running(design));
       }
+  });
+
+  it('puts a gear past the end of the shaft that is selected, and the shaft grows', () => {
+    const shaft = named(car, 'Layshaft').id;
+    const bare = remove(car, [part(car, 'Layshaft 4').id]);
+    const settings = { ...gearSettings(bare, 'spur'), teeth: 30, module: 2.5 };
+    const at = { x: -150, y: -73 };
+    const grip = { reach: 8, grid: 1 };
+    expect(gearTarget(bare, settings, at, grip).spot.arborId).toBeUndefined();
+    const { spot } = gearTarget(bare, settings, at, grip, shaft);
+    expect(spot).toMatchObject({ arborId: shaft, clash: false });
+    const made = placeGear(bare, spot);
+    expect((made.design.parts.find((p) => p.id === made.id) as Part).at).toBeCloseTo(-150, 0);
+    expect(spanOf(made.design, shaft)?.from).toBeLessThan(-157);
+  });
+
+  it('answers to keys: a tooth more, a size less, a step along the shaft', () => {
+    const gear = part(car, 'Layshaft 4').id;
+    expect(part(sized(car, gear, 1), 'Layshaft 4')).toMatchObject({ teeth: 38 });
+    expect(named(sized(car, named(car, 'Layshaft').id, -1), 'Layshaft')).toMatchObject({ diameter: 11.5 });
+    expect(part(slid(car, gear, [2, 0], true) as Design, 'Gear 4').at).toBe(-91);
+    expect(slid(car, gear, [0, 2], true)).toBeNull();
   });
 });

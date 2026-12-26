@@ -19,6 +19,7 @@ import {
 } from './design';
 import { discsOf } from './frame';
 import { linksOf, PARTS } from './parts';
+import { axisOf } from './space';
 import { Train } from './train';
 
 /** What a tool puts on an arbor. */
@@ -76,6 +77,14 @@ export function targetsAt(
   if (near.length === 0 && ENDS.includes(load)) {
     const host = bodyAt(design, load, at);
     if (host) near = arborsAt(design, host, within);
+  }
+  if (near.length === 0) {
+    // What is selected and lies flat can be longer than it is now: the whole line that it is on counts.
+    const chosen = design.arbors.find((a) => a.id === selected);
+    if (chosen?.lying) {
+      const { o, v } = axisOf(chosen);
+      if (Math.abs((at.x - o[0]) * v[0] + (at.y - o[1]) * v[1]) < within) near = [chosen];
+    }
   }
   const [first] = near;
   if (!first) return null;

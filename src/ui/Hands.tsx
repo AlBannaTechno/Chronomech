@@ -11,6 +11,7 @@ import { Dimension, millimetres } from './Dimension';
 import { useGrips } from './Grips';
 import './hands.css';
 import { Icon } from './Icon';
+import { rightClick } from './Menu';
 import {
   canRaise,
   gripAt,
@@ -360,6 +361,7 @@ export function useHands(viewport: Viewport | null) {
       { signal },
     );
     viewport.click = (e) => act.current.click(e);
+    viewport.menu = rightClick;
     viewport.drawn = () => {
       const ends: Vec3[] = [
         [0, 0, 0],
@@ -374,6 +376,7 @@ export function useHands(viewport: Viewport | null) {
     return () => {
       stop.abort();
       viewport.click = null;
+      viewport.menu = null;
       viewport.drawn = null;
     };
   }, [viewport]);

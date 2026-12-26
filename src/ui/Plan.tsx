@@ -44,6 +44,7 @@ import { Dimension, millimetres } from './Dimension';
 import { useGrips } from './Grips';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
+import { rightClick } from './Menu';
 import {
   gridStep,
   gripAt,
@@ -64,7 +65,7 @@ import { adderOf, drawnPlate, loadOf, placeAt, seekAt } from './place';
 import { useHand } from './Quick';
 
 type Gesture =
-  | { type: 'pan'; x: number; y: number }
+  | { type: 'pan'; x: number; y: number; start?: { clientX: number; clientY: number } }
   | { type: 'box'; from: Point; to: Point }
   | { type: 'plate'; from: Point; to: Point }
   | { type: 'foot'; plateId: string; index: number; active?: boolean }
@@ -271,7 +272,8 @@ export function Plan({ children }: { children?: ReactNode }) {
     useHand.setState({ at: 'plan' });
     if (e.button === 1 || e.button === 2 || space) {
       e.currentTarget.setPointerCapture(e.pointerId);
-      setGesture({ type: 'pan', x: e.clientX, y: e.clientY });
+      const start = e.button === 2 ? { start: { clientX: e.clientX, clientY: e.clientY } } : {};
+      setGesture({ type: 'pan', x: e.clientX, y: e.clientY, ...start });
       return;
     }
     if (e.button !== 0) return;
@@ -326,7 +328,7 @@ export function Plan({ children }: { children?: ReactNode }) {
     if ('active' in gesture && gesture.active && store.draft === null) return setGesture(null);
     if (gesture.type === 'pan') {
       pane.pan(e.clientX - gesture.x, e.clientY - gesture.y);
-      setGesture({ type: 'pan', x: e.clientX, y: e.clientY });
+      setGesture({ ...gesture, x: e.clientX, y: e.clientY });
     } else if (gesture.type === 'box') setGesture({ ...gesture, to: p });
     else if (gesture.type === 'plate') setGesture({ ...gesture, to: settle(p) });
     else if (gesture.type === 'foot') {
@@ -357,7 +359,12 @@ export function Plan({ children }: { children?: ReactNode }) {
     const g = gesture;
     if (sizes.live.current) return sizes.drop();
     setGesture(null);
-    if (g?.type === 'pan') return;
+    if (g?.type === 'pan') {
+      const { start } = g;
+      const still = start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 4;
+      if (still) rightClick(e, under(p)[0] ?? null);
+      return;
+    }
     if (e.button !== 0) return;
     if (g?.type === 'foot') {
       const { draft } = useStore.getState();

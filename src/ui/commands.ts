@@ -1,12 +1,14 @@
 import { duplicate, group, remove, updatePlate } from '../engine/compose';
 import { isMachine } from '../engine/design';
 import { mainPlate } from '../engine/frame';
+import { sized } from '../engine/handles';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
 import { copyLink, base as homeLink } from '../state/share';
 import { centreOnSelection, useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
+import { flagOf } from './Menu';
 import { goHome } from './navigate';
 import type { Findable } from './searching';
 
@@ -143,6 +145,26 @@ export function commands(): Command[] {
         words: 'walls box case gearbox cover frame',
         run: () => edit(updatePlate(design, base.id, { walls: !base.walls }), [base.id]),
       },
+    selection.length > 0 && {
+      ...{ label: 'Hide or show what is selected', icon: 'hidden', keys: 'H', words: 'invisible see away' },
+      run: () => edit(flagOf(design, selection, 'hidden').flipped()),
+    },
+    selection.length > 0 && {
+      ...{ label: 'Lock or unlock what is selected', icon: 'locked', keys: 'L', words: 'fix pin hold still' },
+      run: () => edit(flagOf(design, selection, 'locked').flipped()),
+    },
+    selection.length === 1 && {
+      ...{ label: 'One tooth more, or one size larger', icon: 'plus', keys: '+', words: 'bigger grow scale' },
+      run: () => edit(sized(design, selection[0] as string, 1), selection),
+    },
+    selection.length === 1 && {
+      ...{ label: 'One tooth less, or one size smaller', icon: 'spur', keys: '−', words: 'shrink scale' },
+      run: () => edit(sized(design, selection[0] as string, -1), selection),
+    },
+    design.hidden.length > 0 && {
+      ...{ label: 'Show all that is hidden', icon: 'shown', words: 'visible unhide' },
+      run: () => edit({ ...design, hidden: [] }),
+    },
     selection.length > 0 && {
       ...{ label: 'Duplicate what is selected', icon: 'copy', keys: 'Ctrl D', words: 'copy' },
       run: () => {

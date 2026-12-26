@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useSyncExternalStore } from 'react';
 import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
 import { KITS } from '../engine/design';
+import { sized, slid } from '../engine/handles';
 import { wakeSound } from '../scene/sound';
 import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
@@ -21,6 +22,7 @@ import { useWished, Wished } from './Helper';
 import { Note } from './Hint';
 import { Icon } from './Icon';
 import { Library } from './Library';
+import { flagOf, Menu } from './Menu';
 import { Model } from './Model';
 import { goHome, stepOut, useBrowserBack } from './navigate';
 import { Plan } from './Plan';
@@ -84,10 +86,17 @@ function onKey(e: KeyboardEvent) {
   } else if (nudge && selection.length > 0) {
     const by = KITS[design.kind].grid * (e.shiftKey ? 1 : 0.1);
     const side = s.flipped ? -1 : 1;
-    edit(moveBy(design, movedBy(design, selection, s.follow), nudge[0] * by * side, nudge[1] * by));
+    const step: [number, number] = [nudge[0] * by * side, nudge[1] * by];
+    const along = selection.length === 1 ? slid(design, selection[0] as string, step, s.follow) : null;
+    edit(along ?? moveBy(design, movedBy(design, selection, s.follow), ...step), selection);
   } else if (e.code === 'KeyF') set({ fitted: s.fitted + 1 });
   else if (e.code === 'KeyC' && selection.length > 0) centreOnSelection();
-  else if (KEYS[e.code]) s.pick(KEYS[e.code] as Tool);
+  else if ((e.code === 'KeyH' || e.code === 'KeyL') && selection.length > 0)
+    edit(flagOf(design, selection, e.code === 'KeyH' ? 'hidden' : 'locked').flipped());
+  else if (['+', '=', '-', '_'].includes(e.key) && selection.length === 1) {
+    const by = '-_'.includes(e.key) ? -1 : 1;
+    edit(sized(design, selection[0] as string, by), selection);
+  } else if (KEYS[e.code]) s.pick(KEYS[e.code] as Tool);
   else return;
   e.preventDefault();
 }
@@ -182,6 +191,7 @@ export function App() {
         {sheet === 'new' && <NewDesign />}
         <Tour />
         <Note />
+        <Menu />
       </main>
       <Files />
     </>

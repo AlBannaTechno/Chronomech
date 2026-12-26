@@ -47,8 +47,6 @@ import {
   isSource,
   KITS,
   leadAngle,
-  MATERIALS,
-  type MaterialId,
   nameOf,
   outerRadius,
   type Part,
@@ -60,7 +58,6 @@ import { lyingSpan, mainPlate } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
 import { linksOf, specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
-import { usualSteel } from '../engine/strong/bearing';
 import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
 import { useReadings } from '../state/readings';
@@ -72,6 +69,7 @@ import { duration, fixed, ratio, signed, significant, torque } from './format';
 import { BackToWish } from './Helper';
 import { Explained } from './Hint';
 import { Icon, type IconName } from './Icon';
+import { materials, rodOf } from './materials';
 import { Acts } from './parts/Acts';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
 import { Controls, PartFields } from './parts/fields';
@@ -81,13 +79,6 @@ import { StrengthBlock, Weakness } from './Strength';
 import { keyOf, madeBy, stepsOf, TOOLS } from './tools';
 
 const DEG = 180 / Math.PI;
-/** What shafts are made of. */
-const RODS: MaterialId[] = ['carbon', 'alloy', 'case', 'steel', 'stainless', 'titanium', 'brass', 'oak'];
-const materials = (Object.keys(MATERIALS) as MaterialId[]).map((id) => ({
-  value: id,
-  label: MATERIALS[id].name,
-}));
-
 /** The panel on the right: settings of the tool in use, else of what is selected, else the whole design. */
 export function Properties() {
   const design = useShown();
@@ -750,8 +741,7 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
         <More>
           <SelectField
             label="Material"
-            value={arbor.material ?? usualSteel(design.kind)}
-            options={materials.filter((m) => RODS.includes(m.value) || m.value === arbor.material)}
+            {...rodOf(arbor, design.kind)}
             onChange={(material) => change({ material })}
           />
           {!arbor.lying && arbor.hold !== 'sleeve' && others.length > 0 && (
