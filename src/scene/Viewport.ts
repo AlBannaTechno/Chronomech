@@ -307,6 +307,11 @@ export class Viewport {
     return this.view?.onUpright(this.ray(e).ray, at) ?? null;
   }
 
+  /** How far along a line the pointer is, mm from a point on it. */
+  onLine(e: { clientX: number; clientY: number }, at: Vec3, way: Vec3): number | null {
+    return this.view?.onLine(this.ray(e).ray, at, way) ?? null;
+  }
+
   /** Where a point of the design is in the picture, in pixels. Null when it is behind the camera. */
   project(p: Vec3): Point | null {
     if (!this.view) return null;

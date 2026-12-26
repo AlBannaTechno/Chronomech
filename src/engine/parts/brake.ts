@@ -61,6 +61,9 @@ const become = (id: string, type: LoadType) => (design: Design) => {
   return makeRoom({ ...design, parts }, []);
 };
 
+/** Outside, at the size for a gearbox, mm. */
+const RADIUS = { constant: 50, fan: 60, generator: MOTOR.radius };
+
 export const brake: SpecOf<'brake'> = {
   label: 'Load',
   tool: {
@@ -101,7 +104,7 @@ export const brake: SpecOf<'brake'> = {
   reach: (p) => {
     const size = p.size ?? 1;
     if (p.type === 'hoist') return (p.drum ?? HOIST.drum) + 6 * size;
-    return { constant: 50, fan: 60, generator: MOTOR.radius }[p.type ?? 'constant'] * size;
+    return RADIUS[p.type ?? 'constant'] * size;
   },
   inertia: (p) => 1.2e-3 * (p.size ?? 1) ** 5,
   efforts: (p, context) => {
@@ -223,6 +226,11 @@ export const brake: SpecOf<'brake'> = {
             },
           ]
         : []),
+      {
+        type: 'number',
+        ...{ label: 'Radius', value: tidy(RADIUS[type] * (p.size ?? 1)), unit: 'mm', min: 5, step: 5 },
+        ...{ deep: true, to: (radius: number) => ({ size: tidy(radius / RADIUS[type]) }) },
+      },
     ];
   },
 };

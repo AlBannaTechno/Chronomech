@@ -118,7 +118,11 @@ describe('a planetarium', () => {
   it('says what is wrong with a wheel, and cuts the right one', () => {
     const good = example('planetarium');
     const wheel = good.parts.find((p) => p.name === 'Mars wheel') as Part;
-    const wrong = updatePart(good, wheel.id, { teeth: 90 });
+    // Cut by itself. The app would give its mate the teeth that this one lost.
+    const wrong = {
+      ...good,
+      parts: good.parts.map((p) => (p === wheel ? ({ ...p, teeth: 90 } as Part) : p)),
+    };
     const mars = find2(wrong, 'mars');
     expect(texts(wrong).some((t) => t === 'Nothing turns Mars yet.')).toBe(true);
     const advice = PARTS.planet.advice?.(mars, wrong, new Train(wrong));

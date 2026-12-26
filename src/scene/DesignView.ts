@@ -864,6 +864,21 @@ export class DesignView {
     return this.heightAt(origin.z + d.z * t);
   }
 
+  /** How far along a line through a point, mm, a ray comes nearest to it. Null when it looks along the line. */
+  onLine(ray: Ray, at: Vec3, way: Vec3): number | null {
+    if (Math.abs(way[2]) > 0.5) {
+      const z = this.onUpright(ray, { x: at[0], y: at[1] });
+      return z === null ? null : (z - at[2]) * Math.sign(way[2]);
+    }
+    const { origin, direction: d } = this.within(ray);
+    const line = new Vector3(way[0] * this.k, way[1] * this.k, 0);
+    const from = origin.sub(new Vector3(at[0] * this.k, at[1] * this.k, this.height(at[2])));
+    const [a, b, c] = [d.dot(d), d.dot(line), line.dot(line)];
+    const den = a * c - b * b;
+    if (den < 1e-4 * a * c) return null;
+    return (a * line.dot(from) - b * d.dot(from)) / den;
+  }
+
   /** How the design lies in the world. */
   frame(): Matrix4 {
     return this.lies.clone();

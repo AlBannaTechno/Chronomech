@@ -21,6 +21,7 @@ import {
   removeFoot,
   rename,
   setDirection,
+  stretchTo,
   teethFor,
   toggleHeld,
   ungroup,
@@ -75,6 +76,7 @@ import { Acts } from './parts/Acts';
 import { ArborDetails, GearDetails, PowerDetails } from './parts/details';
 import { Controls, PartFields } from './parts/fields';
 import { Setting } from './parts/setting';
+import { AddGear } from './Quick';
 import { StrengthBlock, Weakness } from './Strength';
 import { keyOf, madeBy, stepsOf, TOOLS } from './tools';
 
@@ -721,6 +723,13 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
           step={kit.step}
           onChange={(diameter) => change({ diameter })}
         />
+        {ends && (
+          <NumberField
+            {...{ label: 'Length', value: ends.to - ends.from, unit: 'mm', min: kit.step }}
+            step={kit.step * 5}
+            onChange={(length) => edit(stretchTo(design, arbor.id, 'to', ends.from + length))}
+          />
+        )}
         {!arbor.lying && (
           <SelectField
             label="Held by"
@@ -775,7 +784,7 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
                     unit="mm"
                     step={kit.step * 5}
                     max={ends.to}
-                    onChange={(from) => change({ from })}
+                    onChange={(from) => edit(stretchTo(design, arbor.id, 'from', from))}
                   />
                   <NumberField
                     label={arbor.lying ? 'Far end' : 'Upper end'}
@@ -783,7 +792,7 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
                     unit="mm"
                     step={kit.step * 5}
                     min={ends.from}
-                    onChange={(to) => change({ to })}
+                    onChange={(to) => edit(stretchTo(design, arbor.id, 'to', to))}
                   />
                 </>
               )}
@@ -796,7 +805,6 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
       </Block>
       <ArborDetails design={design} id={arbor.id} />
       <Block title="On this arbor">
-        {carried.length === 0 && <p className="none">Nothing yet. Pick a gear above and click this arbor.</p>}
         <ul className="links">
           {carried.map((p) => (
             <li key={p.id}>
@@ -806,6 +814,7 @@ function ArborPanel({ design, arbor }: { design: Design; arbor: Arbor }) {
             </li>
           ))}
         </ul>
+        <AddGear arborId={arbor.id} />
       </Block>
       <Actions design={design} ids={[arbor.id]} />
     </>

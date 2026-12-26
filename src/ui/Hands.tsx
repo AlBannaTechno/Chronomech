@@ -8,6 +8,7 @@ import type { Viewport } from '../scene/Viewport';
 import { analyse } from '../state/analysis';
 import { type Tool, useShown, useStore } from '../state/store';
 import { Dimension, millimetres } from './Dimension';
+import { useGrips } from './Grips';
 import './hands.css';
 import { Icon } from './Icon';
 import {
@@ -28,6 +29,7 @@ import {
 } from './moving';
 import { Chooser, NEAR, STOP, several, tip } from './Plan';
 import { type Click, type Coming, comingAt, type Found, loadOf, placeAt, seekAt } from './place';
+import { useHand } from './Quick';
 
 type Spot = { clientX: number; clientY: number };
 type Gesture =
@@ -126,6 +128,23 @@ export function useHands(viewport: Viewport | null) {
     return grips.move && apart(grips.middle, local(e)) < reach ? 'move' : null;
   };
 
+  /** Those that change its size, its length or its place on an arbor. */
+  const sizes = useGrips(
+    viewport && box
+      ? {
+          name: 'model',
+          project: (p) => viewport.project(p),
+          scale: (p) => viewport.scaleAt(p).k,
+          run: (e, { at, way }) => viewport.onLine(e, at, way),
+          local,
+          size: { width: box.width, height: box.height },
+        }
+      : null,
+    grips ? [...(grips.move ? [grips.middle] : []), ...(grips.raise ? [grips.raise] : [])] : [],
+    grips && !grips.outside ? grips.middle : null,
+    gesture?.active === true,
+  );
+
   const go = (g: Gesture | null) => {
     live.current = g;
     setGesture(g);
@@ -145,7 +164,23 @@ export function useHands(viewport: Viewport | null) {
       const from = viewport.onUpright(e, { x: hold[0], y: hold[1] });
       if (from !== null) go({ ...takeUp(design, lead), type: 'raise', start, from, hold, active: false });
     }
-    if (live.current) viewport.canvas.setPointerCapture(e.pointerId);
+    const sized = grip === null && sizes.take(e);
+    if (sized) viewport.hold(true);
+    if (live.current || sized) viewport.canvas.setPointerCapture(e.pointerId);
+  };
+  const letGo = () => {
+    if (live.current) return drop(live.current);
+    if (!sizes.live.current) return viewport?.hold(false);
+    if (sizes.live.current.active) viewport?.keep();
+    sizes.drop();
+    viewport?.hold(false);
+    viewport?.point(null);
+  };
+  const giveUp = () => {
+    sizes.cancel();
+    if (!live.current) return viewport?.hold(false);
+    go(null);
+    set({ draft: null });
   };
 
   const pull = (e: PointerEvent, g: Gesture) => {
@@ -247,6 +282,7 @@ export function useHands(viewport: Viewport | null) {
   const moved = (e: PointerEvent) => {
     const g = live.current;
     if (g) return pull(e, g);
+    if (sizes.live.current) return sizes.move(e);
     if (e.buttons !== 0) return setAt(null);
     const here = { clientX: e.clientX, clientY: e.clientY, free: e.altKey };
     setInside(true);
@@ -258,10 +294,12 @@ export function useHands(viewport: Viewport | null) {
     if (selecting) {
       const grip = gripUnder(e);
       if (grip !== near) setNear(grip);
-      if (grip) set({ hovered: null });
+      const other = grip ? null : sizes.point(e);
+      if (grip) sizes.away();
+      if (grip || other) set({ hovered: null });
       const level = grips?.up && Math.abs(grips.up.x) > Math.abs(grips.up.y);
       viewport?.point(
-        grip === 'move' ? 'move' : grip === 'raise' ? (level ? 'ew-resize' : 'ns-resize') : null,
+        grip === 'move' ? 'move' : grip === 'raise' ? (level ? 'ew-resize' : 'ns-resize') : other,
       );
       return;
     }
@@ -273,6 +311,7 @@ export function useHands(viewport: Viewport | null) {
     if (selecting) {
       // On a handle a click means what lies under it, if anything does.
       const grip = gripUnder(e);
+      if (!grip && sizes.under(e, e.pointerType === 'touch')) return true;
       return grip === 'raise' || (grip === 'move' && !viewport?.hit(e));
     }
     const no = IN_PLAN[tool];
@@ -289,35 +328,32 @@ export function useHands(viewport: Viewport | null) {
   const openMenu = ({ found, level: z }: Aim, e: Spot) =>
     setMenu(found.target && { ...found.target, clientX: e.clientX, clientY: e.clientY, level: z });
 
-  const act = useRef({ take, moved, drop, click, go });
-  act.current = { take, moved, drop, click, go };
+  const act = useRef({ take, moved, letGo, giveUp, click, go });
+  act.current = { take, moved, letGo, giveUp, click, go };
   useEffect(() => {
     if (!viewport) return;
     const { canvas } = viewport;
     const stop = new AbortController();
     const { signal } = stop;
     // Before the controls of the camera get it.
-    canvas.parentElement?.addEventListener('pointerdown', (e) => act.current.take(e), {
-      signal,
-      capture: true,
-    });
-    canvas.addEventListener('pointermove', (e) => act.current.moved(e), { signal });
-    canvas.addEventListener('pointerup', () => live.current && act.current.drop(live.current), { signal });
-    canvas.addEventListener(
-      'pointercancel',
-      () => {
-        if (!live.current) return;
-        act.current.go(null);
-        useStore.getState().set({ draft: null });
+    canvas.parentElement?.addEventListener(
+      'pointerdown',
+      (e) => {
+        useHand.setState({ at: 'model' });
+        act.current.take(e);
       },
-      { signal },
+      { signal, capture: true },
     );
+    canvas.addEventListener('pointermove', (e) => act.current.moved(e), { signal });
+    canvas.addEventListener('pointerup', () => act.current.letGo(), { signal });
+    canvas.addEventListener('pointercancel', () => act.current.giveUp(), { signal });
     canvas.addEventListener(
       'pointerleave',
       (e) => {
         const to = e.relatedTarget;
         if (live.current) return;
         setInside(false);
+        sizes.away();
         setAt(null);
         if (!(to instanceof Element && to.closest('.chooser'))) setMenu(null);
       },
@@ -396,7 +432,8 @@ export function useHands(viewport: Viewport | null) {
       const does = tip(tool, design, spot, null, none, target?.name, false, start);
       return `${does.replace(/\.$/, '')}. A drag turns the view.`;
     }
-    return grips && lead ? sayHandles(design, lead, grips, selection.length > 1) : null;
+    if (sizes.pulling) return 'Let go where you want it. Escape puts it back.';
+    return grips && lead ? sayHandles(design, lead, grips, selection.length > 1, sizes.any) : null;
   };
 
   const ink = (
@@ -416,7 +453,8 @@ export function useHands(viewport: Viewport | null) {
           />
         )}
         {start && at && <Link a={anchor(viewport, design, start.id, flipped)} b={local(at)} />}
-        {grips && !grips.outside && (
+        {sizes.ink}
+        {grips && !grips.outside && !sizes.pulling && (
           <Grips
             {...grips}
             // While one is held the other one only would be in the way.
@@ -426,6 +464,7 @@ export function useHands(viewport: Viewport | null) {
           />
         )}
       </svg>
+      {sizes.over}
       {menu && box && (
         <Chooser
           {...{ menu, wish, setWish }}
@@ -477,14 +516,15 @@ function sayHandles(
     outside: boolean;
   },
   many: boolean,
+  sized: boolean,
 ): string {
   const { can, move, raise, fixed, outside } = grips;
   if (outside) return `${nameOf(design, lead)} is outside the picture. Press C to bring it to the middle.`;
-  const rest = 'Anywhere else a drag turns the view.';
+  const rest = sized ? 'Click a handle to type its number.' : 'Anywhere else a drag turns the view.';
   if (fixed && !raise) return `${nameOf(design, lead)} is locked, so it stays where it is.`;
   const both = move && raise;
   const does = both
-    ? 'Drag a handle to move or lift it.'
+    ? `Drag a handle to move${sized ? ', lift or resize' : ' or lift'} it.`
     : move
       ? `Drag the handle to move ${many ? 'them' : 'it'}.`
       : raise

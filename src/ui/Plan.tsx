@@ -26,9 +26,11 @@ import {
   KITS,
   nameOf,
   type Point,
+  partsOn,
   reach,
 } from '../engine/design';
 import { boundsOf, lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
+import { handlesOf } from '../engine/handles';
 import { wallsOf } from '../engine/housing';
 import { allDiscs, innerTrains } from '../engine/inner';
 import { plateDistance, roundedHull } from '../engine/outline';
@@ -39,14 +41,27 @@ import { simulation } from '../state/simulation';
 import { type Tool, useShown, useStore } from '../state/store';
 import { Advice } from './Advice';
 import { Dimension, millimetres } from './Dimension';
+import { useGrips } from './Grips';
 import { Icon } from './Icon';
 import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
-import { gridStep, gripAt, isFixed, type Moving, moveTo, sayMove, settleAt, takeHold } from './moving';
+import {
+  gridStep,
+  gripAt,
+  holdOf,
+  isFixed,
+  leadOf,
+  type Moving,
+  moveTo,
+  sayMove,
+  settleAt,
+  takeHold,
+} from './moving';
 import { Painter } from './painter';
 import { niceStep, type Pane, usePane } from './pane';
 import { CogInk } from './parts/inner';
 import { frontOf } from './parts/works';
 import { adderOf, drawnPlate, loadOf, placeAt, seekAt } from './place';
+import { useHand } from './Quick';
 
 type Gesture =
   | { type: 'pan'; x: number; y: number }
@@ -230,8 +245,30 @@ export function Plan({ children }: { children?: ReactNode }) {
   const bridged = tool === 'select' && only?.role === 'bridge' ? only : null;
   const feet = bridged ? bridgePoints(design, bridged).filter((f) => !f.staff) : [];
 
+  const middle =
+    tool === 'select' ? holdOf(design, analysis.staffs, leadOf(design, selection) ?? '', flipped) : null;
+  /** Handles for the size and length of what is selected. What it needs to be moved is the thing itself. */
+  const sizes = useGrips(
+    {
+      name: 'plan',
+      project: ([x, y]) => project({ x, y }),
+      scale: () => eye.k,
+      run: (e, { at, way }) => {
+        const p = locate(e);
+        return (p.x - at[0]) * way[0] + (p.y - at[1]) * way[1];
+      },
+      local: (e) => project(locate(e)),
+      size,
+    },
+    [],
+    middle && project({ x: middle[0], y: middle[1] }),
+    gesture !== null,
+  );
+  const [resize, setResize] = useState<string | null>(null);
+
   const down = (e: PointerEvent<SVGSVGElement>) => {
     const p = locate(e);
+    useHand.setState({ at: 'plan' });
     if (e.button === 1 || e.button === 2 || space) {
       e.currentTarget.setPointerCapture(e.pointerId);
       setGesture({ type: 'pan', x: e.clientX, y: e.clientY });
@@ -245,6 +282,7 @@ export function Plan({ children }: { children?: ReactNode }) {
       return;
     }
     if (tool !== 'select') return;
+    if (sizes.take(e)) return;
     const foot = feet.find((f) => distance(f, p) * eye.k < 9);
     if (foot && bridged) return setGesture({ type: 'foot', plateId: bridged.id, index: foot.index });
     const hits = under(p);
@@ -262,6 +300,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const p = locate(e);
     setAt(p);
+    if (sizes.live.current) return sizes.move(e);
     setFree(e.altKey);
     // A message goes away once the pointer has moved on.
     if (notice && !gesture) noted.current ??= p;
@@ -276,7 +315,9 @@ export function Plan({ children }: { children?: ReactNode }) {
         setWish(null);
       }
       if (tool === 'select' && e.buttons === 0) {
-        const [hit] = under(p);
+        const grip = sizes.point(e);
+        if (grip !== resize) setResize(grip);
+        const [hit] = grip ? [] : under(p);
         if ((hit ?? null) !== hovered) set({ hovered: hit ?? null });
       }
       return;
@@ -299,6 +340,12 @@ export function Plan({ children }: { children?: ReactNode }) {
         if (own.locked.includes(id)) set({ notice: `${nameOf(own, id)} is locked.` });
         return;
       }
+      // One of several on a lying arbor slides along it. Pulled aside, it takes the arbor along.
+      if (!gesture.active && slides(own, gesture, p)) {
+        set({ selection: gesture.ids });
+        const slide = handlesOf(own, gesture.ids[0] as string).find((h) => h.what === 'slide');
+        if (slide?.spots[0] && sizes.hold(slide, slide.spots[0], e, gesture.from)) return setGesture(null);
+      }
       const { draft, spot } = moveTo(own, gesture, p, grip, settle);
       set({ draft });
       setGesture({ ...gesture, active: true, spot });
@@ -308,6 +355,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   const up = (e: PointerEvent<SVGSVGElement>) => {
     const p = locate(e);
     const g = gesture;
+    if (sizes.live.current) return sizes.drop();
     setGesture(null);
     if (g?.type === 'pan') return;
     if (e.button !== 0) return;
@@ -384,9 +432,7 @@ export function Plan({ children }: { children?: ReactNode }) {
     gesture?.type === 'pan' || space
       ? 'grab'
       : tool === 'select'
-        ? hovered
-          ? 'move'
-          : 'default'
+        ? (resize ?? (hovered ? 'move' : 'default'))
         : 'crosshair';
   const state = (id: string) =>
     [
@@ -413,6 +459,7 @@ export function Plan({ children }: { children?: ReactNode }) {
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={() => {
+          sizes.cancel();
           setGesture(null);
           set({ draft: null });
         }}
@@ -511,8 +558,10 @@ export function Plan({ children }: { children?: ReactNode }) {
             text={millimetres(distance(span[0], span[1] ?? settle(at as Point)))}
           />
         )}
+        {sizes.ink}
         <Rulers pane={pane} mirror={flipped} at={at} />
       </svg>
+      {sizes.over}
       {children}
       {menu && (
         <Chooser
@@ -550,7 +599,7 @@ export function Plan({ children }: { children?: ReactNode }) {
         <p
           className="hint"
           role="status"
-          data-idle={tool === 'select' && !notice && !gesture && bridged === null}
+          data-idle={tool === 'select' && !notice && !gesture && !sizes.pulling && bridged === null}
         >
           {notice ?? tip(tool, design, ghost, gesture, bridge, target?.name, bridged !== null, start)}
         </p>
@@ -573,6 +622,16 @@ export function Plan({ children }: { children?: ReactNode }) {
       )}
     </div>
   );
+}
+
+/** Whether a drag of a single part goes along the lying arbor that it shares with others. */
+function slides(design: Design, { ids, from }: Moving, to: Point): boolean {
+  const part = ids.length === 1 ? design.parts.find((p) => p.id === ids[0]) : undefined;
+  const arbor = design.arbors.find((a) => a.id === part?.arborId);
+  if (!part || !arbor?.lying || partsOn(design, arbor.id).length < 2) return false;
+  const t = (arbor.lying.angle * Math.PI) / 180;
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  return Math.abs(dx * Math.cos(t) + dy * Math.sin(t)) > Math.abs(dy * Math.cos(t) - dx * Math.sin(t));
 }
 
 /** How far the pointer can go from a list of arbors before it closes, in pixels. */
@@ -676,7 +735,7 @@ export function tip(
       if (bridged) return 'Drag a foot of the bridge to move it. The panel lists the arbors it holds.';
       return design.plates.length + design.arbors.length === 0
         ? 'The drawing is empty. Start with any piece you like.'
-        : 'Click to select, drag to move. Drag over an empty spot to select several.';
+        : 'Click to select, drag to move. Drag a handle to resize, or click it to type a number.';
     case 'plate':
       return 'Press in the middle of the plate and drag to its edge. A click gives the usual size.';
     case 'rect':

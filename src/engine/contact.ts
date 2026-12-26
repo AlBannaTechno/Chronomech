@@ -207,5 +207,7 @@ export function contactsOf(design: Design): Contact[] {
       if (contact) found.push(contact);
     }
   });
-  return found;
+  // Gears that run already only pass each other by chance, however well they would fit.
+  const run = new Set(found.flatMap((c) => (c.fault ? [] : [c.a.id, c.b.id])));
+  return found.filter((c) => c.fault?.kind !== 'height' || !run.has(c.a.id) || !run.has(c.b.id));
 }

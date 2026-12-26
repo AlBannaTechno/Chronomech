@@ -1,4 +1,4 @@
-import { addArbor, addPlate, lyingSpan, makeRoom, pillarsOf, settleOutside } from './compose';
+import { addArbor, addPlate, lyingSpan, makeRoom, pillarsOf, reachAround, settleOutside } from './compose';
 import {
   type Arbor,
   type Design,
@@ -62,6 +62,13 @@ export function lies(design: Design, arbor: Arbor, base: Plate): boolean {
   return spots.length >= 2;
 }
 
+/** How many of the two blocks under a lying arbor stand beside the plate. */
+const blocksOff = (design: Design, arbor: Arbor, base: Plate) =>
+  blocksOf(design, arbor).filter((at) => {
+    const [x, y] = along(axisOf(arbor), at);
+    return plateDistance(base, { x, y }) > 0;
+  }).length;
+
 /** Plates above the main one that no pillar and no wall carries. */
 function floating(design: Design): Plate[] {
   const base = mainPlate(design);
@@ -122,7 +129,7 @@ function widened(plate: Plate, spots: Spot[], grid: number): Plate {
 }
 
 /** Whether a plate lies right over another one of the same size, as the two plates of a clock do. */
-function twins(a: Plate, b: Plate): boolean {
+export function twins(a: Plate, b: Plate): boolean {
   if (b.role !== 'plate' || Math.hypot(a.x - b.x, a.y - b.y) > 1e-3) return false;
   const size = ({ shape }: Plate) =>
     shape.type === 'round' ? [shape.radius] : shape.type === 'rect' ? [shape.width, shape.height] : [];
@@ -217,8 +224,10 @@ export function putUnder(design: Design, ids: Set<string>): Design {
  * comes with the first part, and grows with the design. Something that lost its plate stays as it is, because
  * then the plate was what somebody wanted to change.
  */
-export function grounded(before: Design, after: Design): Design {
-  if (before === after || (before.arbors === after.arbors && before.parts === after.parts)) return after;
+export function grounded(before: Design, changed: Design): Design {
+  if (before === changed || (before.arbors === changed.arbors && before.parts === changed.parts))
+    return changed;
+  const after = reachAround(before, changed);
   const base = mainPlate(after);
   if (base && after.locked.includes(base.id)) return after;
   const { arbors } = supportOf(after);
@@ -235,7 +244,17 @@ export function grounded(before: Design, after: Design): Design {
   const lay = new Map(before.arbors.map((a) => [a.id, a]));
   for (const a of after.arbors) {
     const was = lay.get(a.id);
-    if (a.lying && arbors.has(a.id) && !(was && sameSpot(was, a) && was.lying === a.lying)) reached.add(a.id);
+    if (!a.lying) continue;
+    if (arbors.has(a.id) && !(was && sameSpot(was, a) && was.lying === a.lying)) reached.add(a.id);
+    // One that was stretched takes its block along, which must not stand beside the plate.
+    const longer = was && (was.from !== a.from || was.to !== a.to);
+    if (
+      was?.lying &&
+      longer &&
+      base &&
+      blocksOff(after, a, base) > blocksOff(before, was, mainPlate(before) ?? base)
+    )
+      reached.add(a.id);
   }
   return reached.size === 0 ? after : putUnder(after, reached);
 }
