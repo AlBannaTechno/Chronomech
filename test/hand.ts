@@ -12,15 +12,17 @@ import {
   type Made,
   NEW_ARBOR,
   placeGear,
+  remove,
   setDirection,
   updateArbor,
   updatePart,
 } from '../src/engine/compose';
 import { arborOf, type Design, emptyDesign, isGear, type Kind, type Part } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
-import { staffsOf } from '../src/engine/frame';
+import { mainPlate, staffsOf } from '../src/engine/frame';
 import { fillIn, specOf } from '../src/engine/parts';
 import { reviewOf } from '../src/engine/review';
+import { grounded, withFloor } from '../src/engine/support';
 import { gearTarget, targetsAt } from '../src/engine/target';
 import { Train } from '../src/engine/train';
 import type { Tool } from '../src/state/store';
@@ -45,9 +47,18 @@ export class Hand {
     return { x: Math.round(x * this.k) / this.k, y: Math.round(y * this.k) / this.k };
   }
   private take(made: Made) {
-    this.design = made.design;
+    this.design = grounded(this.design, made.design);
     this.selected = made.id;
     return made.id;
+  }
+  /** The first thing that is placed comes with a plate, as in `placeAt`. */
+  private floor(x: number, y: number) {
+    this.design = withFloor(this.design, { x, y });
+  }
+  /** Deletes the plate that came with the first part, to draw another one. */
+  unplate() {
+    const base = mainPlate(this.design);
+    if (base) this.design = remove(this.design, [base.id]);
   }
   private get grip() {
     return { reach: 14 / this.k, grid: this.grid };
@@ -62,6 +73,7 @@ export class Hand {
 
   /** The gear tool, with what is set in its panel. */
   gear(patch: Partial<GearSettings> & { teeth: number }, x: number, y: number) {
+    this.floor(x, y);
     const base = gearSettings(this.design, patch.type ?? 'spur');
     const { type, teeth, module } = { ...base, ...patch };
     const usual = {
@@ -97,6 +109,7 @@ export class Hand {
   tool(name: Tool, x: number, y: number) {
     const tool = adderOf(name);
     if (!tool) throw new Error(`No tool "${name}"`);
+    this.floor(x, y);
     const target = targetsAt(this.design, tool.load, this.pixel(x, y), this.grip.reach, this.selected);
     if (target?.choices[0]) return this.take(tool.add(this.design, target.choices[0].id));
     const made = addArbor(this.design, { x, y });
@@ -105,6 +118,7 @@ export class Hand {
 
   /** The arbor tool. */
   arbor(x: number, y: number) {
+    this.floor(x, y);
     return this.take(addArbor(this.design, this.pixel(x, y)));
   }
   /** The panel of an arbor: lying flat, in a direction and at a height. */
@@ -114,7 +128,7 @@ export class Hand {
   }
   /** The X and Y fields of an arbor. */
   move(arborId: string, x: number, y: number) {
-    this.design = updateArbor(this.design, arborId, { x, y });
+    this.design = grounded(this.design, updateArbor(this.design, arborId, { x, y }));
     return arborId;
   }
   /** Any tool, on an arbor that is clicked in the list or in the section. */
@@ -140,6 +154,7 @@ export class Hand {
     const tool = adderOf(name);
     if (!tool?.join) throw new Error(`"${name}" does not join two arbors`);
     this.selected = undefined;
+    this.floor(...from);
     const pick = ([x, y]: [number, number], first: string | null) => {
       const target = targetsAt(this.design, tool.load, this.pixel(x, y), this.grip.reach, this.selected);
       const found = target?.choices[0]?.id;

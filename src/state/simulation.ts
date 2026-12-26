@@ -8,6 +8,7 @@ import { AT_START, type Now, SET_AT } from '../engine/parts/types';
 import { rotorRatio } from '../engine/parts/winder';
 import { escapementFor, HAND_PERIOD, Regulator, storesOf, storeTurns } from '../engine/regulator';
 import { goneBy, motionWork, settingRates } from '../engine/setting';
+import { supportOf } from '../engine/support';
 import { type Mechanism, Train } from '../engine/train';
 import { awake } from '../scene/awake';
 import { strikeNote, tick } from '../scene/sound';
@@ -18,7 +19,7 @@ import { useStore } from './store';
 
 const TAU = Math.PI * 2;
 export const STEP = 1 / 240;
-/** Without a source, the train is turned by hand: one turn in this many seconds. */
+/** Without a source, the first train is turned by hand: one turn in this many seconds. */
 const BY_HAND = 12;
 /** Turns that fingers give a crown in a second. */
 const FINGERS = 4;
@@ -59,6 +60,8 @@ export class Simulation {
   private rates = new Map<string, number>();
   /** How much faster than usual a train without a source is turned. */
   private byHand = 1;
+  /** A small mechanism that only shows what a tool is for. It needs no frame, and all of it is turned. */
+  private shows = false;
   /** Stopwatches, alarms and striking works, with what they remember. */
   private readonly acts = new Acts((note) => {
     if (this === simulation && !this.held && useStore.getState().sound)
@@ -246,7 +249,7 @@ export class Simulation {
     const left = (id: string) => (fresh ? undefined : this.woundOf(id));
     this.design = design;
     // A train of its own, because running it writes to it.
-    const train = new Train(design);
+    const train = new Train(design, this.shows ? undefined : supportOf(design).arbors);
     this.train = train;
     if (before && !fresh) train.adopt(before);
     this.rates = settingRates(design, train);
@@ -272,6 +275,7 @@ export class Simulation {
 
   /** Runs a small design of its own for a moment, for a picture that moves. */
   play(design: Design, dt: number, pace: number) {
+    this.shows = true;
     if (design !== this.design) this.load(design, true);
     this.byHand = pace;
     this.advance(dt, pace);
@@ -342,9 +346,13 @@ export class Simulation {
         tick(c.deadbeat, beat % 2 === 0);
       c.beat = beat;
     }
-    const others = train.mechanisms.filter((m) => !m.locked && !clocks.some((c) => c.mechanism === m));
+    const others = train.mechanisms.filter(
+      (m) => !m.locked && !m.adrift && !clocks.some((c) => c.mechanism === m),
+    );
     if (train.mechanisms.every((m) => m.sources.length === 0)) {
-      for (const m of others) train.turn(m, (this.byHand * dt * TAU * m.lead) / BY_HAND);
+      // A hand turns one gear, and nothing that is not joined to it.
+      for (const m of others.filter((o) => this.shows || o.root === train.root))
+        train.turn(m, (this.byHand * dt * TAU * m.lead) / BY_HAND);
       return;
     }
     this.debt += dt;

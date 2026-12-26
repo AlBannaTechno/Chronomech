@@ -12,6 +12,7 @@ import {
 import { staffsOf } from '../frame';
 import { reviewOf } from '../review';
 import { DAYS, hoursPerDay, strengthFor, WANTED_YEARS } from '../strength';
+import { grounded } from '../support';
 import { Train } from '../train';
 import { seatIn } from './bearing';
 import { lasting, ownerOf, type Weak } from './life';
@@ -162,7 +163,7 @@ export function remediesFor(design: Design, train: Train, weak: Weak): Remedy[] 
       .flatMap((i) => i.parts),
   );
   const weigh = ({ say, make }: Try): Remedy | null => {
-    const next = make();
+    const next = grounded(design, make());
     const after = new Train(next);
     if (after.conflicts.length > train.conflicts.length) return null;
     const now = lives(next, after);

@@ -27,6 +27,8 @@ const EVER = 1e9;
 /** The most that a crank turns in one step, rad. */
 const SMALL_TURN = 0.03;
 const STEEL = 7850;
+/** How long something heavy runs on once a clutch has let it go, until it has a third of its speed, seconds. */
+const RUNS_ON = 3;
 const mod = (x: number, n: number) => ((x % n) + n) % n;
 
 /** What makes one body turn another, on the way from the source. */
@@ -79,6 +81,8 @@ export interface Mechanism {
   lead: 1 | -1;
   /** Cannot turn, because two ways through it ask for different speeds. */
   locked: boolean;
+  /** Hangs in the air, with nothing that holds its arbors. It can neither turn nor be turned. */
+  adrift: boolean;
   /** Ways it can move. One for a plain train, two behind an open differential. */
   freedom: number;
   dynamics: Dynamics;
@@ -180,7 +184,14 @@ export class Train {
   /** What moves inside of parts, by their ids. */
   private readonly inside = new Map<string, object>();
 
-  constructor(readonly design: Design) {
+  /**
+   * `adrift` are arbors that nothing holds. Teeth cannot push against them, and what drives them only turns
+   * itself around, so they are left out. Whoever only asks what is joined to what leaves them away.
+   */
+  constructor(
+    readonly design: Design,
+    readonly adrift: ReadonlySet<string> = new Set(),
+  ) {
     this.contacts = contactsOf(design);
     const loose = design.parts.filter((p) => isGear(p) && bodyOf(p) !== p.arborId);
     for (const { id, arbor } of [
@@ -207,7 +218,7 @@ export class Train {
     this.joints = [
       ...this.contacts.filter((c) => !c.fault).map(meshOf),
       ...design.parts.flatMap((p) => specOf(p).joints?.(p, design) ?? []),
-    ];
+    ].filter((j) => !j.terms.some((t) => this.isAdrift(t.body)));
     this.root = this.connect();
   }
 
@@ -215,6 +226,11 @@ export class Train {
     const node = this.nodes.get(id);
     if (!node) throw new Error(`Unknown body "${id}"`);
     return node;
+  }
+
+  /** Whether nothing holds the arbor of a body. */
+  isAdrift(body: string): boolean {
+    return this.adrift.size > 0 && this.adrift.has(this.node(body).arbor.id);
   }
 
   /** The body that a part turns with. */
@@ -278,7 +294,7 @@ export class Train {
 
   private connect(): Node | null {
     const { design } = this;
-    const sources = design.parts.filter(isSource);
+    const sources = design.parts.filter(isSource).filter((s) => !this.isAdrift(s.arborId));
     const gears = design.parts.filter(isGear);
     // A worm that locks can only be the one that drives.
     const worms = this.joints.filter((j) => j.backward !== undefined && j.backward <= 0);
@@ -294,7 +310,7 @@ export class Train {
     for (const start of starts) {
       if (this.home.has(start)) continue;
       const made = this.gather(this.node(start), sources);
-      if (sources.length === 0 || made.sources.length > 0) root ??= made.root;
+      if (!made.adrift && (sources.length === 0 || made.sources.length > 0)) root ??= made.root;
     }
     return root;
   }
@@ -406,7 +422,16 @@ export class Train {
       (motions[0]?.length ?? 0) === 0 ||
       this.conflicts.some((c) => members.has(c.from.id));
     const made: Mechanism = {
-      ...{ root, nodes, sources: own, locked, lead: 1, freedom: motions[0]?.length ?? 0, efforts: [] },
+      ...{
+        root,
+        nodes,
+        sources: own,
+        locked,
+        adrift: this.isAdrift(root.id),
+        lead: 1,
+        freedom: motions[0]?.length ?? 0,
+        efforts: [],
+      },
       turned: new Map(clusters.map((_, i) => [i, 0])),
       dynamics: new Dynamics(
         nodes.map((n) => n.id),
@@ -432,6 +457,14 @@ export class Train {
         this.own(governor.id, atRest),
         (id) => this.way(id),
         (id) => this.ratio(id),
+      );
+    // Nothing keeps it going, so its bearings slow it down.
+    if (own.length === 0)
+      made.efforts.push(
+        ...nodes.map(({ id, inertia }): Effort => {
+          const slope = -inertia / RUNS_ON;
+          return { terms: [{ body: id, k: 1 }], at: (speed) => [slope * speed, slope] };
+        }),
       );
     return made;
   }
@@ -624,7 +657,7 @@ export class Train {
 
   /** Lets the sources and loads of a mechanism act for `dt` seconds. `pace` only slows down what is seen. */
   step(m: Mechanism, dt: number, pace = 1) {
-    if (m.locked) return;
+    if (m.locked || m.adrift) return;
     if (varies(m)) return this.follow(m, dt * pace);
     const flow = m.dynamics.step(dt, m.efforts, (e) => {
       const [first] = e.terms;
@@ -727,6 +760,12 @@ export class Train {
     return node ? node.phase + this.turned(id) - node.before : 0;
   }
 
+  /** Whether something drives it, or would once every clutch and shifter takes hold. */
+  private canBeDriven(m: Mechanism): boolean {
+    const drives = this.design.parts.filter(isSource).filter((s) => !this.isAdrift(s.arborId));
+    return m.sources.length > 0 || drives.some((s) => this.couldReach(s.arborId, m.root.id));
+  }
+
   /** Goes on from where another version of the design stood, with the momentum it had. */
   adopt(before: Train) {
     for (const [id, now] of this.inside) Object.assign(now, before.inside.get(id));
@@ -740,6 +779,8 @@ export class Train {
         n.before = before.turned(was(n.id)) - (m.turned.get(n.cluster) as number) * n.share;
       }
       this.align(m);
+      // A gear that was taken out of its train by hand was held by that hand. It does not spin on by itself.
+      if (m.adrift || !this.canBeDriven(m)) continue;
       m.dynamics.join(new Map(m.nodes.map((n) => [n.id, before.speedOf(was(n.id))])));
     }
   }

@@ -320,8 +320,14 @@ function Run() {
         type="button"
         className="main"
         data-tour="run"
-        disabled={!train.root || train.conflicts.length > 0}
-        title={train.conflicts.length > 0 ? 'The train locks. See the check on the right.' : undefined}
+        disabled={!running && (!train.root || train.conflicts.length > 0)}
+        title={
+          train.conflicts.length > 0
+            ? 'The train locks. See the check on the right.'
+            : !train.root && train.adrift.size > 0
+              ? 'Nothing holds the parts yet. See the note on the drawing.'
+              : undefined
+        }
         onClick={() => set({ running: !running })}
       >
         <Icon name={running ? 'pause' : 'play'} /> {running ? 'Stop' : 'Run'}

@@ -4,12 +4,16 @@ import { emptyDesign, KITS, type Kind } from '../src/engine/design';
 import { findMovements, findTrains } from '../src/engine/finder';
 import { layTrain } from '../src/engine/layTrain';
 import { reviewOf } from '../src/engine/review';
+import { grounded } from '../src/engine/support';
 import { Train } from '../src/engine/train';
 
-const errors = (design: ReturnType<typeof emptyDesign>) =>
-  reviewOf(design, new Train(design))
+/** Mistakes once it is taken over, which puts the main plate under it. */
+const errors = (drawn: ReturnType<typeof emptyDesign>) => {
+  const design = grounded(emptyDesign(drawn.kind), drawn);
+  return reviewOf(design, new Train(design))
     .filter((i) => i.level === 'error')
     .map((i) => i.text);
+};
 
 describe('putting a found train on the drawing', () => {
   it.each(['watch', 'clock', 'machine', 'large'] as Kind[])('works on an empty %s', (kind) => {

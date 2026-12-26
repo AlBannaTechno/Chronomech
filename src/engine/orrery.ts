@@ -18,6 +18,7 @@ import type { MotorPart } from './parts/motor';
 import { arranged, measureOf, type PlanetPart } from './parts/planet';
 import { sizeOf, tidy } from './parts/size';
 import { reviewOf } from './review';
+import { grounded } from './support';
 import { Train } from './train';
 
 /** Two gears that fit between two arbors where they stand. */
@@ -438,7 +439,7 @@ export function cutGears(given: Design): Made | null {
     next = putPair(next, start, end, fit, [`${word} drive`, `${word} wheel`]);
   }
   const first = plan.find((c) => c.arm)?.arm as PlanetPart;
-  next = arranged(next, first.arborId);
+  next = grounded(design, arranged(next, first.arborId));
   const faults = (d: Design) => reviewOf(d, new Train(d)).filter((i) => i.level === 'error').length;
   return faults(next) > faults(design) ? null : { design: next, id: first.id };
 }

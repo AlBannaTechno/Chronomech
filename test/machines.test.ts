@@ -36,6 +36,7 @@ import {
   YEAR,
 } from '../src/engine/parts/planet';
 import { reviewOf } from '../src/engine/review';
+import { grounded } from '../src/engine/support';
 import { Train } from '../src/engine/train';
 
 const RPM = 30 / Math.PI;
@@ -50,7 +51,7 @@ function shaft(kinds: (keyof typeof PARTS)[], pose: Design['pose'] = 'upright') 
   const made = addArbor({ ...emptyDesign('machine'), pose }, { x: 0, y: 0 });
   let { design } = made;
   for (const kind of kinds) design = PARTS[kind].add?.(design, made.id).design ?? design;
-  return { design, id: made.id };
+  return { design: grounded(emptyDesign('machine'), design), id: made.id };
 }
 /** Lets a mechanism run for some seconds, and hands out what it does after each of them. */
 function run(train: Train, arborId: string, seconds: number, each?: (second: number) => void) {
@@ -421,7 +422,7 @@ describe('what these parts are made of', () => {
 it('says the same speed in the end as the one it runs at, with a governor on a motor that is barely strong enough', () => {
   const { design, id } = shaft(['motor', 'brake', 'governor']);
   const train = new Train(design);
-  expect(texts(design)).toEqual([]);
+  expect(texts(design)).toEqual([expect.stringContaining('is held only by Main plate')]);
   const steady = Math.abs(train.steadyOf(id));
   run(train, id, 30);
   expect(Math.abs(train.speedOf(id)) * RPM).toBeCloseTo(steady, -1);

@@ -5,6 +5,7 @@ import { EXAMPLES } from '../src/engine/examples';
 import { adviceFor, stillParts } from '../src/engine/join';
 import { PARTS } from '../src/engine/parts';
 import { reviewOf } from '../src/engine/review';
+import { grounded } from '../src/engine/support';
 import { Train } from '../src/engine/train';
 
 const advice = (design: Design) => adviceFor(design, new Train(design));
@@ -12,16 +13,19 @@ const errors = (design: Design) => reviewOf(design, new Train(design)).filter((i
 const put = (design: Design, kind: 'motor' | 'brake' | 'spring' | 'weight', x: number, y: number): Design => {
   const made = addArbor(design, { x, y });
   const { add } = PARTS[kind];
-  return add ? add(made.design, made.id).design : design;
+  return add ? grounded(design, add(made.design, made.id).design) : design;
 };
 const gear = (design: Design, x: number, y: number, teeth = 60, type: GearType = 'spur'): Design => {
   const settings = { ...gearSettings(design, type), ...(type === 'worm' ? {} : { teeth }) };
-  return placeGear(design, gearSpot(design, settings, { x, y }, { reach: 5, grid: 10 })).design;
+  return grounded(
+    design,
+    placeGear(design, gearSpot(design, settings, { x, y }, { reach: 5, grid: 10 })).design,
+  );
 };
 const fix = (design: Design): Design => {
   const made = advice(design)?.fix?.make();
   expect(made, advice(design)?.title).toBeTruthy();
-  return (made as Made).design;
+  return grounded(design, (made as Made).design);
 };
 /** Everything that turns, by its name. */
 const turning = (design: Design) => {

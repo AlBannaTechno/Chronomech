@@ -82,7 +82,9 @@ export function changeBetween(before: Design, after: Design): Change {
   );
   if (renamed) return once(`Renamed ${renamed.was.name} to ${renamed.now.name}`);
 
-  const set = settings([...parts.changed, ...plates.changed, ...arbors.changed]);
+  // A plate that grew to stay under something that was moved is not worth a word either.
+  const shifted = arbors.changed.some((c) => c.was.x !== c.now.x || c.was.y !== c.now.y);
+  const set = settings([...parts.changed, ...(shifted ? [] : plates.changed), ...arbors.changed]);
   if (set) return set;
 
   const seat = parts.changed.find((c) => c.was.arborId !== c.now.arborId);
@@ -95,7 +97,9 @@ export function changeBetween(before: Design, after: Design): Change {
   if (laid) return once(`${laid.now.lying ? 'Laid down' : 'Stood up'} ${carried(after, laid.now)}`);
 
   const moved = arbors.changed.filter((c) => c.was.x !== c.now.x || c.was.y !== c.now.y);
-  const slid = plates.changed.filter((c) => c.was.x !== c.now.x || c.was.y !== c.now.y);
+  const slid = plates.changed
+    .filter((c) => same(c.was.shape, c.now.shape))
+    .filter((c) => c.was.x !== c.now.x || c.was.y !== c.now.y);
   if (moved.length + slid.length > 0) {
     const names = [...moved.map((c) => carried(after, c.now)), ...slid.map((c) => c.now.name)];
     return { text: `Moved ${several(names)}`, key: `move ${names.join()}` };

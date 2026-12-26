@@ -110,6 +110,7 @@ describe('the pillar drill by hand', () => {
     h.type(belt, { radius: 24, outRadius: 60 });
     h.type(belt, { steps: 4 });
     h.type(h.tool('brake', 100, 0), { torque: 1 });
+    h.unplate();
     h.rect(380, 180);
     h.rect(380, 180);
     same(h, 'drill');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { updateArbor } from '../src/engine/compose';
+import { updateArbor, updatePlate } from '../src/engine/compose';
+import type { Plate } from '../src/engine/design';
 import { mainPlate, staffsOf } from '../src/engine/frame';
 
 import { Hand, same } from './hand';
@@ -27,6 +28,7 @@ describe('the planetary gearbox by hand', () => {
     h.selected = undefined;
     h.tool('motor', 0, 0);
     h.type(load, { torque: 4 });
+    h.unplate();
     h.round(90);
     h.round(90);
     same(h, 'planetary');
@@ -182,8 +184,9 @@ describe('the watch by hand', () => {
     const h = new Hand('watch', 25, 0.1);
     const { barrel } = train(h);
     h.selected = undefined;
+    const plate = mainPlate(h.design) as Plate;
+    h.design = updatePlate(h.design, plate.id, { shape: { type: 'round', radius: 15 } });
     h.tool('hands', 0, 0);
-    h.round(15);
     h.selected = undefined;
     const rest = going(h);
     h.tool('escapement', ...h.at(rest.last));

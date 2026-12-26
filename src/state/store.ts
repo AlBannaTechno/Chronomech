@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { type GearSettings, gearSettings } from '../engine/compose';
 import { type Design, emptyDesign, type GearType, type Kind, type Part, type Point } from '../engine/design';
+import { mainPlate } from '../engine/frame';
+import { grounded } from '../engine/support';
 import { freeName, loadCurrent, loadSteps, newId, saveDesign, saveSteps, storeCurrent } from './designs';
 import type { Paint } from './flow';
 import { madeAt, pack, stamp, unpack } from './steps';
@@ -163,9 +165,10 @@ export const useStore = create<State>()((set) => {
     opened: stored !== null,
     notice: null,
     set: (patch) => set('tool' in patch ? { first: null, ...patch } : patch),
-    edit: (design, selection) =>
+    edit: (changed, selection) =>
       set((s) => {
-        if (design === s.design) return { draft: null };
+        if (changed === s.design) return { draft: null };
+        const design = grounded(s.design, changed);
         // An example becomes a design of one's own with its first change.
         const own = design.id
           ? design
@@ -174,7 +177,10 @@ export const useStore = create<State>()((set) => {
               name: freeName(design.name === s.design.name ? `My ${lower(design.name)}` : design.name),
             };
         stamp(own, Date.now());
-        return { ...swap(s, own, [...s.past, s.design].slice(-HISTORY), [], selection), notice: null };
+        return {
+          ...swap(s, own, [...s.past, s.design].slice(-HISTORY), [], selection),
+          notice: sayGround(s.design, own),
+        };
       }),
     open: (design) => {
       keepSteps();
@@ -219,6 +225,17 @@ export const useStore = create<State>()((set) => {
       }),
   };
 });
+
+/** What the frame did by itself to hold a change. */
+function sayGround(before: Design, after: Design): string | null {
+  const [old, now] = [mainPlate(before), mainPlate(after)];
+  const was = new Map(before.arbors.map((a) => [a.id, a]));
+  const moved = after.arbors.some((a) => a.x !== was.get(a.id)?.x || a.y !== was.get(a.id)?.y);
+  if (!now || !moved) return null;
+  if (!old) return `${now.name} came with it, because everything has to stand on something.`;
+  const same = old.id === now.id && old.shape === now.shape;
+  return same ? null : `${now.name} is larger now, so that it still holds everything.`;
+}
 
 /** A history is written down once the hand rests, because a drag or a button that is held makes many steps. */
 const REST = 700;

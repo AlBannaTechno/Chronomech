@@ -12,6 +12,7 @@ import {
 import { type Design, KITS, nameOf, type Part, type Point } from '../engine/design';
 import { type Staff, top } from '../engine/frame';
 import type { Vec3 } from '../engine/space';
+import { grounded } from '../engine/support';
 
 /** The drags that the plan, the section and the 3D view share. Each only knows where its pointer is. */
 
@@ -84,7 +85,9 @@ export function moveTo(
     : { ...settle(wish), mates: [] };
   // Back where it was is no change, whatever the rounding says.
   const [dx, dy] = [spot.x - lead.x, spot.y - lead.y];
-  return { draft: Math.hypot(dx, dy) < 1e-4 ? design : moveBy(design, moved, dx, dy), spot };
+  if (Math.hypot(dx, dy) < 1e-4) return { draft: design, spot };
+  // The main plate reaches as far as what stands on it, so that nothing is pulled out into the air.
+  return { draft: grounded(design, moveBy(design, moved, dx, dy)), spot };
 }
 
 export const sayMove = (design: Design, { mates }: MoveSpot) =>

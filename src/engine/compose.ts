@@ -285,7 +285,7 @@ export function makeRoom(design: Design, ids: string[], before?: Design): Design
 }
 
 /** Puts motors and loads that are in the way of something back on top. */
-function settleOutside(design: Design): Design {
+export function settleOutside(design: Design): Design {
   let next = design;
   // A rotor swings over everything, so it comes last and is in nobody's way.
   const late = (p: Part) => Number(p.kind === 'rotor');
@@ -355,9 +355,16 @@ export function addPlate(
     plate.z = tidy(side === 'down' ? start - plate.thickness : start);
     return put(design);
   }
-  // What was already there stood on the table. Now it stands on the plate.
+  // What was already there stood on the table. Now it stands on the plate, unless it did so on one before.
   if (first) {
-    const made = put(lift(design, plate.thickness));
+    const lows = [
+      ...discsOf(design)
+        .filter((d) => d.high > 0)
+        .map((d) => d.low),
+      ...solidsOf(design).flatMap((s) => (s.lying ? [s.axis.o[2] - Math.max(...s.wide)] : [])),
+    ];
+    const free = Math.min(...lows) >= plate.thickness - 1e-6;
+    const made = put(free ? design : lift(design, plate.thickness));
     // The hands of a watch go to the other side of its plate, once there is one.
     const minute = design.parts.find((p) => p.kind === 'hand' && p.shows === 'minute' && p.faces === 'up');
     if (design.kind === 'watch' && minute)

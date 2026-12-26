@@ -3,6 +3,7 @@ import { type Staff, staffsOf } from '../engine/frame';
 import { type Advice, adviceFor } from '../engine/join';
 import { fullTorques, type Issue, reviewOf } from '../engine/review';
 import { type Strength, strengthFor } from '../engine/strength';
+import { supportOf } from '../engine/support';
 import { Train } from '../engine/train';
 
 export interface Analysis {
@@ -29,7 +30,7 @@ const known = new WeakMap<Design, Analysis>();
 export function analyse(design: Design): Analysis {
   const found = known.get(design);
   if (found) return found;
-  const train = new Train(design);
+  const train = new Train(design, supportOf(design).arbors);
   const issues = reviewOf(design, train);
   const motor = design.parts.find(isEngine);
   const staffs = staffsOf(design);

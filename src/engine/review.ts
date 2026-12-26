@@ -12,9 +12,8 @@ import {
   type Part,
   partsOn,
   sameSpot,
-  sourceOf,
 } from './design';
-import { cover, lyingSpan, mainPlate, overlap, type Staff, solidPlates, staffsOf, top } from './frame';
+import { cover, mainPlate, overlap, type Staff, solidPlates, staffsOf, top } from './frame';
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
 import { wallClashes } from './housing';
 import { allDiscs } from './inner';
@@ -31,9 +30,9 @@ import {
   usualSwing,
 } from './regulator';
 import { cutsPlate, solidsOf } from './solids';
-import { along, axisOf } from './space';
 import { DAYS, hoursPerDay, strengthFor, workOf } from './strength';
 import { happens, ownerOf } from './strong/life';
+import { supportOf } from './support';
 import type { Train } from './train';
 
 /** Something an engineer would mark on the drawing. */
@@ -91,13 +90,18 @@ export function reviewOf(design: Design, train: Train): Issue[] {
 
   bearings(design, say);
 
-  const source = sourceOf(design);
-  const sources = design.parts.filter(isSource);
+  // What hangs in the air does nothing else that is worth a word.
+  const sources = design.parts.filter(isSource).filter((s) => !train.isAdrift(s.arborId));
+  const [source] = sources;
   const gears = design.parts.filter(isGear);
   if (source)
     // A gear that waits for its clutch or shifter is where it should be.
     for (const g of gears)
-      if (train.nodeOf(g).ratio === 0 && !sources.some((s) => train.couldReach(s.arborId, bodyOf(g))))
+      if (
+        train.nodeOf(g).ratio === 0 &&
+        !train.isAdrift(bodyOf(g)) &&
+        !sources.some((s) => train.couldReach(s.arborId, bodyOf(g)))
+      )
         say('warning', `Nothing drives ${g.name}.`, g.id);
 
   for (const g of gears) {
@@ -168,7 +172,7 @@ export function reviewOf(design: Design, train: Train): Issue[] {
     if (h.kind !== 'hand') continue;
     const ratio = train.ratio(h.arborId);
     if (ratio === 0) {
-      if (source) say('warning', `Nothing drives ${h.name}.`, h.id);
+      if (source && !train.isAdrift(h.arborId)) say('warning', `Nothing drives ${h.name}.`, h.id);
       continue;
     }
     if (train.way(h.arborId) * (h.faces === 'up' ? -1 : 1) < 0)
@@ -217,10 +221,22 @@ const SOON = 1;
 
 type Say = (level: Issue['level'], text: string, ...parts: string[]) => void;
 
-/** Arbors that would fall over. */
+/** What would fall down or over. */
 function bearings(design: Design, say: Say) {
-  const plates = solidPlates(design);
-  if (plates.length === 0) return;
+  const air = supportOf(design);
+  const base = mainPlate(design);
+  for (const p of air.plates) say('error', `${p.name} hangs in the air. Nothing carries it.`, p.id);
+  for (const id of air.arbors) {
+    const own = partsOn(design, id);
+    if (own.length === 0) continue;
+    say(
+      'error',
+      `${nameOf(design, id)} hangs in the air${base ? ` beside ${base.name}` : ''}. Nothing holds it.`,
+      id,
+      ...own.map((p) => p.id),
+    );
+  }
+
   const loose: { staff: Staff; by: string }[] = [];
   const done = new Set<string>();
   const staffs = staffsOf(design).filter((s) => !s.empty && s.hold !== 'sleeve');
@@ -229,12 +245,8 @@ function bearings(design: Design, say: Say) {
     // Arbors in line hold each other's ends, so the line needs a plate at each end as a whole.
     const line = staffs.filter((o) => sameSpot(o, s)).sort((a, b) => a.low - b.low);
     for (const o of line) done.add(o.id);
-    const held = line.filter((o) => o.bearings.length > 0);
-    const [first] = held;
-    if (!first) {
-      say('warning', `${s.name} is not held by any plate.`, s.owner);
-      continue;
-    }
+    const first = line.find((o) => o.bearings.length > 0);
+    if (!first) continue;
     const places = new Set(line.flatMap((o) => o.bearings.map((b) => b.id)));
     if (places.size > 1 || line.every((o) => o.hold === 'post')) continue;
     const free = line.find((o) => o.bearings.length === 0) ?? first;
@@ -253,18 +265,6 @@ function bearings(design: Design, say: Say) {
       `${loose.length} arbors are held at one end only: ${loose.map((l) => l.staff.name).join(', ')}. Add bridges or a plate at their other ends.`,
       ...loose.map((l) => l.staff.owner),
     );
-
-  const base = mainPlate(design);
-  for (const a of design.arbors) {
-    if (!a.lying || partsOn(design, a.id).length === 0 || !base) continue;
-    const { from, to } = lyingSpan(design, a);
-    // It stands on two blocks, which need the plate under them.
-    const spots = [0, 0.25, 0.5, 0.75, 1].filter((t) => {
-      const [x, y] = along(axisOf(a), from + (to - from) * t);
-      return plateDistance(base, { x, y }) < 0;
-    });
-    if (spots.length < 2) say('warning', `${a.name} has no plate under it to stand on.`, a.id);
-  }
 }
 
 /** Things that would be in the same place. */

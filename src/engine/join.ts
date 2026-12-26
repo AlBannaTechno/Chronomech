@@ -28,9 +28,11 @@ import {
   partsOn,
   type SourcePart,
 } from './design';
+import { mainPlate } from './frame';
 import { linksOf, PARTS, specOf } from './parts';
 import { reviewOf } from './review';
 import { along, axisOf } from './space';
+import { grounded, holdAll, supportOf } from './support';
 import { Train } from './train';
 
 /** What stands between a drawing and something that turns, in plain words, with a way to put it right. */
@@ -55,7 +57,7 @@ const DRIVES: Record<Kind, 'motor' | 'weight' | 'spring' | 'waterwheel'> = {
 /** A mainspring or weight turns slowly, so a large gear belongs on it. A motor wants a small one. */
 const isSlow = (kind: Part['kind']) => ['spring', 'weight', 'waterwheel', 'crank', 'sails'].includes(kind);
 
-const names = (parts: Part[]) => {
+const names = (parts: { name: string }[]) => {
   const list = parts.map((p) => p.name);
   const last = list.pop();
   if (parts.length > 3) return `${parts.length} parts`;
@@ -76,6 +78,8 @@ export function stillParts(design: Design, train: Train): Part[] {
 
 /** The first thing to say about a design that does not run yet, or null when everything turns. */
 export function adviceFor(design: Design, train: Train): Advice | null {
+  const falls = hanging(design);
+  if (falls) return falls;
   const gears = design.parts.filter(isGear);
   const [source] = design.parts.filter(isSource);
   const [lock] = train.conflicts;
@@ -95,7 +99,7 @@ export function adviceFor(design: Design, train: Train): Advice | null {
     const seat = driveSeat(design, gears, isSlow(kind));
     return {
       ...{ stuck: false, title: `Nothing drives ${gears.length === 1 ? names(gears) : 'the gears'} yet` },
-      text: `A ${what} on the arbor of a gear turns that gear, and every gear that meshes with it.`,
+      text: `A ${what} on the arbor of a gear turns that gear, and every gear that meshes with it. Until then, Run turns only the first gear, by hand.`,
       parts: gears.map((g) => g.id),
       fix: {
         label: `Put a ${what} on ${seat.name}`,
@@ -129,6 +133,38 @@ export function adviceFor(design: Design, train: Train): Advice | null {
     text: 'Where the teeth of two gears touch, the first one turns the other.',
     parts: [gear.id],
     fix: { label: `Add a gear beside ${gear.name}`, make: () => secondGear(design, gear) },
+  };
+}
+
+/** What nothing holds comes first, because it would fall down before it could turn. */
+function hanging(design: Design): Advice | null {
+  const air = supportOf(design);
+  const arbors = [...air.arbors].filter((id) => partsOn(design, id).length > 0);
+  if (arbors.length + air.plates.length === 0) return null;
+  const base = mainPlate(design);
+  const carried = design.parts.filter((p) => arbors.includes(p.arborId));
+  const things = arbors.length > 0 ? carried : air.plates;
+  const one = things.length === 1;
+  return {
+    stuck: true,
+    title: `${names(things)} ${one ? 'hangs' : 'hang'} in the air`,
+    text:
+      arbors.length > 0
+        ? 'Nothing holds it up, so it cannot turn. Every arbor has to stand in a plate or a bridge.'.replace(
+            'it up, so it',
+            one ? 'it up, so it' : 'them up, so they',
+          )
+        : 'A plate or bridge needs the main plate under it, for its pillars to stand on.',
+    parts: things.map((p) => p.id),
+    fix: {
+      label: base
+        ? `Make ${base.name} reach under ${one ? 'it' : 'them'}`
+        : `Put a plate under ${one ? 'it' : 'them'}`,
+      make: () => {
+        const held = holdAll(design);
+        return held && { design: held, id: things[0]?.id ?? '' };
+      },
+    },
   };
 }
 
@@ -182,7 +218,8 @@ function secondGear(design: Design, gear: GearPart): Made | null {
   if (type !== 'bevel') settings.teeth = gear.teeth > 30 || gear.type === 'internal' ? 20 : 60;
   for (const spot of spotsBeside(design, gear, settings)) {
     const made = placeGear(design, spot);
-    if (faults(made.design) <= faults(design)) return made;
+    const held = grounded(design, made.design);
+    if (faults(held) <= faults(design)) return { ...made, design: held };
   }
   return null;
 }
@@ -260,11 +297,12 @@ function first<T, R>(list: T[], make: (one: T) => R | null): R | null {
 function joinOne(design: Design, train: Train, part: Part): Made | null {
   if (isLocked(design, part.arborId)) return null;
   const least = faults(design);
-  const good = (made: Design | null): Made | null => {
-    if (!made) return null;
+  const good = (moved: Design | null): Made | null => {
+    if (!moved) return null;
+    const made = grounded(design, moved);
     const now = new Train(made);
-    const moved = made.parts.find((p) => p.id === part.id);
-    if (!moved || now.nodeOf(moved).ratio === 0) return null;
+    const own = made.parts.find((p) => p.id === part.id);
+    if (!own || now.nodeOf(own).ratio === 0) return null;
     return faults(made) <= least ? { design: made, id: part.id } : null;
   };
   const group = linkedTo(design, part.arborId);

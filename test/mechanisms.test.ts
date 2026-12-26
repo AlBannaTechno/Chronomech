@@ -7,6 +7,7 @@ import { type Member, type PlanetaryPart, ringOfPlanetary } from '../src/engine/
 import { canRun, Regulator, storesOf, usualSwing } from '../src/engine/regulator';
 import { reviewOf } from '../src/engine/review';
 import { strengthOf } from '../src/engine/strength';
+import { grounded, withFloor } from '../src/engine/support';
 import { Train } from '../src/engine/train';
 
 const RAD = Math.PI / 30;
@@ -426,13 +427,16 @@ describe('every kind of part', () => {
     spec.add ? (spec.tool?.kinds ?? (Object.keys(KITS) as Kind[])).map((on) => [kind, on] as const) : [],
   );
   it.each(kinds)('puts a %s on an arbor of a new %s, with lines for its panel', (kind, on) => {
-    const { design, id } = addArbor(emptyDesign(on), { x: 0, y: 0 });
+    // Beside the middle, which belongs to the hands.
+    const at = { x: KITS[on].plate.radius * 0.4, y: 0 };
+    const { design, id } = addArbor(withFloor(emptyDesign(on), at), at);
     const made = PARTS[kind as Part['kind']].add?.(design, id);
     const part = made?.design.parts.find((p) => p.id === made.id) as Part;
     expect(part.kind).toBe(kind);
     expect(specOf(part).fields?.(part, made?.design as Design).length).toBeGreaterThan(0);
     expect(new Train(made?.design as Design).conflicts).toEqual([]);
-    const said = reviewOf(made?.design as Design, new Train(made?.design as Design));
+    const held = grounded(design, made?.design as Design);
+    const said = reviewOf(held, new Train(held));
     expect(said.filter((i) => i.level === 'error')).toEqual([]);
   });
 });

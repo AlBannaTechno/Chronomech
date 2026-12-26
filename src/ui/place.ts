@@ -13,6 +13,7 @@ import {
 } from '../engine/compose';
 import { type Arbor, arborOf, type Design, KITS, type Part, type Point } from '../engine/design';
 import { linksOf, PARTS } from '../engine/parts';
+import { withFloor } from '../engine/support';
 import { gearTarget, type Load, type Target, targetsAt } from '../engine/target';
 import { type Tool, useStore } from '../state/store';
 
@@ -121,10 +122,11 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const loadOf = (tool: Tool) => (tool === 'gear' ? 'gear' : adderOf(tool)?.load);
 
 /** What a click with the tool in hand would find at a point. */
-export function seekAt(design: Design, p: Point, { grip, menu, wish }: Omit<Click, 'settle'>): Found {
+export function seekAt(own: Design, p: Point, { grip, menu, wish }: Omit<Click, 'settle'>): Found {
   const { tool, gear, selection } = useStore.getState();
   const load = loadOf(tool);
   if (!load) return { spot: null, target: null };
+  const design = withFloor(own, p);
   if (tool !== 'gear') return { spot: null, target: targetsAt(design, load, p, grip.reach, selection[0]) };
   const found = gearTarget(design, gear, p, grip, selection[0]);
   if (!wish) return found;
@@ -149,8 +151,11 @@ function loneArbor(design: Design, p: Point, { grip, settle }: Click): Made {
 }
 
 /** A click with a tool that places something. False when the tool does not do that. */
-export function placeAt(design: Design, p: Point, click: Click): boolean {
+export function placeAt(own: Design, p: Point, click: Click): boolean {
   const { tool } = useStore.getState();
+  const draws = tool === 'plate' || tool === 'rect';
+  // The first part of a design comes with the plate that it stands on.
+  const design = draws ? own : withFloor(own, click.settle(p));
   if (tool === 'arbor') put(design, loneArbor(design, p, click), true);
   else if (tool === 'gear') {
     const { spot } = seekAt(design, p, click);
@@ -191,8 +196,9 @@ export interface Coming {
 }
 
 /** What a click would add, to be shown before it is there. Null when that is nothing yet. */
-export function comingAt(design: Design, p: Point, click: Click, spot: GearSpot | null): Coming | null {
+export function comingAt(own: Design, p: Point, click: Click, spot: GearSpot | null): Coming | null {
   const { tool, first } = useStore.getState();
+  const design = tool === 'plate' || tool === 'rect' ? own : withFloor(own, click.settle(p));
   const kit = KITS[design.kind];
   if (tool === 'plate' || tool === 'rect') {
     const at = click.settle(p);

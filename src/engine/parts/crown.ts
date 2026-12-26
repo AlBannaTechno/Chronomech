@@ -84,8 +84,19 @@ export const crown: SpecOf<'crown'> = {
       ...{ kind: 'crown', ...size, ...seat(base, arborId, size) },
     });
   },
-  settle: (p, design) =>
-    blockers(design, p.arborId, p).length > 0 ? { ...p, ...seat(design, p.arborId, p) } : p,
+  settle: (p, design) => {
+    if (blockers(design, p.arborId, p).length > 0) return { ...p, ...seat(design, p.arborId, p) };
+    // The main plate may have grown past the crown, which has to stay outside of it.
+    const plate = mainPlate(design);
+    const arbor = arborOf(design, p.arborId);
+    const { crown: knob, drop } = crownWorks(p);
+    const off = polar(p.length, p.direction);
+    const inside =
+      plate &&
+      p.at - drop - knob < top(plate) &&
+      plateDistance(plate, { x: arbor.x + off.x, y: arbor.y + off.y }) < knob;
+    return inside ? { ...p, length: lengthFor(design, arbor, p.direction, p) } : p;
+  },
   single: true,
   numbers: {
     ...{ radius: [1e-3, 1e5], teeth: [8, 1000], pinion: [6, 500], width: [1e-4, 1e5] },
@@ -215,15 +226,17 @@ type Trial = Pick<CrownPart, 'radius' | 'teeth' | 'pinion' | 'width' | 'at'>;
 
 /** Until the crown is just outside the main plate. */
 function lengthFor(design: Design, arbor: Point, direction: number, p: Trial): number {
-  const { crown: knob, meet } = crownWorks(p);
+  const { crown: knob, meet, drop } = crownWorks(p);
   const plate = mainPlate(design);
+  // Level with the plate it stays clear of its edge, and above that it reaches over it a little.
+  const clear = plate && p.at - drop - knob < top(plate) ? knob * 1.02 : knob * 0.55;
   const far = plate
     ? plateReach(plate) * 2.2 + Math.hypot(arbor.x - plate.x, arbor.y - plate.y)
     : meet + knob * 3;
   const step = knob / 8;
   const out = (l: number) => {
     const q = polar(l, direction);
-    return !plate || plateDistance(plate, { x: arbor.x + q.x, y: arbor.y + q.y }) > knob * 0.55;
+    return !plate || plateDistance(plate, { x: arbor.x + q.x, y: arbor.y + q.y }) > clear;
   };
   let l = meet + knob * 2;
   while (l < far && !out(l)) l += step;
