@@ -1,10 +1,12 @@
-import { addOutside, undriven } from '../compose';
-import { type Arbor, type Design, isMachine } from '../design';
-import { solidPlates } from '../frame';
+import { addOutside, addPart, heightOutside, type Made, settleOutside } from '../compose';
+import { type Arbor, arborOf, type Design, isMachine, isSource } from '../design';
+import { type Disc, discOf, solidPlates } from '../frame';
 import { plateDistance } from '../outline';
 import type { Solid } from '../solids';
 import { add, along, axisOf, type Vec3 } from '../space';
 import { governorOf } from './governor';
+import { layersOf, pinOn, SIDES, type Side, wheelsOf } from './rails';
+import { changeWheels } from './railwheel';
 import { discInertia, plain, tidy } from './size';
 import type { OnArbor, SpecOf } from './types';
 
@@ -23,6 +25,10 @@ export interface SteamPart extends OnArbor {
   /** Degrees from the arbor to the cylinder. On a lying arbor it is only to the left or to the right. */
   direction: number;
   reverse?: boolean;
+  /** Connecting rod, from pin to pin, mm. Left out, it has the usual length for its stroke. */
+  rod?: number;
+  /** Set when its rod turns the pin of a rail wheel, on this side of the frame. */
+  side?: Side;
 }
 
 const RAD = Math.PI / 30;
@@ -41,7 +47,7 @@ export const START = Math.PI / 3;
 /** Lengths of the engine along its cylinder, counted from the arbor, mm. */
 export function steamSizes(p: SteamPart) {
   const r = p.stroke / 2;
-  const rod = r * ROD;
+  const rod = p.rod ?? r * ROD;
   // From the crosshead to the piston, so that the crosshead stays outside of the cylinder.
   const link = p.stroke + p.bore * 0.7;
   const thick = p.bore * 0.3;
@@ -58,6 +64,14 @@ export function steamPose(p: SteamPart, angle: number) {
   const { r, rod, link } = steamSizes(p);
   const pose = crankPose(r, rod, angle);
   return { ...pose, piston: pose.cross + link };
+}
+
+/** The wheel that its rod turns, when it has no crank of its own. */
+export const drivenBy = (p: SteamPart, design: Design) => pinOn(design, p.arborId, p.side);
+/** Where the crank stands at the start, from the cylinder, when its arbor turns `way` round. */
+export function startOf(p: SteamPart, design: Design, way: 1 | -1): number {
+  const wheel = drivenBy(p, design);
+  return wheel ? ((wheel.pin - p.direction) * Math.PI) / 180 : way * START;
 }
 
 /** Torque at an angle of the crank, N·m, with the steam full on. It is zero at both dead points. */
@@ -105,7 +119,10 @@ export const steamAngle = (p: SteamPart, arbor: Arbor) =>
     : (p.direction * Math.PI) / 180;
 
 /** Which side of the cylinder the steam comes in, seen along it: up, for a cylinder that lies. */
-export const steamSide = (p: SteamPart, arbor: Arbor) => (arbor.lying ? -Math.sign(steamAngle(p, arbor)) : 1);
+export const steamSide = (p: SteamPart, arbor: Arbor) => {
+  if (arbor.lying) return -Math.sign(steamAngle(p, arbor));
+  return p.side && Math.cos((p.direction * Math.PI) / 180) < 0 ? -1 : 1;
+};
 /** Where the pipe with the valve stands. */
 export function valveAt(p: SteamPart, arbor: Arbor): Vec3 {
   const home = axisOf(arbor);
@@ -142,6 +159,76 @@ function towards(design: Design, arbor: Arbor, part: Omit<SteamPart, 'id' | 'nam
   return [180, 0, 90, 270].reduce((a, b) => (under(b) > under(a) ? b : a));
 }
 
+/** A rod so long that the cylinder stands clear of the wheels on its way, mm. */
+function rodPast(design: Design, arborId: string, part: Pick<SteamPart, 'bore' | 'stroke' | 'direction'>) {
+  const home = arborOf(design, arborId);
+  const a = (part.direction * Math.PI) / 180;
+  const far = wheelsOf(design).map((w) => {
+    const at = arborOf(design, w.arborId);
+    const [x, y] = [at.x - home.x, at.y - home.y];
+    const [along, across] = [x * Math.cos(a) + y * Math.sin(a), Math.abs(y * Math.cos(a) - x * Math.sin(a))];
+    // Small wheels ahead of the cylinder are not in its way.
+    return w.crank > 0 && along > 0 && across < w.radius ? along + w.radius : 0;
+  });
+  const { rod, from } = steamSizes(part as SteamPart);
+  return tidy(Math.max(rod, Math.max(0, ...far) * 1.04 + part.bore * 0.3 - (from - rod)));
+}
+
+/** An engine on each side that has a wheel with a pin and none yet, as on a locomotive. */
+function onWheels(all: Design, arborId: string): Made {
+  const sides = SIDES.filter((side) => pinOn(all, arborId, side));
+  const own = (d: Design, side: Side) =>
+    d.parts.find((p): p is SteamPart => p.kind === 'steam' && p.arborId === arborId && p.side === side);
+  const open = sides.filter((side) => !own(all, side));
+  // With one on each side already, new ones take their place.
+  const todo = open.length > 0 ? open : sides;
+  const like = open.length > 0 ? all.parts.find((p): p is SteamPart => p.kind === 'steam' && !!p.side) : null;
+  let design: Design = {
+    ...all,
+    parts: all.parts.filter(
+      (p) =>
+        !(isSource(p) && p.arborId === arborId && !(p.kind === 'steam' && p.side && !todo.includes(p.side))),
+    ),
+  };
+  let first: string | undefined;
+  for (const side of todo) {
+    const wheel = pinOn(design, arborId, side);
+    if (!wheel) continue;
+    const u = wheel.radius / 700;
+    const part = {
+      ...{ kind: 'steam' as const, at: 0, side, bore: tidy(400 * u), stroke: tidy(wheel.crank * 2) },
+      ...{ pressure: 8, rpm: Math.max(30, Math.round(9 / u) * 10), cutoff: 0.5, direction: 180 },
+    };
+    if (like) {
+      const { bore, pressure, rpm, cutoff, direction } = like;
+      Object.assign(part, { bore, pressure, rpm, cutoff, direction });
+    } else part.direction = towards(design, arborOf(design, arborId), part);
+    const made = addPart(design, 'Steam engine', arborId, {
+      ...part,
+      rod: like?.rod ?? rodPast(design, arborId, part),
+    });
+    design = made.design;
+    first ??= made.id;
+  }
+  return { design: settleOutside(design), id: first ?? '' };
+}
+
+/** Where the connecting rod can be, for finding clashes: a slab as thick as its ends. */
+function sweep(p: SteamPart, arbor: Arbor, crank: number): Disc[] {
+  const { rod } = steamSizes(p);
+  const [c, s] = [Math.cos((p.direction * Math.PI) / 180), Math.sin((p.direction * Math.PI) / 180)];
+  const half = p.bore * 0.135;
+  const n = Math.max(2, Math.ceil(rod / (crank * 0.8)));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n;
+    return {
+      ...{ partId: p.id, staffId: p.arborId, gear: false, low: p.at - half, high: p.at + half },
+      ...{ x: arbor.x + rod * t * c, y: arbor.y + rod * t * s },
+      radius: crank * (1 - t) + p.bore * 0.25,
+    };
+  });
+}
+
 export const steam: SpecOf<'steam'> = {
   label: 'Steam engine',
   tool: {
@@ -149,11 +236,15 @@ export const steam: SpecOf<'steam'> = {
     shelf: 'Power',
     kinds: ['large', 'machine'],
     usual: ['large'],
-    text: 'Steam pushes a piston to and fro, and a crank makes it turn the arbor. It wants a flywheel',
+    text: 'Steam pushes a piston to and fro, and a rod turns the arbor with it. It wants a flywheel, or the wheels of a locomotive',
     words: 'cylinder piston boiler power source locomotive governor',
   },
   add: (design, arborId) => {
-    const base = undriven(design, arborId);
+    if (SIDES.some((side) => pinOn(design, arborId, side))) return onWheels(design, arborId);
+    const base = {
+      ...design,
+      parts: design.parts.filter((p) => !(isSource(p) && p.arborId === arborId)),
+    };
     const size = design.kind === 'large' ? 1 : isMachine(design) ? 0.12 : 0.05;
     const part = {
       ...{ kind: 'steam' as const, at: 0, bore: tidy(220 * size), stroke: tidy(500 * size) },
@@ -170,26 +261,38 @@ export const steam: SpecOf<'steam'> = {
     rpm: [1e-3, 1e6],
     cutoff: [0.01, 1],
     direction: [-1e5, 1e5],
+    'rod?': [1e-2, 1e6],
   },
   size: (p) => `Bore ${plain(p.bore)}, stroke ${plain(p.stroke)}`,
   outside: true,
+  follows: (p) => p.side !== undefined,
+  hangs: (p) => p.side !== undefined,
+  settle: (p, design) => {
+    const at = p.side ? layersOf(design, p.side).engine : heightOutside(p, design);
+    return at === p.at ? p : { ...p, at };
+  },
+  discs: (p, at, design) => {
+    const wheel = drivenBy(p, design);
+    return wheel ? sweep(p, arborOf(design, p.arborId), wheel.crank) : [discOf(p, at)];
+  },
   // The arbor ends behind the crank, so that the rod can pass in front of it.
   span: (p) => ({ low: p.at - p.bore * 0.65, high: p.at - p.bore * 0.65 }),
   halfHeight: (p) => p.bore * 0.65,
   reach: (p) => p.stroke * 0.66,
   still: (p, arbor) => [cylinder(p, arbor)],
-  inertia: (p) => discInertia(p.stroke * 0.6, p.bore * 0.3, 7200),
+  inertia: (p) => (p.side ? 0 : discInertia(p.stroke * 0.6, p.bore * 0.3, 7200)),
   source: (p) => ({ torque: Math.max(1e-6, meanTorque(p)), speed: p.rpm * RAD }),
-  efforts: (p, { way, governed }) => {
+  efforts: (p, { design, way, governed }) => {
     // Balls on the arbor take the place of the governor that the engine brings along.
     const own = !governed(p.arborId);
     const turns = way(p.arborId);
     const mean = Math.max(0, meanTorque(p));
+    const start = startOf(p, design, turns);
     return [
       {
         ...{ terms: [{ body: p.arborId, k: 1 }], part: p },
         at: (speed, angle) => {
-          const push = angle === null ? mean : steamTorque(p, angle * turns + START);
+          const push = angle === null ? mean : steamTorque(p, (angle + start) * turns);
           const [share, slope] = own ? governor(p, speed * turns) : [1, 0];
           // Where the piston would have to suck, the valve lets go.
           const full = Math.max(0, push);
@@ -245,11 +348,20 @@ export const steam: SpecOf<'steam'> = {
       {
         type: 'number',
         ...{ label: 'Way of the piston', value: p.stroke, unit: 'mm', min: 2, max: 4000, step: 10 },
-        to: (stroke) => ({ stroke }),
+        to: (stroke) => {
+          // On a wheel, the way of the piston is twice as long as the crank of that wheel.
+          const wheel = drivenBy(p, design);
+          return wheel ? (all) => changeWheels(all, wheel, { crank: tidy(stroke / 2) }) : { stroke };
+        },
       },
       {
         type: 'fact',
         ...{ label: 'Can give', text: `${((meanTorque(p) * p.rpm * RAD) / 1000).toFixed(1)} kW` },
+      },
+      {
+        type: 'number',
+        ...{ label: 'Length of the rod', value: tidy(steamSizes(p).rod), unit: 'mm', step: 10, deep: true },
+        ...{ min: tidy(p.stroke * 0.8), max: 20000, to: (rod: number) => ({ rod }) },
       },
       lying
         ? {

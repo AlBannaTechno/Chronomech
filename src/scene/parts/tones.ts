@@ -10,6 +10,10 @@ export const LINING = '#7d4c3e';
 export const IRON = '#8d867e';
 export const OAK = '#a88d6d';
 export const OAK_DARK = '#8c7355';
+/** Paint of a locomotive: its wheels and beams, its boiler, and the hot end of that. */
+export const RED = '#8a655a';
+export const SAGE = '#8e9388';
+export const SOOT = '#77716a';
 /** Sanded and waxed, for a base. */
 export const PALE_OAK = '#d1c7b7';
 export const CLOTH = '#ece2d0';

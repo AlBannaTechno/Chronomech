@@ -137,6 +137,8 @@ function inPlate({ shape, open }: Plate, label: string, value: Value): Partial<P
       return { x: size };
     case 'Y':
       return { y: size };
+    case 'Underside at':
+      return { z: size };
     case 'Material':
       return { material: value as Plate['material'] };
     default:

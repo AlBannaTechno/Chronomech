@@ -2,6 +2,7 @@ import { updatePart } from '../compose';
 import type { Design, Part } from '../design';
 import { alarm } from './alarm';
 import { belt } from './belt';
+import { boiler } from './boiler';
 import { brake } from './brake';
 import { cam } from './cam';
 import { chain } from './chain';
@@ -28,8 +29,10 @@ import { perpetual } from './perpetual';
 import { planet } from './planet';
 import { planetary } from './planetary';
 import { rack } from './rack';
+import { railwheel } from './railwheel';
 import { repeater } from './repeater';
 import { reserve } from './reserve';
+import { rod } from './rod';
 import { rotor } from './rotor';
 import { sails } from './sails';
 import { shifter } from './shifter';
@@ -39,6 +42,7 @@ import { steam } from './steam';
 import { strike } from './strike';
 import { turbine } from './turbine';
 import type { PartSpec, SpecOf } from './types';
+import { wagons } from './wagons';
 import { waterwheel } from './waterwheel';
 import { weight } from './weight';
 
@@ -54,6 +58,7 @@ export const PARTS: { [K in Part['kind']]: SpecOf<K> } = {
   ...{ crown, rotor, date, moon, reserve },
   ...{ chronograph, alarm, strike, repeater, perpetual },
   ...{ planet, harmonic, cycloidal, lever, governor },
+  ...{ railwheel, rod, wagons, boiler },
 };
 
 /** The spec that belongs to a part. The kind of the part ties the two together, which the types cannot say. */

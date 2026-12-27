@@ -253,6 +253,7 @@ export function stepsOf(design: Design): Step[] {
             has('planetary') ||
             has('harmonic') ||
             has('cycloidal') ||
+            has('rod') ||
             has('belt') ||
             has('chain'),
           tool: 'gear',

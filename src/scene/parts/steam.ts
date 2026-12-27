@@ -1,10 +1,9 @@
 import { BoxGeometry, Group, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from 'three/webgpu';
 import { seatUnder } from '../../engine/compose';
 import type { SteamPart } from '../../engine/design';
-import type { Vec2 } from '../../engine/gear';
 import { circle } from '../../engine/outline';
 import { governorOf } from '../../engine/parts/governor';
-import { START, steamAngle, steamPose, steamSide, steamSizes } from '../../engine/parts/steam';
+import { drivenBy, START, steamAngle, steamPose, steamSide, steamSizes } from '../../engine/parts/steam';
 import { along, axisOf } from '../../engine/space';
 import { analyse } from '../../state/analysis';
 import { useReadings } from '../../state/readings';
@@ -12,25 +11,17 @@ import { simulation } from '../../state/simulation';
 import { rod } from '../hardware';
 import { extrude } from '../solids';
 import type { Builder } from './bench';
+import { link, onWheel } from './locomotive';
 import { CAST, GOLD, IRON, OAK, STEEL, TAU } from './tones';
 import { upOf } from './up';
 
 /** Crank angle by which the valve runs ahead of the piston. */
 const LEAD = (118 / 360) * TAU;
 
-/** Around two circles of different size, for a rod. */
-const link = (length: number, wide: number, narrow: number): Vec2[] => {
-  const lean = Math.asin((wide - narrow) / length);
-  const edge = TAU / 4 - lean;
-  const arc = (x: number, r: number, from: number, to: number) =>
-    Array.from({ length: 21 }, (_, i): Vec2 => {
-      const a = from + ((to - from) * i) / 20;
-      return [x + r * Math.cos(a), r * Math.sin(a)];
-    });
-  return [...arc(length, narrow, -edge, edge), ...arc(0, wide, edge, TAU - edge)];
-};
-
-export const steam: Builder<SteamPart> = (p, { design, k, piece, arbor, bore: shaft, fix, tick }) => {
+export const steam: Builder<SteamPart> = (p, bench) => {
+  const { design, k, piece, arbor, bore: shaft, fix, tick } = bench;
+  const wheel = drivenBy(p, design);
+  if (wheel) return onWheel(p, wheel, bench);
   const sizes = steamSizes({ ...p, bore: p.bore * k, stroke: p.stroke * k });
   const { r, rod: long, link: reach, from, to, wall, thick } = sizes;
   const b = p.bore * k;

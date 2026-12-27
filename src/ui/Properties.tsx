@@ -79,6 +79,7 @@ import { lyingSpan, mainPlate } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
 import { armOf, isOpen, marksOf } from '../engine/openframe';
 import { linksOf, specOf } from '../engine/parts';
+import { rolling } from '../engine/parts/rails';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
 import { driverOf } from '../engine/train';
 import { analyse } from '../state/analysis';
@@ -375,6 +376,7 @@ function Driving({ design, drives }: { design: Design; drives: EnginePart[] }) {
   );
   if (drives.length === 0 || loads.length + works.length === 0) return null;
   const [first] = drives;
+  const over = rolling(design, speedOf);
   return (
     <Block title="Performance">
       {drives.map((d) => {
@@ -386,6 +388,7 @@ function Driving({ design, drives }: { design: Design; drives: EnginePart[] }) {
           </Fact>
         );
       })}
+      {over !== null && <Fact label="On the rails">{significant(over)} km/h</Fact>}
       {loads.map((l) => (
         <div key={l.id} className="lot">
           {!train.dependsOnLoad(l.arborId) && (

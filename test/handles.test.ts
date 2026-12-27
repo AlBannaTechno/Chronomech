@@ -53,8 +53,8 @@ describe('handles of every thing', () => {
               expect(Number.isFinite(n.value), `${thing.name} ${n.label}`).toBe(true);
           }
       }
-    // Works behind a dial are as large as the dial leaves them room.
-    expect(without).toEqual(['Winding crown', 'Chronograph', 'Striking work', 'Alarm']);
+    // Works behind a dial are as large as the dial leaves them room, and a hook as large as its wheels ask for.
+    expect(without).toEqual(['Winding crown', 'Chronograph', 'Striking work', 'Alarm', 'Train']);
   });
 
   it('goes where the pointer goes', () => {

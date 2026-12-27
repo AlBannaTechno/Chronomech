@@ -18,7 +18,7 @@ import {
   reductionGearbox,
 } from './first';
 import { angleDrive, gearbox, planetary } from './gearboxes';
-import { steamEngine, towerClock, waterMill, windmill, windTurbine } from './large';
+import { locomotive, steamEngine, towerClock, waterMill, windmill, windTurbine } from './large';
 import { bicycle, carAxle, carGearbox, packingPress, pillarDrill } from './machines';
 import type { Maker } from './maker';
 import { planetarium, robotJoint } from './sky';
@@ -174,6 +174,7 @@ export const EXAMPLES: Example[] = [
   example('water-mill', 'A river grinds the corn', waterMill, large.waterMill),
   example('windmill', 'Sails, wooden gears and two pairs of stones', windmill, large.windmill),
   example('steam-engine', 'Two spinning balls hold its speed', steamEngine, large.steamEngine),
+  example('locomotive', 'Pistons push the wheels round, and rods join them', locomotive, large.locomotive),
   example('wind-turbine', 'From 22 turns a minute to 1,800', windTurbine, large.windTurbine),
   example('tower-clock', 'A falling weight keeps the time of a town', towerClock, large.towerClock),
 ];

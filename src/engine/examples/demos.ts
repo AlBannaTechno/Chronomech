@@ -27,6 +27,22 @@ const start = (kind: Kind = 'machine') => new Drawing(kind, 'Demo');
 /** An arbor that lies along x. */
 const lying = (d: Drawing, y = 0) => d.lie(d.arbor(0, y, `Arbor ${y}`), 0, 60);
 
+/** Two axles on rails that a rod joins, with something more. Of what is there, only some is drawn. */
+const train = (names: string[], more?: (d: Drawing, axles: [string, string]) => void): Demo => {
+  const d = start('large');
+  d.design = addPlate(d.design, { type: 'rect', width: 3400, height: 420 }, { x: 0, y: 0 }).design;
+  const axles: [string, string] = [d.arbor(-800, 0, 'Axle 1'), d.arbor(800, 0, 'Axle 2')];
+  for (const a of axles) d.part('railwheel', a);
+  d.join('rod', axles);
+  // The engine that turns them stays unseen.
+  d.part('steam', axles[0]);
+  more?.(d, axles);
+  const show = d.design.parts
+    .filter((p) => names.some((n) => p.name.startsWith(n)) && !('side' in p && p.side === 'back'))
+    .map((p) => p.name);
+  return { design: d.design, show, frame: true };
+};
+
 /** One part on an arbor of its own. */
 const alone = (kind: Part['kind'], on: Kind = 'machine', lies = false, pace = 1): Demo => {
   const d = start(on);
@@ -234,6 +250,10 @@ const DEMOS: Record<string, () => Demo> = {
   cycloidal: () => alone('cycloidal', 'machine', false, 4),
   lever: () => alone('lever'),
   governor: balls,
+  railwheel: () => train(['Rail wheel']),
+  rod: () => train(['Rail wheel', 'Coupling rod']),
+  wagons: () => train(['Rail wheel', 'Coupling rod', 'Train'], (d, [, axle]) => d.part('wagons', axle)),
+  boiler: () => train(['Rail wheel', 'Coupling rod', 'Boiler'], (d, [axle]) => d.part('boiler', axle)),
 };
 
 /** The demo of a tool, by its key. Tools that make nothing have none. */

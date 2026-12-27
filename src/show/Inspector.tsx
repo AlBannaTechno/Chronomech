@@ -17,6 +17,7 @@ import {
   sourceOf,
 } from '../engine/design';
 import { specOf } from '../engine/parts';
+import { rolling } from '../engine/parts/rails';
 import { gainOf, periodOf, storesOf, storeTurns } from '../engine/regulator';
 import { levelsOf, spineOf } from '../engine/spine';
 import { Back } from '../first/ui/Back';
@@ -171,9 +172,16 @@ function MachineFacts({ design }: { design: Design }) {
   const motors = design.parts.filter((p): p is MotorPart => p.kind === 'motor');
   const [motor] = motors;
   const driven = design.parts.some(isSource);
+  const over = useReadings((r) => rolling(design, (id) => r.arbors[id]?.rpm ?? 0));
   return (
     <>
-      {all !== null && (
+      {over !== null && (
+        <p className="figure">
+          {fixed(over, 1)}
+          <span>km/h on the rails</span>
+        </p>
+      )}
+      {all !== null && over === null && (
         <p className="figure">
           {ratio(all)}
           <span>{all < 1 ? 'speed increase' : 'speed reduction'}</span>

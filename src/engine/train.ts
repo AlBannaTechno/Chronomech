@@ -214,7 +214,8 @@ export class Train {
       });
       this.readings.set(id, { rpm: 0, torque: 0, power: 0 });
     }
-    for (const part of design.parts) this.node(bodyOf(part)).inertia += specOf(part).inertia?.(part) ?? 0;
+    for (const part of design.parts)
+      this.node(bodyOf(part)).inertia += specOf(part).inertia?.(part, design) ?? 0;
     this.joints = [
       ...this.contacts.filter((c) => !c.fault).map(meshOf),
       ...design.parts.flatMap((p) => specOf(p).joints?.(p, design) ?? []),

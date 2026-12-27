@@ -50,7 +50,7 @@ import { Advice } from './Advice';
 import { Dimension, millimetres } from './Dimension';
 import { useGrips } from './Grips';
 import { Icon } from './Icon';
-import { BaseInk, CaseInk, GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
+import { BaseInk, CaseInk, GearInk, LyingInk, PartInk, PlateInk, path, pose, RailInk } from './ink';
 import { rightClick } from './Menu';
 import {
   gridStep,
@@ -511,6 +511,9 @@ export function Plan({ children }: { children?: ReactNode }) {
               <BaseInk stand={stand} />
             </g>
           )}
+          <g className="plate" fillOpacity={0.75}>
+            <RailInk design={design} />
+          </g>
           {shell && !hidden(CASE) && (
             <g className={`plate ${state(CASE)}`} fillOpacity={0.75}>
               <CaseInk shell={shell} crowned={hasCrown(design)} />

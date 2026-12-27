@@ -96,6 +96,12 @@ export const TERMS: Term[] = [
     'locking plate strike hours notch',
   ),
   term(
+    'Crank pin',
+    'The round pin that sits off the middle of a wheel, where a rod takes hold. The farther out it sits, the longer the way of the rod, and the harder its push turns the wheel.',
+    ['Middle to the crank pin', 'Pin stands at'],
+    'throw eccentric',
+  ),
+  term(
     'Crown',
     'The knob on the side of a watch. Pushed in, it winds the mainspring. Pulled out by a small step, it lets go of the spring and turns the hands instead.',
     ['The crown is'],

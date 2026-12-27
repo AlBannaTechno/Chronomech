@@ -3,7 +3,7 @@ import { standOf, wholeBounds } from '../engine/base';
 import { caseOf, hasCrown } from '../engine/case';
 import { arborOf, type Design, type Part, reach } from '../engine/design';
 import { mainPlate, rangeOf, top } from '../engine/frame';
-import { BaseInk, CaseInk, LyingInk, PartInk, PlateInk } from './ink';
+import { BaseInk, CaseInk, LyingInk, PartInk, PlateInk, RailInk } from './ink';
 import { drawingOf } from './parts';
 import { FILL } from './parts/paint';
 
@@ -26,6 +26,9 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
             <BaseInk stand={stand} />
           </g>
         )}
+        <g className="plate" fillOpacity={0.6}>
+          <RailInk design={design} />
+        </g>
         {shell && (
           <g className="plate" fillOpacity={0.6}>
             <CaseInk shell={shell} crowned={hasCrown(design)} />

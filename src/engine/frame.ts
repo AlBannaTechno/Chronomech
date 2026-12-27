@@ -129,7 +129,9 @@ export function staffsOf(design: Design): Staff[] {
   const fixed = new Map<string, { from?: number; to?: number }>();
   for (const a of design.arbors) {
     if (a.lying) continue;
-    const parts = partsOn(design, a.id);
+    const all = partsOn(design, a.id);
+    const own = all.filter((p) => !specOf(p).hangs?.(p));
+    const parts = own.length > 0 ? own : all;
     const spans = parts.map((p) => spanOn(p, a.id));
     // A rod with pipes around it goes down through all of them.
     const pipes =

@@ -2,6 +2,7 @@ import { type ToothSpec, tipRadius } from './gear';
 import { linksOf, PARTS, specOf } from './parts';
 import type { AlarmPart } from './parts/alarm';
 import type { BeltPart } from './parts/belt';
+import type { BoilerPart } from './parts/boiler';
 import type { BrakePart } from './parts/brake';
 import type { CamPart } from './parts/cam';
 import type { ChainPart } from './parts/chain';
@@ -27,8 +28,10 @@ import type { PerpetualPart } from './parts/perpetual';
 import type { PlanetPart } from './parts/planet';
 import { type PlanetaryPart, ringOfPlanetary } from './parts/planetary';
 import type { RackPart } from './parts/rack';
+import type { RailWheelPart } from './parts/railwheel';
 import type { RepeaterPart } from './parts/repeater';
 import type { ReservePart } from './parts/reserve';
+import type { RodPart } from './parts/rod';
 import type { RotorPart } from './parts/rotor';
 import type { SailsPart } from './parts/sails';
 import type { ShifterPart } from './parts/shifter';
@@ -38,11 +41,13 @@ import type { SteamPart } from './parts/steam';
 import type { StrikePart } from './parts/strike';
 import type { TurbinePart } from './parts/turbine';
 import type { OnArbor } from './parts/types';
+import type { WagonsPart } from './parts/wagons';
 import type { WaterWheelPart } from './parts/waterwheel';
 import type { WeightPart } from './parts/weight';
 
 export type {
   BeltPart,
+  BoilerPart,
   BrakePart,
   CamPart,
   ChainPart,
@@ -67,7 +72,9 @@ export type {
   PlanetaryPart,
   PlanetPart,
   RackPart,
+  RailWheelPart,
   ReservePart,
+  RodPart,
   RotorPart,
   SailsPart,
   ShifterPart,
@@ -75,6 +82,7 @@ export type {
   SpringPart,
   SteamPart,
   TurbinePart,
+  WagonsPart,
   WaterWheelPart,
   WeightPart,
 };
@@ -233,7 +241,8 @@ export type Part =
   | (WaterWheelPart | SailsPart | TurbinePart | SteamPart | MillstonePart)
   | (CrownPart | RotorPart | DatePart | MoonPart | ReservePart)
   | (ChronographPart | AlarmPart | StrikePart | RepeaterPart | PerpetualPart)
-  | (PlanetPart | HarmonicPart | CycloidalPart | LeverPart | GovernorPart);
+  | (PlanetPart | HarmonicPart | CycloidalPart | LeverPart | GovernorPart)
+  | (RailWheelPart | RodPart | WagonsPart | BoilerPart);
 
 /** Arbors and plates that move together. */
 export interface Group {

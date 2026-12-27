@@ -178,3 +178,49 @@ export function towerClock(): Maker {
   m.tool('hands', 0, 0);
   return m;
 }
+
+/** A locomotive: two sides of a frame, axles on rails, the rods between the wheels, and what makes the steam. */
+export function locomotive(): Maker {
+  const m = new Maker('large', 'Steam locomotive', FAR);
+  m.chapter('The frame', 'Two long steel plates stand side by side. Everything else hangs on them.');
+  m.pose('upright');
+  const steel = { Material: 'steel', Thickness: 40 };
+  m.set(m.rect(7400, 900, 'Back frame', -650, 50), steel);
+  m.set(m.rect(7400, 900, 'Front frame', -650, 50), { ...steel, 'Underside at': 1244 });
+  m.chapter(
+    'Wheels on rails',
+    'Each axle gets a wheel at both ends. The pins on their sides wait for the rods.',
+  );
+  const axles = [
+    ['Main axle', 0],
+    ['Front axle', -1600],
+    ['Rear axle', 1600],
+  ] as const;
+  const [main = '', , behind = ''] = axles.map(([name, x]) => {
+    const id = m.arbor(x, 0, name);
+    m.set(id, { Diameter: 180 });
+    m.on('railwheel', id);
+    return id;
+  });
+  const small = m.on('railwheel', m.arbor(-3800, 0, 'Leading axle'));
+  m.set(small, { 'Middle to the crank pin': 0, Diameter: 800, 'Weight that rests on it': 3, Spokes: 10 });
+  m.chapter(
+    'The moving arms',
+    'Rods join the pins, so that all six wheels turn as one. The arms go round and never lean.',
+  );
+  m.free();
+  m.link('rod', [0, 0], [-1600, 0]);
+  m.link('rod', [0, 0], [1600, 0]);
+  m.chapter(
+    'Steam',
+    'A cylinder on each side pushes the middle wheel. The two are a quarter of a turn apart, so one always pushes.',
+  );
+  m.on('steam', main);
+  m.chapter(
+    'Boiler, cab and train',
+    'Sixty tonnes hang on the hook. It takes a quarter of a minute to get up to speed.',
+  );
+  m.on('boiler', main);
+  m.on('wagons', behind);
+  return m;
+}

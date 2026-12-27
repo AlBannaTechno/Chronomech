@@ -4,6 +4,7 @@ import { meshPlaces, spanOf, stretchTo, updateArbor, updatePart, updatePlate } f
 import {
   type Arbor,
   BASE,
+  type BoilerPart,
   CASE,
   type Design,
   type GearPart,
@@ -19,6 +20,7 @@ import {
 import { top } from './frame';
 import { armOf, isOpen } from './openframe';
 import { fillIn, linksOf, specOf } from './parts';
+import { boilerSizes } from './parts/boiler';
 import type { Field } from './parts/types';
 import { add, along, axisOf, type Vec3 } from './space';
 import { grounded, twins } from './support';
@@ -344,6 +346,7 @@ function ofPart(design: Design, part: Part, arbor: Arbor): Handle[] {
       ],
     });
   }
+  if (part.kind === 'boiler') return [...list, ...ofBoiler(design, part, arbor)];
   const { rims, side } = isGear(part) ? ofGear(design, part) : sizesOf(design, part);
   for (const rim of rims) {
     const home = design.arbors.find((a) => a.id === rim.arborId) ?? arbor;
@@ -367,6 +370,36 @@ function ofPart(design: Design, part: Part, arbor: Arbor): Handle[] {
     });
   }
   return list;
+}
+
+/** The front end of the drum, and its top. The cab stays where it is. */
+function ofBoiler(design: Design, p: BoilerPart, arbor: Arbor): Handle[] {
+  const { step } = KITS[design.kind];
+  const { way, ahead } = boilerSizes(p);
+  const [x, y] = [arbor.x + p.x, arbor.y + p.y];
+  const change = (patch: Partial<BoilerPart>) => updatePart(design, p.id, patch);
+  const long = (v: number) => {
+    const length = neat(Math.max(p.radius * 2, v));
+    return change({ length, x: neat(p.x + (way * (length - p.length)) / 2) });
+  };
+  const wide = (v: number) => change({ radius: neat(Math.max(step * 2, v)) });
+  const mm = { unit: 'mm', step: step * 10 };
+  return [
+    {
+      ...{ key: 'end', what: 'end', label: 'Make the drum longer' },
+      spots: [{ at: [arbor.x + ahead, y, p.at], way: [way, 0, 0] }],
+      pull: (by, fine) => long(steps(p.length + by, fine)),
+      numbers: [{ label: 'Length', value: p.length, ...mm, min: neat(p.radius * 2), to: long }],
+    },
+    {
+      ...{ key: 'rim', what: 'rim', label: 'Make it larger' },
+      spots: [{ at: [x, y + p.radius, p.at], way: [0, 1, 0] }],
+      pull: (by, fine) => wide(steps(p.radius + by, fine / 2)),
+      numbers: [
+        { label: 'Diameter', value: neat(p.radius * 2), ...mm, min: step * 4, to: (d) => wide(d / 2) },
+      ],
+    },
+  ];
 }
 
 interface Size {

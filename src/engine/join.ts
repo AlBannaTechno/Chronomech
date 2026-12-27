@@ -92,8 +92,10 @@ export function adviceFor(design: Design, train: Train): Advice | null {
       parts: parts.map((p) => p.id),
     };
   }
+  // A part can know better than anything general why it stands still.
+  const own = design.parts.flatMap((part) => specOf(part).advice?.(part, design, train) ?? []);
   if (!source) {
-    if (gears.length === 0) return null;
+    if (gears.length === 0) return own[0] ?? null;
     const kind = DRIVES[design.kind];
     const what = PARTS[kind].label.toLowerCase();
     const seat = driveSeat(design, gears, isSlow(kind));
@@ -108,8 +110,6 @@ export function adviceFor(design: Design, train: Train): Advice | null {
     };
   }
 
-  // A part can know better than anything general why it stands still.
-  const own = design.parts.flatMap((part) => specOf(part).advice?.(part, design, train) ?? []);
   const why = own.find((a) => a.stuck);
   if (why) return why;
   const still = stillParts(design, train);
@@ -118,7 +118,7 @@ export function adviceFor(design: Design, train: Train): Advice | null {
 
   const [gear] = gears;
   const alone = linkedTo(design, source.arborId).size === 1;
-  if (!alone || design.parts.some((p) => p.kind === 'planetary' || p.kind === 'hand')) return null;
+  if (!alone || design.parts.some((p) => ['planetary', 'hand', 'railwheel'].includes(p.kind))) return null;
   const word = source.name.toLowerCase();
   if (!gear)
     return {

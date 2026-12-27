@@ -1,11 +1,12 @@
-import { memo } from 'react';
-import { boardOutline, type Stand } from '../engine/base';
+import { memo, useId } from 'react';
+import { boardOutline, type Stand, wholeBounds } from '../engine/base';
 import { type Shell, shapesOf } from '../engine/case';
 import { lyingSpan, pillarsOf } from '../engine/compose';
 import { type Arbor, bodyOf, type Design, type Part, type Plate } from '../engine/design';
 import type { Vec2 } from '../engine/gear';
 import { armOf, hoopsOf, isOpen, outlineOf } from '../engine/openframe';
 import { plateOutline, plateReach } from '../engine/outline';
+import { railsOf, rollersOf, trackOf } from '../engine/parts/rails';
 import { crankPose } from '../engine/parts/steam';
 import { type Simulation, simulation } from '../state/simulation';
 import { drawingOf, PlanOf, SideOf } from './parts';
@@ -91,6 +92,44 @@ export const BaseInk = memo(function BaseInk({ stand }: { stand: Stand }) {
         </g>
       ))}
       <rect x={left} y={bottom} width={right - left} height={top - bottom} fill={FILL[base.material]} />
+    </>
+  );
+});
+
+/** The rails under a design that rolls, seen from beside the line, with the ends of the sleepers going by. */
+export const RailInk = memo(function RailInk({ design }: { design: Design }) {
+  const clip = useId();
+  const [rails, box] = [railsOf(design), wholeBounds(design)];
+  if (!rails || !box) return null;
+  const { rail, sleeper, bed, high } = trackOf(rails);
+  const [left, wide] = [box.left, box.right - box.left];
+  const [roller] = rollersOf(design);
+  const top = rails.level - rail - sleeper.high * 0.4;
+  const low = rails.level - high;
+  const count = Math.ceil(wide / sleeper.apart) + 1;
+  return (
+    <>
+      <clipPath id={clip}>
+        <rect x={left} y={low} width={wide} height={high} />
+      </clipPath>
+      <path
+        d={`M${left} ${low}H${left + wide}L${left + wide - bed * 0.4} ${top}H${left + bed * 0.4}Z`}
+        fill="#ddd4c7"
+      />
+      <g clipPath={`url(#${clip})`}>
+        <g data-ground={roller && `${roller.arborId} ${roller.radius} ${sleeper.apart}`}>
+          {Array.from({ length: count }, (_, i) => (
+            <rect
+              key={i}
+              {...{ x: left + i * sleeper.apart - sleeper.wide / 2, y: rails.level - rail - sleeper.high }}
+              {...{ width: sleeper.wide, height: sleeper.high }}
+              fill={FILL.oak}
+            />
+          ))}
+        </g>
+      </g>
+      <rect x={left} y={rails.level - rail} width={wide} height={rail} fill={FILL.steel} />
+      <path className="fine" d={`M${left} ${rails.level - rail * 0.28}H${left + wide}`} />
     </>
   );
 });
@@ -214,6 +253,11 @@ export function pose(root: Element, from: Simulation = simulation, put: Put = wr
     if (teeth) put(e, 'd', teeth);
   }
   for (const e of root.querySelectorAll<SVGElement>('[data-crank]')) slide(e, from, put);
+  for (const e of root.querySelectorAll<SVGElement>('[data-ground]')) {
+    const [id = '', radius = 0, apart = 1] = (e.dataset.ground ?? '').split(' ');
+    const gone = (from.turned(id) * Number(radius)) % Number(apart);
+    put(e, 'transform', `translate(${gone < 0 ? gone + Number(apart) : gone} 0)`);
+  }
   for (const e of root.querySelectorAll<SVGElement>('[data-live]')) {
     const [id, what = ''] = (e.dataset.live ?? '').split(' ');
     const place = from.place(id as string, (part, design) =>

@@ -8,11 +8,13 @@ import {
   type TurbinePart,
   type WaterWheelPart,
 } from '../../engine/design';
+import { capsule } from '../../engine/outline';
 import { STONE } from '../../engine/parts/millstone';
-import { START, steamAngle, steamSizes } from '../../engine/parts/steam';
+import { drivenBy, startOf, steamAngle, steamPose, steamSide, steamSizes } from '../../engine/parts/steam';
+import { rodsAt, valveGear, valvePose } from '../../engine/parts/valvegear';
 import { analyse } from '../../state/analysis';
 import type { Drawing } from './drawing';
-import { CAST, FILL } from './paint';
+import { CAST, FILL, path } from './paint';
 
 const STONES = '#d3c9bb';
 const WATER = '#d3dedb';
@@ -136,7 +138,8 @@ export const turbine: Drawing<TurbinePart> = {
 function Engine({ part: p, design, edge }: { part: SteamPart; design: Design; edge: boolean }) {
   const { r, rod, link, from, to, thick, wall } = steamSizes(p);
   const b = p.bore;
-  const start = analyse(design).train.way(p.arborId) * START;
+  const wheel = drivenBy(p, design);
+  const start = startOf(p, design, analyse(design).train.way(p.arborId));
   const move = (what: string) => ({ 'data-crank': `${what} ${p.arborId} ${start} ${r} ${rod}` });
   const guide = rod - r - b * 0.45;
   const box = (x0: number, x1: number, half: number, fill: string) => (
@@ -144,12 +147,15 @@ function Engine({ part: p, design, edge }: { part: SteamPart; design: Design; ed
   );
   return (
     <>
+      {wheel && <Valve {...{ part: p, design }} />}
       {box(from, to, wall, FILL.iron)}
       {box(from + thick, to - thick, b / 2, '#fbf6ec')}
-      <rect
-        {...{ x: from + thick * 1.6, y: wall, width: to - from - thick * 3.2, height: b * 0.4 }}
-        fill={CAST}
-      />
+      {!wheel && (
+        <rect
+          {...{ x: from + thick * 1.6, y: wall, width: to - from - thick * 3.2, height: b * 0.4 }}
+          fill={CAST}
+        />
+      )}
       {[-1, 1].map((s) => (
         <rect
           key={s}
@@ -172,11 +178,13 @@ function Engine({ part: p, design, edge }: { part: SteamPart; design: Design; ed
         </>
       ) : (
         <>
-          <g {...move('crank')}>
-            <circle r={r * 1.24} fill={FILL.iron} />
-            <circle r={r * 0.42} fill={CAST} />
-            <circle cx={r} r={b * 0.13} fill={FILL.steel} />
-          </g>
+          {!wheel && (
+            <g {...move('crank')}>
+              <circle r={r * 1.24} fill={FILL.iron} />
+              <circle r={r * 0.42} fill={CAST} />
+              <circle cx={r} r={b * 0.13} fill={FILL.steel} />
+            </g>
+          )}
           <g {...move('rod')}>
             <path d={`M0 ${-b * 0.17}L${rod} ${-b * 0.11}V${b * 0.11}L0 ${b * 0.17}Z`} fill={FILL.steel} />
             <circle r={b * 0.25} fill={FILL.brass} />
@@ -185,11 +193,90 @@ function Engine({ part: p, design, edge }: { part: SteamPart; design: Design; ed
           </g>
         </>
       )}
+      {wheel && !edge && <SmallRods {...{ part: p, design }} />}
     </>
   );
 }
 
+const works = (p: SteamPart, design: Design) => {
+  const { r, rod } = steamSizes(p);
+  const up = steamSide(p, arborOf(design, p.arborId));
+  const way = analyse(design).train.way(p.arborId);
+  return { up, way, gear: valveGear(p.bore, r, rod, (way * up) as 1 | -1) };
+};
+const NAMES = ['eccentric', 'radius', 'union', 'lever'] as const;
+
+/** The valve of a locomotive above its cylinder, and the beam that carries the small rods. */
+function Valve({ part: p, design }: { part: SteamPart; design: Design }) {
+  const { from, to } = steamSizes(p);
+  const { up, gear } = works(p, design);
+  const b = p.bore;
+  const beam = gear.pivot.y + b * 0.16;
+  return (
+    <g transform={`scale(1 ${up})`}>
+      <rect x={from + b * 0.2} y={0} width={to - from - b * 0.4} height={gear.high} fill={CAST} />
+      <rect x={from} y={gear.high - b * 0.3} width={to - from} height={b * 0.6} fill={FILL.iron} />
+      <path
+        d={`M${gear.pivot.x - b * 0.09} ${gear.pivot.y - b * 0.09}V${beam}H${from + b * 0.25}V${gear.high}H${from + b * 0.13}V${beam - b * 0.1}H${gear.pivot.x + b * 0.09}V${gear.pivot.y - b * 0.09}Z`}
+        fill={CAST}
+      />
+    </g>
+  );
+}
+
+/** Its rods, which move as they do in iron. */
+function SmallRods({ part: p, design }: { part: SteamPart; design: Design }) {
+  const { from } = steamSizes(p);
+  const { up, way, gear } = works(p, design);
+  const b = p.bore;
+  const live = (what: string) => ({
+    'data-live': `${p.id} ${what}`,
+    transform: gearLive(p, what, design, startOf(p, design, way)),
+  });
+  return (
+    <g transform={`scale(1 ${up})`}>
+      <g {...live('hook')}>
+        <rect x={-b * 0.05} y={-gear.low} width={b * 0.1} height={gear.low} fill={CAST} />
+      </g>
+      <g {...live('valve')}>
+        <rect y={-b * 0.05} width={from - gear.spindle + b * 0.2} height={b * 0.1} fill={FILL.steel} />
+      </g>
+      <g {...live('link')}>
+        <path d={path(capsule(0, gear.drop * 1.25, 0, -gear.foot, b * 0.11))} fill={FILL.bronze} />
+      </g>
+      <g {...live('return')}>
+        <path
+          d={path(capsule(steamSizes(p).r, 0, 0, gear.small * Math.sign(gear.quarter), b * 0.075))}
+          fill={CAST}
+        />
+      </g>
+      {NAMES.map((name) => (
+        <g key={name} {...live(name)}>
+          <path d={path(capsule(0, 0, gear[name], 0, b * 0.05))} fill={FILL.steel} />
+          <circle r={b * 0.035} fill={FILL.brass} />
+          <circle cx={gear[name]} r={b * 0.035} fill={FILL.brass} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Where a piece of these stands for an angle of the crank, from the cylinder. */
+function gearLive(p: SteamPart, what: string, design: Design, angle: number): string {
+  const { up, gear } = works(p, design);
+  const { cross } = steamPose(p, angle);
+  const pose = valvePose(gear, up * angle, cross);
+  if (what === 'hook') return `translate(${cross} 0)`;
+  if (what === 'valve') return `translate(${pose.valve} ${gear.high})`;
+  if (what === 'return') return `rotate(${up * angle * DEG})`;
+  if (what === 'link') return `translate(${gear.pivot.x} ${gear.pivot.y}) rotate(${pose.down * DEG + 90})`;
+  const [a, c] = rodsAt(pose)[what as (typeof NAMES)[number]];
+  return `translate(${a.x} ${a.y}) rotate(${Math.atan2(c.y - a.y, c.x - a.x) * DEG})`;
+}
+
 export const steam: Drawing<SteamPart> = {
+  live: (p, what, design, { turned }) =>
+    gearLive(p, what, design, startOf(p, design, analyse(design).train.way(p.arborId)) + turned(p.arborId)),
   plan: ({ part, design }) => (
     <g transform={`rotate(${steamAngle(part, arborOf(design, part.arborId)) * DEG})`}>
       <Engine {...{ part, design }} edge={false} />
@@ -205,7 +292,7 @@ export const steam: Drawing<SteamPart> = {
     );
   },
   bars: (p) => [
-    { low: -p.bore * 0.6, high: -p.bore * 0.3, r: p.stroke * 0.62, fill: FILL.iron },
+    ...(p.side ? [] : [{ low: -p.bore * 0.6, high: -p.bore * 0.3, r: p.stroke * 0.62, fill: FILL.iron }]),
     {
       low: -p.bore * 0.3,
       high: p.bore * 0.24,

@@ -26,6 +26,7 @@ export const SHELVES = [
   'Links and couplings',
   'Special motions',
   'Power',
+  'On rails',
   'Timekeeping',
   'Dial and displays',
   'Output',
@@ -201,6 +202,10 @@ export interface PartSpec<P> {
   fit?: (part: P, design: Design) => P;
   /** Finds another place when something new is in its way. Left out, it goes on top of everything. */
   settle?: (part: P, design: Design) => P;
+  /** Its place follows from the frame, so it goes along when that changes. */
+  follows?: (part: P) => boolean;
+  /** Hangs on another part of its arbor, which ends before it. */
+  hangs?: (part: P) => boolean;
   /** Left out when its arbor is duplicated. */
   single?: boolean;
   /** Space along the arbor to each side of its middle. */
@@ -231,7 +236,7 @@ export interface PartSpec<P> {
   /** Discs on its further arbors, when they lie flat. */
   others?: (part: P) => { arborId: string; at: number; half: number; radius: number }[];
   /** Moment of inertia it adds to its own body, kg·m². */
-  inertia?: (part: P) => number;
+  inertia?: (part: P, design: Design) => number;
   /** Rules it makes for the speeds, also the ones that are let go for now. */
   joints?: (part: P, design: Design) => Joint[];
   /** Set for something that drives: its strongest torque, N·m, and its speed without a load, rad/s. */

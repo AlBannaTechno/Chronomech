@@ -310,6 +310,16 @@ export function settleOutside(design: Design): Design {
   return next;
 }
 
+/** Lets what hangs outside the frame go along with it, such as the wheels of a locomotive. */
+function followFrame(design: Design): Design {
+  if (!design.parts.some((p) => specOf(p).follows?.(p))) return design;
+  const parts = design.parts.map((p) => {
+    const { follows, settle } = specOf(p);
+    return follows?.(p) && settle && !arborOf(design, p.arborId).lying ? settle(p, design) : p;
+  });
+  return parts.every((p, i) => p === design.parts[i]) ? design : { ...design, parts };
+}
+
 /** Height for a part that stands outside the plates: the one it has, unless something is in its way there. */
 export function heightOutside(p: Part, next: Design): number {
   const arbor = arborOf(next, p.arborId);
@@ -2155,7 +2165,7 @@ export function arborSpot(
  * mesh along as well.
  */
 export function updatePart(design: Design, id: string, patch: Partial<Part>, follow = false): Design {
-  const next = grown(design, changePart(design, id, patch, follow), id, patch);
+  const next = followFrame(grown(design, changePart(design, id, patch, follow), id, patch));
   if (!next.parts.some((p, i) => rises(p, design.parts[i]))) return next;
   const lifted = next.parts
     .filter((p) => design.parts.some((q) => q.id === p.id && q !== p))
@@ -2619,10 +2629,11 @@ export function moveToArbor(design: Design, partId: string, arborId: string): De
   return makeRoom(fitted({ ...next, parts }), [partId]);
 }
 
-export const updatePlate = (design: Design, id: string, patch: Partial<Plate>): Design => ({
-  ...design,
-  plates: design.plates.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-});
+export const updatePlate = (design: Design, id: string, patch: Partial<Plate>): Design =>
+  followFrame({
+    ...design,
+    plates: design.plates.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+  });
 
 export function rename(design: Design, id: string, name: string): Design {
   const change = <T extends { id: string; name: string }>(list: T[]) =>

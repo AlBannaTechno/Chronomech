@@ -13,6 +13,7 @@ import { cycloidal, governor, harmonic, lever, planet } from './machines';
 import { cam, geneva, rack, slider } from './motions';
 import { planetary } from './planetary';
 import { crank, motor, spring, weight } from './power';
+import { boiler, railwheel, rod, wagons } from './rails';
 import { crown, rotor } from './winding';
 import { alarm, chronograph, type Layer, perpetual, repeater, strike } from './works';
 import { belt, chain } from './wrapped';
@@ -26,6 +27,7 @@ export const DRAWINGS: { [K in Part['kind']]: Drawing<Extract<Part, { kind: K }>
   ...{ crown, rotor, date, moon, reserve },
   ...{ chronograph, alarm, strike, repeater, perpetual },
   ...{ planet, harmonic, cycloidal, lever, governor },
+  ...{ railwheel, rod, wagons, boiler },
 };
 export const drawingOf = (part: Part) => DRAWINGS[part.kind] as unknown as Drawing<Part>;
 

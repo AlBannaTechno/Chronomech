@@ -145,3 +145,42 @@ export function towerClock(): Design {
   d.take(addMotionWork(d.design, centre));
   return d.design;
 }
+
+/**
+ * A goods locomotive with six coupled wheels. The pistons push the middle axle, the coupling rods take the other
+ * two along, and the small wheels in front are only turned by the rail.
+ */
+export function locomotive(): Design {
+  const d = new Drawing('large', 'Steam locomotive');
+  d.design = { ...d.design, pose: 'upright' };
+  const side = { type: 'rect', width: 7400, height: 900 } as const;
+  const at = { x: -650, y: 50 };
+  const steel = { material: 'steel' as const, thickness: 40 };
+  const back = d.take(addPlate(d.design, side, at), 'Back frame');
+  d.design = updatePlate(d.design, back, steel);
+  const front = d.take(addPlate(d.design, side, at), 'Front frame');
+  d.design = updatePlate(d.design, front, { ...steel, z: 1244 });
+  const axles = [
+    ['Main axle', 0],
+    ['Front axle', -1600],
+    ['Rear axle', 1600],
+  ] as const;
+  const [main, ahead, behind] = axles.map(([name, x]) => {
+    const id = d.arbor(x, 0, name);
+    d.design = updateArbor(d.design, id, { diameter: 180 });
+    d.part('railwheel', id);
+    return id;
+  }) as [string, string, string];
+  const small = d.arbor(-3800, -300, 'Leading axle');
+  const wheel = d.part('railwheel', small);
+  d.set(wheel, 'Middle to the crank pin', 0);
+  d.set(wheel, 'Diameter', 800);
+  d.set(wheel, 'Weight that rests on it', 3);
+  d.set(wheel, 'Spokes', 10);
+  d.join('rod', [main, ahead]);
+  d.join('rod', [main, behind]);
+  d.part('steam', main);
+  d.part('boiler', main);
+  d.part('wagons', behind);
+  return d.design;
+}

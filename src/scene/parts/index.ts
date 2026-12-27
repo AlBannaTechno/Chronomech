@@ -1,6 +1,7 @@
 import type { Part } from '../../engine/design';
 import { belt } from './belt';
 import type { Bench, Builder } from './bench';
+import { boiler } from './boiler';
 import { brake } from './brake';
 import { date, moon, reserve } from './calendar';
 import { cam } from './cam';
@@ -23,12 +24,15 @@ import { motor } from './motor';
 import { planet } from './planet';
 import { planetary } from './planetary';
 import { rack } from './rack';
+import { railwheel } from './railwheel';
+import { rod } from './rod';
 import { sails } from './sails';
 import { shifter } from './shifter';
 import { slider } from './slider';
 import { spring } from './spring';
 import { steam } from './steam';
 import { turbine } from './turbine';
+import { wagons } from './wagons';
 import { waterwheel } from './waterwheel';
 import { weight } from './weight';
 import { crown, rotor } from './winding';
@@ -43,6 +47,7 @@ export const BUILDERS: { [K in Part['kind']]: Builder<Extract<Part, { kind: K }>
   ...{ crown, rotor, date, moon, reserve },
   ...{ chronograph, alarm, strike, repeater, perpetual },
   ...{ planet, harmonic, cycloidal, lever, governor },
+  ...{ railwheel, rod, wagons, boiler },
 };
 export const builderOf = (part: Part) => BUILDERS[part.kind] as unknown as Builder<Part>;
 export type { Bench, Builder };

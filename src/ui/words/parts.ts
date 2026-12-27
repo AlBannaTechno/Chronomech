@@ -283,6 +283,26 @@ export const MEANINGS: Record<string, Meaning> = {
     does: 'It is the hardest work for a joint: the weight pulls most when the bar lies level, and not at all when it hangs or stands. Stand the design up to feel it.',
     seen: 'A robot arm, a crane, or your own arm with a full bag',
   },
+  railwheel: {
+    what: 'A steel wheel with a raised edge on the inside, which keeps it on the rail. There is one at each end of an axle.',
+    does: 'It carries the machine and rolls on the rail. Off its middle sits a pin: a rod that pushes there turns the wheel. The two sides are a quarter of a turn apart, so that one always pushes when the other cannot.',
+    seen: 'Trains, trams and mine carts',
+  },
+  rod: {
+    what: 'A straight arm from the pin of one wheel to the pin of the next.',
+    does: 'It makes both turn as one, so that more wheels grip the rail. The arm itself never turns: it goes round while it stays level.',
+    seen: 'Between the big wheels of a steam locomotive',
+  },
+  wagons: {
+    what: 'A hook and two buffers at the end of the frame, with the weight of a train behind them.',
+    does: 'It holds the machine back. A heavy train takes longer to get going, and uphill it pulls much harder.',
+    seen: 'Between a locomotive and its wagons',
+  },
+  boiler: {
+    what: 'A long drum full of water and hot pipes, with a chimney in front and the cab for the driver behind.',
+    does: 'A fire makes the water boil, and the steam goes to the cylinders. Here it is the body of the locomotive: the pressure is set at the engine.',
+    seen: 'The big round body of a steam locomotive',
+  },
   governor: {
     what: 'Two balls on arms that spin around a rod. The faster it turns, the farther they fly out, and they lift a sleeve.',
     does: 'The sleeve closes the valve of the engine. When it runs too fast it gets less steam, and under a heavy load it gets more. So the engine holds its speed by itself.',

@@ -1,8 +1,10 @@
 import {
   Box3,
   BoxGeometry,
+  type BufferGeometry,
   Group,
   InstancedMesh,
+  type Material,
   Matrix4,
   Mesh,
   type Object3D,
@@ -38,6 +40,7 @@ import { hoopsOf, isOpen, marksOf, openingOf, outlineOf } from '../engine/openfr
 import { circle, plateDistance, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { linksOf, specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
+import { railsOf, rollersOf, trackOf } from '../engine/parts/rails';
 import { beside } from '../engine/parts/shifter';
 import { anchorEnds, bobDepth } from '../engine/pendulum';
 import { axisOf, type Vec3 } from '../engine/space';
@@ -69,6 +72,8 @@ const moved = (points: Vec2[], { x, y }: Point): Vec2[] => points.map(([px, py])
 const CLAY = '#cdc1b1';
 /** The same in an X-ray, where only outlines are left. */
 const PENCIL = '#6a5b4d';
+/** The bed of stones under rails. */
+const GRAVEL = '#a79b8c';
 /** Dark wood behind a clock. */
 const BOARD = '#8f7a68';
 
@@ -97,8 +102,15 @@ const markOf = (outline: object) => {
 };
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** What the track under a design follows from. */
+const tracked = (design: Design) => {
+  const rails = railsOf(design);
+  return rails && [trackOf(rails), rails.level, rails.at, rollersOf(design)[0]];
+};
 /** Parts that leave room for what sits beside them on their arbor. */
 const BESIDE = new Set<Part['kind']>(['turbine', 'sails', 'waterwheel']);
+/** Parts that reach for others: an engine stands on the frame, and a governor for its valve. */
+const REACHING = new Set<Part['kind']>(['steam', 'governor', 'railwheel', 'rod', 'boiler', 'wagons']);
 /** What a part takes from its surroundings, such as the way to the dial or the room for its wheels. */
 function lookOf(design: Design, part: Part): string {
   const { x, y, lying } = arborOf(design, part.arborId);
@@ -106,8 +118,7 @@ function lookOf(design: Design, part: Part): string {
   const inner = innerOf(design, part.id);
   const dial = design.plates.find((p) => p.role === 'dial');
   const facts = {
-    // An engine stands on the frame, and a governor reaches for its valve.
-    all: (part.kind === 'steam' || part.kind === 'governor') && [design.plates, design.arbors, design.parts],
+    all: REACHING.has(part.kind) && [design.plates, design.arbors, design.parts],
     inner: inner && [part.at, inner.cogs.map(near), inner.pins.map(near), inner.rollers],
     flats: specOf(part)
       .flats?.(part, design)
@@ -143,6 +154,7 @@ export class DesignView {
   private readonly stand = new Group();
   /** Lets legs, feet and a board step back like everything else. */
   private readonly under = new Piece();
+  private readonly track = new Group();
   /** Plates, and the walls of a housing. What covers the wheels can be made clear or taken away. */
   private plates: { plate: { id: string }; piece: Piece; covers: boolean }[] = [];
   private walls: Walls | null;
@@ -182,6 +194,8 @@ export class DesignView {
     this.remakeWalls();
     this.remakeBase();
     this.remakeCase();
+    this.model.add(this.track);
+    if (!into) this.remakeTrack();
     for (const arbor of design.arbors) {
       this.buildHolder(arbor);
       this.make(arbor.id, () => this.buildArbor(arbor));
@@ -210,7 +224,7 @@ export class DesignView {
     const thick = (range.high - range.low) * this.k;
     if (upright) {
       const half = ((box.top - box.bottom) / 2) * this.k;
-      const own = standOf(design) !== null;
+      const own = standOf(design) !== null || railsOf(design) !== null;
       const gap = own ? 0 : 14 / s / 100;
       turned.position.z = -((flipped ? -1 : 1) * (range.low + range.high) * this.k) / 2;
       this.root.position.y = FLOOR_Y + (half + gap) * s;
@@ -487,6 +501,103 @@ export class DesignView {
     this.plates = this.plates.filter((p) => p.piece !== old);
     this.remake(CASE, () => this.buildCase());
   }
+
+  private remakeTrack() {
+    this.track.clear();
+    this.rolls = null;
+    const rails = railsOf(this.design);
+    if (!rails) return;
+    const { k } = this;
+    const { rail, head, foot, sleeper, bed, middle } = trackOf(rails);
+    const box = wholeBounds(this.design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
+    const range = wholeRange(this.design);
+    // As long as the plinth is wide.
+    const half = Math.max(box.right - box.left, range.high - range.low) * 0.485;
+    const [centre, level] = [((box.left + box.right) / 2) * k, rails.level * k];
+    const add = (geometry: BufferGeometry, material: Material) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.track.add(mesh);
+      return mesh;
+    };
+    /** Something with the same outline all along the line: across it and up from the top of the rails. */
+    const bar = (shape: Vec2[], material: Material, edge = 0) => {
+      const body = extrude(
+        shape.map(([z, y]): Vec2 => [z * k, y * k]),
+        [],
+        -half * k,
+        half * k,
+        edge,
+      );
+      const mesh = add(body, material);
+      mesh.rotation.y = -TAU / 4;
+      mesh.position.set(centre, level, 0);
+      return mesh;
+    };
+    const steel = metal(STEEL, 0.4, 1);
+    const [h, f, t] = [head / 2, foot / 2, rail * 0.055];
+    const profile: Vec2[] = [
+      [h, -rail * 0.02],
+      [h, -rail * 0.24],
+      [t, -rail * 0.33],
+      [t, -rail * 0.84],
+      [f, -rail * 0.92],
+      [f, -rail],
+      [-f, -rail],
+      [-f, -rail * 0.92],
+      [-t, -rail * 0.84],
+      [-t, -rail * 0.33],
+      [-h, -rail * 0.24],
+      [-h, -rail * 0.02],
+      [-h * 0.8, 0],
+      [h * 0.8, 0],
+    ];
+    const lines = rails.at.map(({ z }) => ({ z, mesh: bar(profile, steel) }));
+    const [top, floor] = [-rail - sleeper.high * 0.4, -trackOf(rails).high];
+    const wide = sleeper.long / 2 + bed * 0.4;
+    const stones = bar(
+      [
+        [-wide - bed, floor],
+        [wide + bed, floor],
+        [wide, top],
+        [-wide, top],
+      ],
+      metal(GRAVEL, 0.98, 0),
+    );
+    const count = Math.ceil((2 * half) / sleeper.apart) + 1;
+    const wood = new BoxGeometry(sleeper.wide * k, sleeper.high * k, sleeper.long * k);
+    const ties = new InstancedMesh(wood, metal(OAK_DARK, 0.85, 0), count);
+    ties.castShadow = true;
+    ties.receiveShadow = true;
+    ties.frustumCulled = false;
+    this.track.add(ties);
+    const place = new Matrix4();
+    const [roller] = rollersOf(this.design);
+    this.rolls = () => {
+      for (const { z, mesh } of lines) mesh.position.z = this.height(z);
+      const mid = this.height(middle);
+      stones.position.z = mid;
+      ties.position.set(centre, level - (rail + sleeper.high / 2) * k, mid);
+      // The ground goes by under a design that rolls. At both ends of the track a sleeper is cut off.
+      const gone = roller ? simulation.turned(roller.arborId) * roller.radius : 0;
+      const first = ((gone % sleeper.apart) + sleeper.apart) % sleeper.apart;
+      for (let i = 0; i < count; i++) {
+        const x = -half + first + i * sleeper.apart;
+        const [from, to] = [x - sleeper.wide / 2, x + sleeper.wide / 2].map((v) =>
+          Math.max(-half, Math.min(half, v)),
+        ) as [number, number];
+        place
+          .makeScale(Math.max(1e-4, (to - from) / sleeper.wide), 1, 1)
+          .setPosition(((from + to) / 2) * k, 0, 0);
+        ties.setMatrixAt(i, place);
+      }
+      ties.instanceMatrix.needsUpdate = true;
+    };
+    this.under.adopt(this.track);
+  }
+  /** Moves the ground along under a design that rolls. */
+  private rolls: (() => void) | null = null;
 
   /** What a watch is worn in. It covers the wheels from the side, so it can be made clear like a bridge. */
   private buildCase() {
@@ -938,6 +1049,7 @@ export class DesignView {
 
     if (!same(standOf(design), standOf(was))) this.remakeBase();
     if (!same(caseOf(design), caseOf(was))) this.remakeCase();
+    if (!this.into && !same(tracked(design), tracked(was))) this.remakeTrack();
 
     const shift = new Map<string, Vec3>();
     // The blocks under a lying arbor stand on the main plate.
@@ -1165,6 +1277,7 @@ export class DesignView {
     }
     for (const { body, group } of this.spins) group.rotation.z = simulation.angle(body);
     for (const tick of this.ticks) tick();
+    this.rolls?.();
     for (const { plate, piece, covers } of this.plates) {
       // What is looked at must not be hidden behind a plate.
       const aside = focus !== null && !focus.ids.has(plate.id) && (covers || focus.behind);

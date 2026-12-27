@@ -5,7 +5,7 @@ import type { Design } from '../engine/design';
 import type { Demo as Shown } from '../engine/examples/demos';
 import { demoOf } from '../engine/examples/demos';
 import { Simulation } from '../state/simulation';
-import { BaseInk, CaseInk, LyingInk, PartInk, PlateInk, pose } from './ink';
+import { BaseInk, CaseInk, LyingInk, PartInk, PlateInk, pose, RailInk } from './ink';
 
 /** How wide a demo is for its height. */
 const SHAPE = 1.7;
@@ -110,6 +110,9 @@ function Moving({ demo }: { demo: Shown }) {
               <BaseInk stand={stand} />
             </g>
           )}
+          <g className="plate">
+            <RailInk design={design} />
+          </g>
           {shell && (
             <g className="plate">
               <CaseInk shell={shell} crowned={hasCrown(design)} />

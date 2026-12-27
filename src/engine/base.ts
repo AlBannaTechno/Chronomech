@@ -4,6 +4,7 @@ import { type Bounds, boundsOf, discsOf, mainPlate, rangeOf, staffsOf } from './
 import type { Vec2 } from './gear';
 import { isOpen } from './openframe';
 import { plateDistance, plateReach } from './outline';
+import { railsOf, trackOf } from './parts/rails';
 import { bobDepth } from './pendulum';
 import { solidsOf } from './solids';
 
@@ -239,7 +240,8 @@ export function isOnStand(
 
 /** Edges of a design with its base. */
 export function wholeBounds(design: Design): Bounds | null {
-  const [box, stand] = [boundsOf(design), standOf(design)];
+  const [box, stand, rails] = [boundsOf(design), standOf(design), railsOf(design)];
+  if (box && rails) return { ...box, bottom: Math.min(box.bottom, rails.level - trackOf(rails).high) };
   if (!box || !stand) return box;
   return {
     left: Math.min(box.left, stand.left),
@@ -251,7 +253,14 @@ export function wholeBounds(design: Design): Bounds | null {
 
 /** Lowest and highest point of a design with its base. */
 export function wholeRange(design: Design): { low: number; high: number } {
-  const [range, stand] = [rangeOf(design), standOf(design)];
+  const [range, stand, rails] = [rangeOf(design), standOf(design), railsOf(design)];
+  if (rails) {
+    const { sleeper, middle } = trackOf(rails);
+    return {
+      low: Math.min(range.low, middle - sleeper.long / 2),
+      high: Math.max(range.high, middle + sleeper.long / 2),
+    };
+  }
   if (!stand) return range;
   return { low: Math.min(range.low, stand.back), high: Math.max(range.high, stand.front) };
 }
