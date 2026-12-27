@@ -1,6 +1,6 @@
 /* The player stands below the workspace, so that it covers nothing of it. */
 body:has(.player) {
-  --player: 112px;
+  --player: 122px;
 }
 body:has(.player) :is(main, main.viewer) {
   height: calc(100dvh - var(--player));
@@ -152,8 +152,8 @@ body:has(.player) :is(main, main.viewer) {
 }
 .show-hand b {
   position: absolute;
-  right: 16px;
-  top: -12px;
+  right: -12px;
+  bottom: 18px;
   padding: 3px 9px;
   border: 1px solid var(--petrol);
   border-radius: 6px;
@@ -176,11 +176,16 @@ body:has(.player) .doing {
   pointer-events: none;
 }
 
-/* The button on the picture of each example, and the one for all of them. */
+/* The button on the card of each example, and the one for all of them. */
+.files li:has(.see-built) > button:first-child {
+  height: 100%;
+  align-content: start;
+  padding-bottom: 50px;
+}
 .files .see-built {
   position: absolute;
-  top: 104px;
-  right: 10px;
+  bottom: 10px;
+  left: 10px;
   width: auto;
   display: flex;
   align-items: center;

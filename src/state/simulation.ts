@@ -316,10 +316,10 @@ export class Simulation {
    * than the next picture, and the parts of one design cannot be moved by what another one does.
    */
   catchUp() {
-    const { design, opening } = useStore.getState();
+    const { design, past, future, opening } = useStore.getState();
     if (design === this.design && opening === this.opening) return;
     // A design that was just opened starts from the beginning.
-    this.load(design, opening !== this.opening);
+    this.load(design, opening !== this.opening || past.length + future.length === 0);
     this.opening = opening;
     this.unseen = true;
   }

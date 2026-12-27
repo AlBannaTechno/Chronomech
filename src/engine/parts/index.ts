@@ -85,6 +85,14 @@ export function fillIn(design: Design, id: string, label: string, value: number 
       .fields?.(part, design)
       .find((f) => f.label === label);
   if (!field || field.type === 'fact') throw new Error(`No field "${label}"`);
+  // The panel takes nothing else either.
+  if (field.type === 'number') {
+    const { min = -9999, max = 9999, whole } = field;
+    if (Number(value) < min || Number(value) > max || (whole && !Number.isInteger(value)))
+      throw new Error(`"${label}" cannot be ${value}`);
+  }
+  if (field.type === 'choice' && !field.options.some((o) => o.value === value))
+    throw new Error(`"${label}" does not offer ${value}`);
   const change = field.to(value as never);
   return typeof change === 'function' ? change(design) : updatePart(design, id, change);
 }

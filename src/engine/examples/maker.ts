@@ -21,6 +21,7 @@ import {
   emptyDesign,
   type GearPart,
   isGear,
+  KITS,
   type Kind,
   nameOf,
   type Part,
@@ -188,6 +189,7 @@ export class Maker {
   private settings(patch: Teeth): GearSettings {
     const usual = gearSettings(this.design, patch.type ?? 'spur');
     const { type, teeth, module } = { ...usual, ...patch };
+    offered(this.design, module);
     return {
       ...usual,
       width: defaultWidth(this.design, type, teeth, module),
@@ -354,6 +356,11 @@ export class Maker {
   }
 }
 
+/** The list of modules in the panels has no others. */
+function offered(design: Design, module: number) {
+  if (!KITS[design.kind].modules.includes(module)) throw new Error(`No module ${module} in the list`);
+}
+
 const unknown = (label: string): never => {
   throw new Error(`No line "${label}"`);
 };
@@ -428,5 +435,6 @@ function typeInPart(design: Design, part: Part, label: string, value: Value): De
     ...{ Teeth: 'teeth', Module: 'module', Width: 'width', Material: 'material', Spokes: 'spokes' },
   };
   const key = own[label];
+  if (key === 'module') offered(design, Number(value));
   return key ? change({ [key]: value }) : unknown(label);
 }
