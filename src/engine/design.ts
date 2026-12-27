@@ -296,7 +296,7 @@ export const KITS: Record<Kind, Kit> = {
     extent: 6000,
     grid: 100,
     step: 5,
-    modules: [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40],
+    modules: [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 40],
     module: 20,
     profile: 'involute',
     wheel: 140,

@@ -157,7 +157,7 @@ export const planetary: SpecOf<'planetary'> = {
         : []),
       {
         type: 'number',
-        ...{ label: 'Module', value: p.module, unit: 'mm', min: 0.2, max: 10, step: 0.5 },
+        ...{ label: 'Module', value: p.module, unit: 'mm', min: 0.2, max: 40, step: 0.5 },
         to: (module) => ({ module }),
       },
       { type: 'number', ...fine(design), label: 'Width', value: p.width, to: (width) => ({ width }) },
