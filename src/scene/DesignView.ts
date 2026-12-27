@@ -34,6 +34,7 @@ import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { linksOf, specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
 import { beside } from '../engine/parts/shifter';
+import { anchorEnds, bobDepth } from '../engine/pendulum';
 import { axisOf, type Vec3 } from '../engine/space';
 import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
@@ -98,6 +99,7 @@ function lookOf(design: Design, part: Part): string {
       part.kind === 'shifter' && Object.entries(beside(design, part)).map(([side, g]) => [side, g.id, g.at]),
     dial: (part.kind === 'hand' || part.kind === 'reserve') && dial && dial.z - part.at,
     floor: (part.kind === 'brake' || part.kind === 'weight') && lying && lying.z - floorOf(design),
+    anchor: part.kind === 'escapement' && part.type === 'deadbeat' && anchorEnds(design, part),
     balance: part.kind === 'escapement' && part.balanceAt !== undefined && part.balanceAt - part.at,
   };
   return JSON.stringify(facts, (_, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
@@ -497,11 +499,13 @@ export class DesignView {
       mesh.receiveShadow = true;
       this.stand.add(mesh);
     };
-    const swing = this.design.parts.some((p) => p.kind === 'escapement' && p.type === 'deadbeat');
+    const swing = this.design.parts.find((p) => p.kind === 'escapement' && p.type === 'deadbeat');
     const cx = ((base?.x ?? 0) - (box.left + box.right) / 2) * k;
     const cy = ((base?.y ?? 0) - (box.top + box.bottom) / 2) * k;
     const reachBase = base ? plateReach(base) * k : 60;
-    if (swing) {
+    if (swing?.kind === 'escapement') {
+      // The pendulum swings between the back plate and the board.
+      const deep = Math.max(32, (2 * bobDepth(swing) + 3 * KITS[this.design.kind].gap) * k);
       const width = reachBase * 0.92;
       const board = Array.from({ length: 160 }, (_, i): Vec2 => {
         const a = (i / 160) * TAU;
@@ -511,19 +515,19 @@ export class DesignView {
           (half + floor + 8) / 2 + ((half - floor + 8) / 2) * soft(Math.sin(a)),
         ];
       });
-      add(new Mesh(extrude(board, [], back - 40, back - 32, 2), wood));
+      add(new Mesh(extrude(board, [], back - deep - 8, back - deep, 2), wood));
       for (const [sx, sy] of [
         [-1, 1],
         [1, 1],
         [-1, -1],
         [1, -1],
       ] as const) {
-        const post = new Mesh(rod(4, back - 34, back + 1, 40), steel);
+        const post = new Mesh(rod(4, back - deep - 2, back + 1, 40), steel);
         post.position.set(cx + sx * reachBase * 0.62, cy + sy * reachBase * 0.62, 0);
         add(post);
       }
-      const foot = new Mesh(new BoxGeometry(width * 1.7, 10, 74), wood);
-      foot.position.set(cx, floor + 5, back - 20);
+      const foot = new Mesh(new BoxGeometry(width * 1.7, 7, deep + 42), wood);
+      foot.position.set(cx, floor + 3.5, back + (5 - deep - 9) / 2 - 2);
       add(foot);
       return;
     }

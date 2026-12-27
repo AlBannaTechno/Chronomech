@@ -1,5 +1,5 @@
 import type { Design } from '../design';
-import { tableClock, wallClock } from './clocks';
+import { secondsClock, tableClock, wallClock } from './clocks';
 import { alarmClock, calendarWatch, chimingClock, chronographWatch } from './complications';
 import {
   automaticWristwatch,
@@ -46,6 +46,7 @@ export const EXAMPLES: Example[] = [
   example('chronograph', 'A stopwatch with two buttons, over the wheels', chronographWatch),
   example('calendar', 'It knows how long every month is. Turn it over to read it', calendarWatch),
   example('clock', 'A falling weight and a one-second pendulum', wallClock),
+  example('seconds', 'Hours, minutes and seconds, three hands on one axis', secondsClock),
   example('table', 'A mainspring, a short pendulum, the moon and the date', tableClock),
   example('chimes', 'Five bells play the quarters, then it strikes', chimingClock),
   example('alarm', 'Two bells ring when the red hand is reached', alarmClock),

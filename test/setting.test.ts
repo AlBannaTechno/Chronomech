@@ -99,6 +99,25 @@ describe('setting the time', () => {
     }
   });
 
+  it('sets all three hands to the time now, and the seconds hand goes on from there', () => {
+    const design = example('seconds');
+    const turns = (shows: string) => run.angleOfHand(design, shows) / TAU;
+    open(design, true);
+    run.for(20);
+    const before = run.position(hand(design, 'second').arborId);
+    open(design);
+    run.setTime(7 * 3600 + 20 * 60 + 45, true);
+    run.for(3);
+    expect(turns('second') * 60).toBeCloseTo(45, 6);
+    expect(((turns('minute') + 1) % 1) * 60).toBeCloseTo(20.75, 6);
+    expect(((turns('hour') + 1) % 1) * 12).toBeCloseTo(7 + 20.75 / 60, 6);
+    // Only the hand was pushed around on its arbor.
+    expect(run.position(hand(design, 'second').arborId)).toBe(before);
+    useStore.setState({ running: true });
+    run.for(10);
+    expect(Math.abs(turns('second') * 60 - 55)).toBeLessThan(0.6);
+  });
+
   it('turns its own wheels as the stem does', () => {
     const design = pull(example('moon'));
     const crown = crownOf(design);
