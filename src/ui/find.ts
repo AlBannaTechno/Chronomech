@@ -36,8 +36,11 @@ export function rowOf(id: string): Element | null {
   return row;
 }
 
+/** A button by what it says. One in the panel goes before one with the same words elsewhere. */
 export const buttonOf = (label: string): Element | null =>
-  [...document.querySelectorAll('main button')].find((b) => seen(b) && said(b) === label) ?? null;
+  [...document.querySelectorAll('.properties button'), ...document.querySelectorAll('main button')].find(
+    (b) => seen(b) && said(b) === label,
+  ) ?? null;
 
 /** Where the hand goes: a thing on the screen, or just a point. Null when there is nothing to see of it. */
 export function targetOf(

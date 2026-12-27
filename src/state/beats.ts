@@ -1,7 +1,9 @@
+import { HELD, heldBy, isOfDesign, SEATS, seatOf } from '../engine/build';
 import { type Change, changeBetween } from '../engine/changes';
 import { type GearSettings, gearSettings } from '../engine/compose';
 import {
   arborOf,
+  BASE,
   type Design,
   GEAR_TYPES,
   type GearType,
@@ -11,9 +13,11 @@ import {
   type Part,
   type Point,
 } from '../engine/design';
-import type { Tool } from '../engine/hand';
+import type { Drawn, Tool } from '../engine/hand';
+import { isOpen } from '../engine/openframe';
 import { PARTS, specOf } from '../engine/parts';
 import type { Act, Chapter } from '../engine/steps';
+import { typedBetween } from '../engine/typing';
 import { madeAt, noteOf } from './steps';
 
 /** One movement of the hand that shows how something is built. */
@@ -23,7 +27,7 @@ export type Motion =
   /** Clicks a place on the drawing. */
   | { to: 'spot'; at: Point }
   /** Drags from one place to another. */
-  | { to: 'drag'; tool?: 'plate' | 'rect'; from: Point; at: Point }
+  | { to: 'drag'; tool?: Drawn; from: Point; at: Point }
   /** Types into a line of the panel. That of the gear tool has all its settings from then on. */
   | { to: 'field'; id: string | null; label: string; value: string; gear?: GearSettings }
   /** Clicks something in the list of parts. */
@@ -58,7 +62,10 @@ export function changeOf(before: Design, after: Design): Change {
 }
 
 type Item = { id: string; name: string };
-const itemsOf = (d: Design): Item[] => [...d.parts, ...d.plates, ...d.arbors, ...d.groups];
+const itemsOf = (d: Design): Item[] => [
+  ...(d.base ? [{ ...d.base, id: BASE }] : []),
+  ...[...d.parts, ...d.plates, ...d.arbors, ...d.groups],
+];
 
 /** What is new between two versions, the most important one first, or else what was changed. */
 function leadOf(before: Design, after: Design): { id: string | null; fresh: string[] } {
@@ -101,22 +108,25 @@ export function beatsOf(all: Design[]): Beat[] {
     const [before, first, after] = [all[from], all[from + 1], all[to]] as [Design, Design, Design];
     const { acts, chapter, back } = noteOf(first);
     const lead = leadOf(before, first);
-    const own = acts ?? (back ? [] : guess(before, first));
+    const own = acts ?? (back ? [] : guess(before, to > from + 1 && !named ? after : first));
     const motions = own.flatMap((act) => {
       const made = motionsOf(act, first, inHand);
       if ('tool' in act) inHand = staysInHand(act.tool) ? act.tool : 'select';
       else if (act.do !== 'press') inHand = 'select';
       return made;
     });
-    const typed = acts?.find((a) => a.do === 'type');
-    const chosen = typed?.do === 'type' ? typed.id : lead.id;
+    const typed = own.find((a) => a.do === 'type');
+    const whole = own.some((a) => a.do === 'press' && isOfDesign(a.label));
+    const chosen = typed?.do === 'type' ? typed.id : whole ? null : lead.id;
     return {
       ...{ from, to, motions: motions.length > 0 || back ? motions : moved(before, after) },
       ...{ chosen: chosen !== null && itemsOf(after).some((i) => i.id === chosen) ? chosen : null },
       text: back
         ? 'Went back to an earlier step'
-        : (own.map((a) => say(a, first, after, lead.fresh)).find(Boolean) ??
-          changeOf(before, to > from + 1 && !named ? after : first).text),
+        : // What was changed says more than the line alone, where it was not a build with words of its own.
+          (own
+            .map((a) => (acts || a.do !== 'type' ? say(a, first, after, lead.fresh) : null))
+            .find(Boolean) ?? changeOf(before, to > from + 1 && !named ? after : first).text),
       how: back ? '' : (own.map((a) => sayHow(a, first)).find(Boolean) ?? ''),
       ...(chapter ? { chapter } : {}),
     };
@@ -167,6 +177,11 @@ function pickUp({ tool, gear }: Extract<Act, { do: 'click' | 'list' }>, inHand: 
   ];
 }
 
+function changed(before: Design, after: Design): Item[] {
+  const old = new Map(itemsOf(before).map((i) => [i.id, JSON.stringify(i)]));
+  return itemsOf(after).filter((i) => old.has(i.id) && old.get(i.id) !== JSON.stringify(i));
+}
+
 /** What somebody will have done, where only the versions before and after it are known. */
 function guess(before: Design, after: Design): Act[] {
   const { fresh } = leadOf(before, after);
@@ -189,15 +204,30 @@ function guess(before: Design, after: Design): Act[] {
     if (shape.type === 'round')
       return [{ do: 'draw', tool: 'plate', from: { x, y }, to: { x: x + shape.radius, y } }];
     const [w, h] = [shape.width / 2, shape.height / 2];
-    return [{ do: 'draw', tool: 'rect', from: { x: x - w, y: y + h }, to: { x: x + w, y: y - h } }];
+    const tool = isOpen(plate) ? 'frame' : 'rect';
+    return [{ do: 'draw', tool, from: { x: x - w, y: y + h }, to: { x: x + w, y: y - h } }];
   }
   const arbor = after.arbors.find((a) => fresh.includes(a.id));
   if (arbor) return [{ do: 'click', tool: 'arbor', at: arbor, selected: undefined }];
+  // Buttons of the panel for the whole design, or a line in that of one plate.
+  if (seatOf(before) !== seatOf(after)) return [{ do: 'press', label: SEATS[seatOf(after)] }];
+  const other = after.plates.filter((p) => {
+    const was = before.plates.find((b) => b.id === p.id);
+    return was && isOpen(was) !== isOpen(p);
+  });
+  const held = heldBy(after);
+  if (other[0] && held && (other.length > 1 || after.plates.filter((p) => p.role === 'plate').length === 1))
+    return [{ do: 'press', label: HELD[held] }];
   const named = itemsOf(after).find((i) => {
     const was = itemsOf(before).find((b) => b.id === i.id);
     return was && was.name !== i.name;
   });
   if (named) return [{ do: 'type', id: named.id, label: 'Name', value: named.name }];
+  // The line that was typed brings other things along, so each of them is asked.
+  for (const { id } of changed(before, after)) {
+    const typed = typedBetween(before, after, id);
+    if (typed) return [typed];
+  }
   return [];
 }
 
@@ -232,6 +262,7 @@ function sayValue(design: Design, { id, label, value }: Extract<Act, { do: 'type
         ? 'a fixed post'
         : 'two plates';
   }
+  if (label === 'Built as') return value === 'frame' ? 'open frame' : 'solid plate';
   if (label === 'Stands') return value === 'lying' ? 'lying flat' : 'upright';
   if (typeof value === 'string')
     return value in MATERIALS ? MATERIALS[value as keyof typeof MATERIALS].name : value;
@@ -247,7 +278,7 @@ function say(act: Act, first: Design, after: Design, fresh: string[]): string | 
         ? `The name: ${act.value}`
         : `${nameOf(after, act.id)}: ${lower(act.label)}, ${sayValue(first, act)}`;
     case 'press':
-      return `The button “${act.label}”`;
+      return isOfDesign(act.label) ? null : `The button “${act.label}”`;
     case 'delete':
       return null;
     default: {
@@ -270,9 +301,8 @@ const lower = (label: string) =>
 function sayHow(act: Act, after: Design): string {
   switch (act.do) {
     case 'draw':
-      return act.tool === 'plate'
-        ? 'Round plate: press in the middle and drag to the edge'
-        : 'Square plate: drag from corner to corner';
+      if (act.tool === 'plate') return 'Round plate: press in the middle and drag to the edge';
+      return `${act.tool === 'frame' ? 'Open frame' : 'Square plate'}: drag from corner to corner`;
     case 'click':
     case 'list': {
       const where = act.do === 'list' ? 'click the arbor in the list' : 'click the drawing';
@@ -288,7 +318,7 @@ function sayHow(act: Act, after: Design): string {
     case 'type':
       return `Click ${nameOf(after, act.id)}, then type on the right`;
     case 'press':
-      return 'One click';
+      return isOfDesign(act.label) ? 'One click on the right, with nothing selected' : 'One click';
     default:
       return '';
   }

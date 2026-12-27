@@ -1,3 +1,4 @@
+import { type Held, seatAs } from '../build';
 import {
   addBrake,
   addEscapement,
@@ -10,8 +11,9 @@ import {
   addWeight,
   updateArbor,
   updatePart,
+  updatePlate,
 } from '../compose';
-import type { Design } from '../design';
+import type { Design, Plate } from '../design';
 import { Drawing } from './drawing';
 
 /**
@@ -118,10 +120,22 @@ export function pendulumClock(): Design {
   return d.design;
 }
 
-/** Three pairs of gears, 60 to 1. */
-export function reductionGearbox(): Design {
-  const d = new Drawing('machine', 'Reduction gearbox');
-  d.take(addPlate(d.design, { type: 'rect', width: 610, height: 300 }, { x: 145, y: -10 }), 'Back plate');
+/** Bars as slim as in the 3D view. Those at the back carry the legs too and keep their usual width. */
+const BARS: Record<'back' | 'front', Partial<Plate>> = {
+  back: { thickness: 8 },
+  front: { thickness: 5, arm: 7 },
+};
+
+/** Three pairs of gears, 60 to 1. In an open frame on a base, as in the 3D view, or lying between two plates. */
+export function reductionGearbox(held: Held = 'frame'): Design {
+  const open = held === 'frame';
+  const d = new Drawing('machine', open ? 'Reduction gearbox' : 'Reduction gearbox with plates');
+  const hold = (side: 'back' | 'front', name: string) => {
+    const shape = { type: 'rect', width: 610, height: 300 } as const;
+    const id = d.take(addPlate(d.design, shape, { x: 145, y: -10 }, 'plate', open), name);
+    if (open) d.design = updatePlate(d.design, id, BARS[side]);
+  };
+  hold('back', open ? 'Back frame' : 'Back plate');
   const input = d.arbor(0, 0, 'Motor shaft');
   const g1 = d.on(input, 'Motor pinion', 34, 1, { width: 14, material: 'steel' });
   const g2 = d.beside(g1.id, 330, 'First wheel', 136, { width: 12, material: 'titanium' });
@@ -132,19 +146,27 @@ export function reductionGearbox(): Design {
   const g5 = d.on(g4.arbor, 'Third pinion', 40, 1.5, { width: 20, material: 'steel' });
   const g6 = d.beside(g5.id, 340, 'Output wheel', 150, { width: 18, material: 'bronze' });
   d.name(g6.arbor, 'Output shaft');
-  d.take(addPlate(d.design, { type: 'rect', width: 610, height: 300 }, { x: 145, y: -10 }), 'Front plate');
+  hold('front', open ? 'Front frame' : 'Front plate');
   const motor = d.take(addMotor(d.design, input));
   d.design = updatePart(d.design, motor, { torque: 1.2 });
   d.design = updatePart(d.design, motor, { rpm: 6000 });
   const load = d.take(addBrake(d.design, g6.arbor));
   d.design = updatePart(d.design, load, { torque: 18 });
-  return d.design;
+  return open ? seatAs(d.design, 'base') : d.design;
 }
 
 /** Two planetary stages in line, as in a robot joint: 20.25 to 1 in very little space. */
-export function planetaryGearhead(): Design {
-  const d = new Drawing('machine', 'Planetary gearhead');
-  d.take(addPlate(d.design, { type: 'round', radius: 80 }, { x: 0, y: 0 }), 'Housing');
+export function planetaryGearhead(held: Held = 'frame'): Design {
+  const open = held === 'frame';
+  const d = new Drawing('machine', open ? 'Planetary gearhead' : 'Planetary gearhead with plates');
+  const hold = (side: 'back' | 'front', name: string) => {
+    const shape = open
+      ? ({ type: 'rect', width: 160, height: 160 } as const)
+      : ({ type: 'round', radius: 80 } as const);
+    const id = d.take(addPlate(d.design, shape, { x: 0, y: 0 }, 'plate', open), name);
+    if (open) d.design = updatePlate(d.design, id, BARS[side]);
+  };
+  hold('back', open ? 'Back frame' : 'Housing');
   const input = d.arbor(0, 0, 'Motor shaft');
   const stage = (arbor: string, name: string) => {
     const id = d.take(addPlanetary(d.design, arbor), name);
@@ -155,11 +177,11 @@ export function planetaryGearhead(): Design {
   };
   const output = stage(stage(input, 'Planetary 1'), 'Planetary 2');
   d.name(output, 'Output shaft');
-  d.take(addPlate(d.design, { type: 'round', radius: 80 }, { x: 0, y: 0 }), 'Cover');
+  hold('front', open ? 'Front frame' : 'Cover');
   const motor = d.take(addMotor(d.design, input));
   d.design = updatePart(d.design, motor, { torque: 1.2 });
   d.design = updatePart(d.design, motor, { rpm: 6000 });
   const load = d.take(addBrake(d.design, output));
   d.design = updatePart(d.design, load, { torque: 5.9 });
-  return d.design;
+  return open ? seatAs(d.design, 'base') : d.design;
 }

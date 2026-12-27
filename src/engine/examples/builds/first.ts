@@ -1,3 +1,4 @@
+import type { Held } from '../../build';
 import { Maker } from '../maker';
 import { PINION } from './watches';
 
@@ -154,10 +155,33 @@ export function pendulumClock(): Maker {
   return m;
 }
 
-export function reductionGearbox(): Maker {
-  const m = new Maker('machine', 'Reduction gearbox', 2);
-  m.chapter('The back plate', 'All four shafts will stand between two plates.');
-  m.rect(610, 300, 'Back plate', 145, -10);
+/** Bars instead of a plate, and how slim they are. */
+function bars(m: Maker, side: 'back' | 'front', width: number, height: number, x = 0, y = 0) {
+  const id = m.frame(width, height, side === 'back' ? 'Back frame' : 'Front frame', x, y);
+  m.set(id, side === 'back' ? { Thickness: 8 } : { Thickness: 5, 'Width of the bars': 7 });
+}
+
+function stand(m: Maker, legs: string) {
+  m.chapter(
+    'Stand it up',
+    `Click an empty spot, so that the panel shows the whole design. "On a base" there puts a slab and ${legs} under it.`,
+  );
+  m.seat('base');
+}
+
+export function reductionGearbox(held: Held = 'frame'): Maker {
+  const open = held === 'frame';
+  const m = new Maker('machine', open ? 'Reduction gearbox' : 'Reduction gearbox with plates', 2);
+  if (open) {
+    m.chapter(
+      'The back frame',
+      'An open frame holds the shafts with bars instead of a solid plate. It has nothing to hold yet, so it is empty. The bars come by themselves, one by one, with the shafts.',
+    );
+    bars(m, 'back', 610, 300, 145, -10);
+  } else {
+    m.chapter('The back plate', 'All four shafts will stand between two plates.');
+    m.rect(610, 300, 'Back plate', 145, -10);
+  }
   m.chapter(
     'Three pairs of gears',
     'In each pair a small gear turns a large one, which is slower and stronger: 4 to 1, 4 to 1 again, and 3.75 to 1. Together that is 60 to 1.',
@@ -185,8 +209,9 @@ export function reductionGearbox(): Maker {
     'Output shaft',
   ]);
   m.direct(six, 340);
-  m.chapter('The front plate', 'It holds the other end of every shaft.');
-  m.rect(610, 300, 'Front plate', 145, -10);
+  m.chapter(open ? 'The front frame' : 'The front plate', 'It holds the other end of every shaft.');
+  if (open) bars(m, 'front', 610, 300, 145, -10);
+  else m.rect(610, 300, 'Front plate', 145, -10);
   m.chapter(
     'Motor and load',
     'The motor is fast and weak. The load needs 18 N·m, which is more than the motor could ever turn by itself.',
@@ -195,13 +220,20 @@ export function reductionGearbox(): Maker {
   m.set(m.tool('motor', 0, 0), { 'Torque when held still': 1.2, 'Speed without load': 6000 });
   m.free();
   m.set(m.tool('brake', ...m.at(six)), { 'Torque it needs': 18 });
+  if (open) stand(m, 'two legs');
   return m;
 }
 
-export function planetaryGearhead(): Maker {
-  const m = new Maker('machine', 'Planetary gearhead', 3);
-  m.chapter('The housing', 'Everything sits on one line, so the box can be round and small.');
-  m.round(80, 'Housing');
+export function planetaryGearhead(held: Held = 'frame'): Maker {
+  const open = held === 'frame';
+  const m = new Maker('machine', open ? 'Planetary gearhead' : 'Planetary gearhead with plates', 3);
+  if (open) {
+    m.chapter('The back frame', 'Everything sits on one line, so a few short bars are enough to hold it.');
+    bars(m, 'back', 160, 160);
+  } else {
+    m.chapter('The housing', 'Everything sits on one line, so the box can be round and small.');
+    m.round(80, 'Housing');
+  }
   const input = m.arbor(0, 0, 'Motor shaft');
   const stage = (arbor: string, name: string) => {
     const id = m.on('planetary', arbor, name);
@@ -216,10 +248,16 @@ export function planetaryGearhead(): Maker {
   m.chapter('The second ring', 'The same once more, on the slow shaft. Together they make 20.25 to 1.');
   const output = stage(between, 'Planetary 2');
   m.name(output, 'Output shaft');
-  m.chapter('The cover', 'It closes the box and holds the slow shaft.');
-  m.round(80, 'Cover');
+  if (open) {
+    m.chapter('The front frame', 'It holds the slow shaft.');
+    bars(m, 'front', 160, 160);
+  } else {
+    m.chapter('The cover', 'It closes the box and holds the slow shaft.');
+    m.round(80, 'Cover');
+  }
   m.chapter('Motor and load', 'The motor goes on one end, and a load on the other.');
   m.set(m.on('motor', input), { 'Torque when held still': 1.2, 'Speed without load': 6000 });
   m.set(m.on('brake', output), { 'Torque it needs': 5.9 });
+  if (open) stand(m, 'a leg');
   return m;
 }

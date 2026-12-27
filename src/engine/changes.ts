@@ -1,4 +1,4 @@
-import { type Arbor, type Design, MATERIALS, type Part, type Plate } from './design';
+import { type Arbor, BASE, type Design, MATERIALS, type Part, type Plate } from './design';
 
 /** One step in the history of a design, in words. */
 export interface Change {
@@ -17,6 +17,7 @@ const NAMED: Record<string, string> = {
   ...{ material: 'material', spokes: 'spokes', beat: 'beat', planets: 'planets', stroke: 'stroke' },
   ...{ hour: 'hour', minute: 'minute', year: 'year', month: 'month', day: 'day', counts: 'counting' },
   ...{ quarters: 'quarters', rings: 'ringing' },
+  ...{ arm: 'width of the bars', depth: 'depth', air: 'air under it' },
 };
 /** What follows from another change more often than not. */
 const FOLLOWS = ['mateTeeth', 'profile', 'helix', 'facing', 'balanceAt', 'mass'];
@@ -59,6 +60,10 @@ export function changeBetween(before: Design, after: Design): Change {
   const plates = compare<Plate>(before.plates, after.plates);
   const groups = compare(before.groups, after.groups);
   const once = (text: string): Change => ({ text, key: '' });
+  const bases =
+    before.base && after.base && !same(before.base, after.base)
+      ? [{ was: { ...before.base, id: BASE }, now: { ...after.base, id: BASE } }]
+      : [];
 
   // An arbor that comes or goes with a part is not worth a word.
   const added = [...plates.added, ...parts.added];
@@ -77,20 +82,30 @@ export function changeBetween(before: Design, after: Design): Change {
   if (groups.added[0]) return once(`Grouped ${groups.added[0].members.length} things`);
   if (groups.gone[0]) return once(`Took ${groups.gone[0].name} apart`);
 
-  const renamed = [...parts.changed, ...arbors.changed, ...plates.changed, ...groups.changed].find(
+  const seat = seated(before, after);
+  if (seat) return once(seat);
+  const built = plates.changed.filter((c) => (c.was.open ?? false) !== (c.now.open ?? false));
+  if (built[0]) {
+    const own = after.plates.filter((p) => p.role === 'plate');
+    const what = built[0].now.open ? 'an open frame' : own.length > 1 ? 'solid plates' : 'a solid plate';
+    if (built.length === own.length) return once(`Built it with ${what}`);
+    return once(`Made ${built[0].now.name} ${built[0].now.open ? 'an open frame' : 'a solid plate'}`);
+  }
+
+  const renamed = [...bases, ...parts.changed, ...arbors.changed, ...plates.changed, ...groups.changed].find(
     (c) => c.was.name !== c.now.name,
   );
   if (renamed) return once(`Renamed ${renamed.was.name} to ${renamed.now.name}`);
 
   // A plate that grew to stay under something that was moved is not worth a word either.
   const shifted = arbors.changed.some((c) => c.was.x !== c.now.x || c.was.y !== c.now.y);
-  const set = settings([...parts.changed, ...(shifted ? [] : plates.changed), ...arbors.changed]);
+  const set = settings([...bases, ...parts.changed, ...(shifted ? [] : plates.changed), ...arbors.changed]);
   if (set) return set;
 
-  const seat = parts.changed.find((c) => c.was.arborId !== c.now.arborId);
-  if (seat) {
-    const arbor = after.arbors.find((a) => a.id === seat.now.arborId);
-    return once(`Moved ${seat.now.name} to ${arbor?.name ?? 'another arbor'}`);
+  const moves = parts.changed.find((c) => c.was.arborId !== c.now.arborId);
+  if (moves) {
+    const arbor = after.arbors.find((a) => a.id === moves.now.arborId);
+    return once(`Moved ${moves.now.name} to ${arbor?.name ?? 'another arbor'}`);
   }
 
   const laid = arbors.changed.find((c) => (c.was.lying === undefined) !== (c.now.lying === undefined));
@@ -122,11 +137,17 @@ export function changeBetween(before: Design, after: Design): Change {
     if (more.length > 0) return once(`${on} ${several(more)}`);
     if (less.length > 0) return once(`${off} ${several(less)}`);
   }
-  if (before.pose !== after.pose) return once(after.pose === 'flat' ? 'Laid it flat' : 'Stood it up');
   if (before.hoursPerDay !== after.hoursPerDay)
     return { text: `Runs ${after.hoursPerDay ?? 'the usual'} hours a day`, key: 'hours' };
   if (before.name !== after.name) return once(`Named it ${after.name}`);
   return once('Changed the design');
+}
+
+/** How a design sits on the table, when that is what has changed. */
+function seated(before: Design, after: Design): string | null {
+  if (after.base && !before.base) return 'Put it on a base';
+  if (before.pose !== after.pose) return after.pose === 'flat' ? 'Laid it flat' : 'Stood it up';
+  return before.base && !after.base ? 'Took the base away' : null;
 }
 
 /** A new number or choice for one or more things. */

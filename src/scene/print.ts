@@ -1,5 +1,6 @@
 import { ShapeUtils, Vector2 } from 'three/webgpu';
-import { lyingSpan } from '../engine/compose';
+import { standOf } from '../engine/base';
+import { lyingSpan, pillarsOf } from '../engine/compose';
 import {
   type Design,
   type GearPart,
@@ -17,7 +18,8 @@ import { type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
 import { wallsOf } from '../engine/housing';
 import { innerTrains } from '../engine/inner';
-import { circle, plateOutline, windowsOf } from '../engine/outline';
+import { hoopsOf, isOpen, type Outline, outlineOf } from '../engine/openframe';
+import { circle, plateOutline } from '../engine/outline';
 import { anglesOf, gearOf } from '../engine/parts/inner';
 import { AT_START } from '../engine/parts/types';
 import { cageOf, escapementSpec, senseOf } from '../engine/regulator';
@@ -230,12 +232,16 @@ function wormSolid(solid: Solid, gear: GearPart, hole: Vec2[]): Solid {
 }
 
 /** A plate or bridge with its bearing holes, its underside at zero. */
-export const plateSolid = (plate: Plate, staffs: Staff[], windows: Vec2[][] = []): Solid =>
+export const plateSolid = (
+  plate: Plate,
+  staffs: Staff[],
+  { outer, holes }: Outline = { outer: plateOutline(plate), holes: [] },
+): Solid =>
   new Solid().prism(
-    plateOutline(plate),
+    outer,
     [
       ...holesOf(plate, staffs).map((h) => circle(h.r, 48).map(([x, y]): Vec2 => [x + h.x, y + h.y])),
-      ...windows,
+      ...holes,
     ],
     0,
     plate.thickness,
@@ -246,7 +252,32 @@ export function designSolid(design: Design, train: Train): Solid {
   const all = new Solid();
   const staffs = staffsOf(design);
   for (const p of design.plates)
-    all.add(plateSolid(p, staffs, windowsOf(design, p)), ([x, y, z]) => [x + p.x, y + p.y, z + p.z]);
+    all.add(plateSolid(p, staffs, outlineOf(design, p)), ([x, y, z]) => [x + p.x, y + p.y, z + p.z]);
+  // Posts and rods are a part of an open frame, which would fall apart without them.
+  const open = new Set(design.plates.filter(isOpen).map((p) => p.id));
+  const posts = [
+    ...pillarsOf(design).filter((p) => open.has(p.plateId)),
+    ...hoopsOf(design).flatMap(({ rods, rod: r, from, to }) => rods.map((p) => ({ ...p, r, from, to }))),
+  ];
+  for (const p of posts)
+    all.add(new Solid().prism(circle(p.r, 48), [], p.from, p.to), ([x, y, z]) => [x + p.x, y + p.y, z]);
+  const stand = standOf(design);
+  if (stand) {
+    const { left, right, bottom, top, back, front, legs, leg, foot, z: deep } = stand;
+    const slab: Vec2[] = [
+      [left, bottom],
+      [right, bottom],
+      [right, top],
+      [left, top],
+    ];
+    all.prism(slab, [], back, front);
+    for (const l of legs)
+      for (const [r, high] of [
+        [leg, l.y - top],
+        [foot.radius, foot.height],
+      ] as const)
+        all.add(new Solid().prism(circle(r, 48), [], 0, high), ([x, y, z]) => [l.x + x, top + z, deep - y]);
+  }
   const walls = wallsOf(design);
   if (walls) {
     const { plate, outer, inner, low, high } = walls;

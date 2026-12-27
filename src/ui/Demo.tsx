@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { standOf } from '../engine/base';
 import type { Design } from '../engine/design';
 import type { Demo as Shown } from '../engine/examples/demos';
 import { demoOf } from '../engine/examples/demos';
 import { Simulation } from '../state/simulation';
-import { LyingInk, PartInk, PlateInk, pose } from './ink';
+import { BaseInk, LyingInk, PartInk, PlateInk, pose } from './ink';
 
 /** How wide a demo is for its height. */
 const SHAPE = 1.7;
@@ -97,11 +98,17 @@ function Moving({ demo }: { demo: Shown }) {
     .filter((p) => !show || show.includes(p.name))
     .sort((p, q) => Number(p.kind === 'hand') - Number(q.kind === 'hand') || p.at - q.at);
   const plates = frame ? [...design.plates].sort((p, q) => p.z - q.z) : [];
+  const stand = standOf(design);
   const below = plates.filter((p) => p.role !== 'bridge');
   return (
     <svg className="demo" viewBox={box ?? '0 0 1 1'} aria-hidden="true">
       <g className="ink" transform="scale(1 -1)">
         <g ref={ink}>
+          {stand && (
+            <g className="plate">
+              <BaseInk stand={stand} />
+            </g>
+          )}
           {below.map((p) => (
             <g key={p.id} className="plate">
               <PlateInk plate={p} design={design} />

@@ -6,6 +6,7 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 - **Building in 3D**: what is selected in the 3D view has two handles. The round one moves it in the plane of the plates, with the snapping, meshing and followers of the plan. The one above it lifts or lowers a gear, a plate or a lying arbor, and says how many millimetres. A drag that starts anywhere else turns the view, and Escape puts everything back. With a tool in hand, what a click would place is shown at the pointer, on its own level.
 - **Looking inside**: the 3D model can be cut open, its frame made clear or hidden, and its parts coloured by speed, torque or strength.
 - **Frame**: round and rectangular plates, and bridges that keep holding their arbors when those move. The main plate of a machine can have walls around it, as a housing.
+- **Plates or an open frame, flat or on a base**: any plate can also be built as an open frame, with bars only from one bearing to the next, so that all wheels are seen. The bars follow by themselves. With nothing selected, "How it is built" turns the whole design from one to the other, and lays it flat, stands it up or puts it on a base with legs. The gears stay where they are.
 - **Nothing hangs in the air**: the main plate comes with the first part and grows under whatever is placed or moved past its edge. What no plate or bridge holds neither turns nor drives, is marked red, and gets a button that puts a plate under it.
 - **Gears**: spur (involute or watch teeth), helical, ring, bevel, worm and planetary, with their own module, width, material and angle.
 - **Other ways to drive**: belts, chains, racks, cranks with a slider, cams, Geneva drives, differentials, shifters, clutches, freewheels and flywheels.
@@ -91,6 +92,8 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `src/state/readings.ts` holds what a running machine shows, several times a second. It is apart from the other state, so that only the labels that show it are drawn again.
 - `pendulum.ts` says where a pendulum hangs: behind the back plate, on the arbor of the anchor, clear of all wheels.
 - `housing.ts` makes the walls around a main plate.
+- `openframe.ts` works out an open frame (`Plate.open`) from what it holds: bars, posts and the hoops around planetary stages. `outlineOf` gives the edge of any plate, solid or open, and everything that draws, prints or weighs a plate asks it. `merge.ts` melts bars and discs into one edge with round corners. `base.ts` says where the base and its legs are (`standOf`), and `build.ts` switches a whole design (`buildAs`, `seatAs`) and has the words of those buttons.
+- `typing.ts` says what comes of typing into a line of a panel (`typeIn`), and which line somebody must have typed into between two versions (`typedBetween`). The examples are built with the one, and the player shows a design that was built by hand with the other.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
 - `orrery.ts` finds the two gears that give a planet its period between two fixed arbors, and cuts those for a whole planetarium.
@@ -123,7 +126,7 @@ The list of all tools, the search, undo, files, the parts list, DXF and STL then
 
 `src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`src/engine/examples/builds/`, checked by `test/builds.test.ts`), and that build is what "See it built" plays.
 
-`src/first/` keeps the first five machines (pocket watch, wristwatch, wall clock, reduction gearbox and planetary gearhead) in the full 3D view that they were made with: cases, dials, stands, x-ray, section, layers and a guided tour. It has its own small engine, scene and panels, is loaded only when one of the five is opened, and lives inside a root of its own (`ui/Own.tsx`), so that its styles and those of the workshop never meet. `src/engine/examples/first.ts` draws the same five as designs, which is what "Change it in the workshop" opens.
+`src/first/` keeps the first five machines (pocket watch, wristwatch, wall clock, reduction gearbox and planetary gearhead) in the full 3D view that they were made with: cases, dials, stands, x-ray, section, layers and a guided tour. It has its own small engine, scene and panels, is loaded only when one of the five is opened, and lives inside a root of its own (`ui/Own.tsx`), so that its styles and those of the workshop never meet. `src/engine/examples/first.ts` draws the same five as designs, which is what "Change it in the workshop" opens. The gearbox and the gearhead stand there in the same open frame on a base. Both also stay in the gallery with plates. The two watches and the wall clock have no open dial and no case in the workshop yet, so they look different there.
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
 
@@ -140,6 +143,7 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - A watch that is asked to run very long gets a mainspring stronger than a real one of that size. The helper says so, and how much wider its barrel would have to be.
 - Without anything that drives it, only the first train is turned, by hand. What a clutch lets go runs down within seconds, because its bearings slow it. How long that takes is a guess, the same for every size. Something that is taken out of its train by hand stops at once.
 - An arbor counts as held when one plate or bridge holds it. One that is held at one end only gets a warning.
+- Open frames are not rated, and the section shows them as solid plates. The base is not in the section. Walls around a machine need a solid main plate.
 - One escapement in a train. Several motors can share one.
 - Bevel gears meet at a right angle, and worms cross at one.
 - Strength is a first check with handbook values for a usual batch of each metal, not a certificate. Wear in practice is easily three times more or less than what it says. It counts every hour as one at full load, and aims at ten years of use.

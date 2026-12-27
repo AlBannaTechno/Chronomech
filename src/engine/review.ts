@@ -1,6 +1,8 @@
+import { tips } from './build';
 import { meet, outOfLine, platesMeet } from './compose';
 import { tolerance } from './contact';
 import {
+  BASE,
   bodyOf,
   type Design,
   type GearPart,
@@ -17,6 +19,7 @@ import { cover, mainPlate, overlap, type Staff, solidPlates, staffsOf, top } fro
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
 import { wallClashes } from './housing';
 import { allDiscs } from './inner';
+import { postClashes } from './openframe';
 import { plateDistance, plateReach } from './outline';
 import { inLineWithIt, specOf } from './parts';
 import { sameLine } from './parts/place';
@@ -334,6 +337,14 @@ function clashes(design: Design, train: Train, say: Say) {
   for (const id of wallClashes(design))
     say('error', `${name(id)} runs into the wall around ${walled}. Make the plate larger.`, id);
 
+  if (tips(design))
+    say(
+      'warning',
+      `${design.base?.name ?? 'The base'} is smaller than its feet. Make it wider or deeper.`,
+      BASE,
+    );
+  for (const { id, plateId } of postClashes(design))
+    say('error', `A post of ${name(plateId)} runs into ${name(id)}. Make the frame larger.`, id, plateId);
   dials(design, say);
   for (const e of design.parts) {
     const home = design.arbors.find((a) => a.id === e.arborId);

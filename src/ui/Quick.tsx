@@ -1,5 +1,7 @@
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { standOf, updateBase } from '../engine/base';
+import { opened } from '../engine/build';
 import {
   duplicate,
   group,
@@ -11,9 +13,10 @@ import {
   updatePart,
   updatePlate,
 } from '../engine/compose';
-import { type Design, isGear, isMachine, nameOf, type Part, type Point } from '../engine/design';
+import { BASE, type Design, isGear, isMachine, KITS, nameOf, type Part, type Point } from '../engine/design';
 import { mainPlate } from '../engine/frame';
 import type { Amount, Handle } from '../engine/handles';
+import { isOpen } from '../engine/openframe';
 import { specOf } from '../engine/parts';
 import type { Change, Field } from '../engine/parts/types';
 import { useStore } from '../state/store';
@@ -148,6 +151,21 @@ function Line({ field: f, apply }: { field: Field<Part>; apply: (change: Change<
   return null;
 }
 
+/** The size of a base that is changed most. The others have handles. */
+function BaseKeys({ design }: { design: Design }) {
+  const { edit } = useStore();
+  const stand = standOf(design);
+  if (!stand) return null;
+  const { grid } = KITS[design.kind];
+  return (
+    <Stepper
+      amount={{ label: 'Gap to the machine', value: stand.air, unit: 'mm', min: 0 }}
+      by={grid}
+      to={(v) => edit(updateBase(design, { air: v }), [BASE])}
+    />
+  );
+}
+
 /** The actions for what is selected, the few that are used most. The panel has all the rest. */
 export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (() => void) | null }) {
   const { design, selection, edit } = useStore();
@@ -191,18 +209,30 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
           </button>
         </>
       );
-    const housed = plate && isMachine(design) && mainPlate(design) === plate && plate.shape.type !== 'bridge';
+    if (id === BASE) return <BaseKeys design={design} />;
+    if (plate?.role !== 'plate') return null;
+    const housed = isMachine(design) && mainPlate(design) === plate && !plate.open;
     return (
-      housed && (
+      <>
         <button
           type="button"
-          aria-pressed={plate.walls === true}
-          title="Walls around it, as a housing"
-          onClick={() => edit(updatePlate(design, id, { walls: !plate.walls }), [id])}
+          aria-pressed={isOpen(plate)}
+          title="Bars from one bearing to the next instead of a solid plate. It holds the same arbors"
+          onClick={() => edit(opened(design, id, !plate.open), [id])}
         >
-          Walls
+          Open frame
         </button>
-      )
+        {housed && (
+          <button
+            type="button"
+            aria-pressed={plate.walls === true}
+            title="Walls around it, as a housing"
+            onClick={() => edit(updatePlate(design, id, { walls: !plate.walls }), [id])}
+          >
+            Walls
+          </button>
+        )}
+      </>
     );
   };
   const name = several ? `${selection.length} things` : nameOf(design, id);
@@ -220,14 +250,16 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
           onClick={() => edit(lock.flipped())}
         />
       )}
-      <Key
-        icon="copy"
-        title="Duplicate (Ctrl D)"
-        onClick={() => {
-          const made = duplicate(design, selection);
-          if (made) edit(made.design, made.ids);
-        }}
-      />
+      {id !== BASE && (
+        <Key
+          icon="copy"
+          title="Duplicate (Ctrl D)"
+          onClick={() => {
+            const made = duplicate(design, selection);
+            if (made) edit(made.design, made.ids);
+          }}
+        />
+      )}
       <Key icon="bin" title="Delete" onClick={() => edit(remove(design, selection), [])} />
       <button
         type="button"

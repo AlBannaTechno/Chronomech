@@ -1,4 +1,5 @@
 import {
+  BASE,
   type Design,
   GEAR_TYPES,
   type GearType,
@@ -11,6 +12,7 @@ import {
   sourceOf,
 } from '../engine/design';
 import { mainPlate, solidPlates } from '../engine/frame';
+import { isOpen } from '../engine/openframe';
 import { PARTS } from '../engine/parts';
 import { MACHINES, type PartTool, SHELVES, type Shelf, TIMED } from '../engine/parts/types';
 import { analyse } from '../state/analysis';
@@ -72,6 +74,20 @@ export const TOOLS: ToolEntry[] = [
     ...{ tool: 'rect', label: 'Square plate', icon: 'rect', shelf: 'Frame' },
     ...{ usual: ['clock', 'machine', 'large'] },
     ...{ text: 'A base with corners', words: 'frame base housing rectangle case cover' },
+  },
+  {
+    ...{ tool: 'frame', label: 'Open frame', icon: 'frame', shelf: 'Frame', usual: ALL },
+    ...{
+      text: 'Bars from one bearing to the next, so that all wheels are seen. It holds the same as a plate',
+      words: 'skeleton bars arms spider plate support see through',
+    },
+  },
+  {
+    ...{ tool: 'base', label: 'Base', icon: 'base', shelf: 'Frame' },
+    ...{
+      text: 'Stands the design up on a slab with legs. One click puts it there',
+      words: 'stand foot feet legs plinth pedestal slab upright standing display',
+    },
   },
   {
     ...{ tool: 'bridge', label: 'Bridge', icon: 'bridge', shelf: 'Frame', usual: TIMED },
@@ -137,8 +153,10 @@ export function findTools(tools: ToolEntry[], query: string): ToolEntry[] {
 
 /** The tool that made something, by its key, so that it can be explained. */
 export function madeBy(design: Design, id: string): string | undefined {
+  if (id === BASE) return 'base';
   const plate = design.plates.find((p) => p.id === id);
   if (plate) {
+    if (isOpen(plate)) return 'frame';
     if (plate.role === 'dial') return 'hands';
     return { round: 'plate', rect: 'rect', bridge: 'bridge' }[plate.shape.type];
   }

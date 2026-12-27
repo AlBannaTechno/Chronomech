@@ -1,6 +1,8 @@
+import { standOf, updateBase } from './base';
 import { meshPlaces, spanOf, stretchTo, updateArbor, updatePart, updatePlate } from './compose';
 import {
   type Arbor,
+  BASE,
   type Design,
   type GearPart,
   halfHeight,
@@ -62,6 +64,7 @@ const flip = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]];
 
 /** All handles of a plate, an arbor or a part. None when it is locked, or when it is a group. */
 export function handlesOf(design: Design, id: string): Handle[] {
+  if (id === BASE) return design.locked.includes(id) ? [] : ofBase(design);
   const part = design.parts.find((p) => p.id === id);
   if ([id, part?.arborId ?? id].some((i) => design.locked.includes(i))) return [];
   const plate = design.plates.find((p) => p.id === id);
@@ -226,6 +229,40 @@ function ofPlate(design: Design, plate: Plate): Handle[] {
     ],
   });
   return list;
+}
+
+// ---------------------------------------------------------------- the base
+
+function ofBase(design: Design): Handle[] {
+  const stand = standOf(design);
+  if (!stand) return [];
+  const kit = KITS[design.kind];
+  const { left, right, bottom, top: high, back, front, air, base } = stand;
+  const [x, y, z] = [(left + right) / 2, (bottom + high) / 2, (back + front) / 2];
+  const long = { unit: 'mm', step: kit.grid / 5 };
+  const least = kit.step * 5;
+  const to = (key: 'width' | 'depth' | 'air' | 'thickness', min: number) => (v: number) =>
+    updateBase(design, { [key]: neat(Math.max(min, v)) });
+  const size = (key: 'width' | 'depth', label: string, value: number, at: Vec3, way: Vec3): Handle => ({
+    ...{ key, what: 'end', label: `Change the ${key} of the base` },
+    spots: [{ at, way }],
+    // It stays in the middle under the machine, so both edges go out.
+    pull: (by, step) => to(key, least)(value + 2 * steps(by, step)),
+    numbers: [{ label, value: neat(value), ...long, min: least, to: to(key, least) }],
+  });
+  return [
+    size('width', 'Width', right - left, [right, y, z], [1, 0, 0]),
+    size('depth', 'Depth', front - back, [x, y, front], [0, 0, 1]),
+    {
+      ...{ key: 'air', what: 'end', label: 'Longer or shorter legs' },
+      spots: [{ at: [x, bottom, z], way: [0, -1, 0] }],
+      pull: (by, step) => to('air', 0)(air + steps(by, step)),
+      numbers: [
+        { label: 'Gap to the machine', value: neat(air), ...long, min: 0, to: to('air', 0) },
+        { label: 'Thickness', value: base.thickness, ...long, min: least, to: to('thickness', least) },
+      ],
+    },
+  ];
 }
 
 // ---------------------------------------------------------------- parts

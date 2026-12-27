@@ -1,7 +1,8 @@
 import { memo } from 'react';
+import { standOf, wholeBounds } from '../engine/base';
 import { arborOf, type Design, type Part, reach } from '../engine/design';
-import { boundsOf, mainPlate, rangeOf, top } from '../engine/frame';
-import { LyingInk, PartInk, PlateInk } from './ink';
+import { mainPlate, rangeOf, top } from '../engine/frame';
+import { BaseInk, LyingInk, PartInk, PlateInk } from './ink';
 import { drawingOf } from './parts';
 import { FILL } from './parts/paint';
 
@@ -11,16 +12,22 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
     (p) => (p.kind === 'sails' || p.kind === 'waterwheel') && arborOf(design, p.arborId).lying,
   );
   if (mill) return <Front design={design} part={mill} />;
-  const b = boundsOf(design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
+  const stand = standOf(design);
+  const b = wholeBounds(design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
   const [w, h] = [b.right - b.left, b.top - b.bottom];
   const plates = design.plates.filter((p) => p.role === 'plate').sort((p, q) => top(p) - top(q));
   const parts = [...design.parts].filter((p) => p.kind !== 'hand').sort((p, q) => p.at - q.at);
   return (
     <svg viewBox={`${b.left - w * 0.04} ${-b.top - h * 0.04} ${w * 1.08} ${h * 1.08}`} aria-hidden="true">
       <g className="ink" transform="scale(1 -1)">
+        {stand && (
+          <g className="plate" fillOpacity={0.6}>
+            <BaseInk stand={stand} />
+          </g>
+        )}
         {plates.slice(0, 1).map((p) => (
           <g key={p.id} className="plate" fillOpacity={0.4}>
-            <PlateInk plate={p} />
+            <PlateInk plate={p} design={design} />
           </g>
         ))}
         {parts.map((p) => (

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { isOnStand, standOf, wholeBounds } from '../engine/base';
 import {
   addBridge,
   arborAt,
@@ -18,6 +19,7 @@ import {
 } from '../engine/compose';
 import {
   type Arbor,
+  BASE,
   type Design,
   type GearPart,
   halfHeight,
@@ -29,11 +31,13 @@ import {
   partsOn,
   reach,
 } from '../engine/design';
-import { boundsOf, lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
+import { lyingSpan, mainPlate, type Staff, top } from '../engine/frame';
+import { isDrawn } from '../engine/hand';
 import { handlesOf } from '../engine/handles';
 import { wallsOf } from '../engine/housing';
 import { allDiscs, innerTrains } from '../engine/inner';
-import { plateDistance, roundedHull } from '../engine/outline';
+import { bodyDistance } from '../engine/openframe';
+import { roundedHull } from '../engine/outline';
 import type { Target } from '../engine/target';
 import { analyse } from '../state/analysis';
 import { usePlayer } from '../state/player';
@@ -44,7 +48,7 @@ import { Advice } from './Advice';
 import { Dimension, millimetres } from './Dimension';
 import { useGrips } from './Grips';
 import { Icon } from './Icon';
-import { GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
+import { BaseInk, GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { rightClick } from './Menu';
 import {
   gridStep,
@@ -127,7 +131,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   /** While the steps are played the hand is not one's own, and there is room for all that will come. */
   const { playing } = store;
   const { aim, bounds, motion } = usePlayer();
-  const pane = usePane(bounds ?? boundsOf(store.design) ?? blank, flipped, fitted, 44);
+  const pane = usePane(bounds ?? wholeBounds(store.design) ?? blank, flipped, fitted, 44);
   const { eye, project, locate } = pane;
   const analysis = analyse(design);
   const [pointer, setAt] = useState<Point | null>(null);
@@ -221,6 +225,7 @@ export function Plan({ children }: { children?: ReactNode }) {
     return design.hidden.includes(id) || (owner !== undefined && design.hidden.includes(owner));
   };
   const base = mainPlate(design);
+  const stand = standOf(design);
 
   /** What lies under a point: arbors first, then gears from the top down, then plates. */
   const under = (p: Point): string[] => {
@@ -233,7 +238,7 @@ export function Plan({ children }: { children?: ReactNode }) {
       .sort((a, b) => (flipped ? a.low - b.low : b.high - a.high));
     const plates = design.plates
       .filter((q) => !hidden(q.id) && (cover !== 'hidden' || q.id === base?.id))
-      .map((q) => ({ q, d: plateDistance(q, p) }))
+      .map((q) => ({ q, d: bodyDistance(design, q, p) }))
       .filter(({ d }) => d < near);
     const edges = plates.filter(({ d, q }) => q.role === 'bridge' && Math.abs(d) < near);
     const side = lyingParts(design, p, near);
@@ -244,6 +249,7 @@ export function Plan({ children }: { children?: ReactNode }) {
       ...discs.map((d) => d.partId),
       ...lying.map((a) => a.id),
       ...plates.sort((a, b) => (flipped ? a.q.z - b.q.z : b.q.z - a.q.z)).map(({ q }) => q.id),
+      ...(stand && !hidden(BASE) && isOnStand(stand, p, near) ? [BASE] : []),
     ].filter((id, i, all) => all.indexOf(id) === i);
   };
 
@@ -296,7 +302,7 @@ export function Plan({ children }: { children?: ReactNode }) {
     }
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (tool === 'plate' || tool === 'rect') {
+    if (isDrawn(tool)) {
       const from = settle(p);
       setGesture({ type: 'plate', from, to: from });
       return;
@@ -497,6 +503,11 @@ export function Plan({ children }: { children?: ReactNode }) {
         onContextMenu={(e) => e.preventDefault()}
       >
         <g transform={pane.transform} className="ink" ref={ink}>
+          {stand && !hidden(BASE) && (
+            <g className={`plate ${state(BASE)}`} fillOpacity={0.75}>
+              <BaseInk stand={stand} />
+            </g>
+          )}
           {items.map(({ id, plate, part, inner, layer }) => {
             if (hidden(id)) return null;
             if (inner)
@@ -714,9 +725,16 @@ export function Chooser(props: {
 
 export const STOP: Partial<Record<Tool, string>> = {
   measure: 'measuring',
-  plate: 'drawing',
-  rect: 'drawing',
+  ...{ plate: 'drawing', rect: 'drawing', frame: 'drawing' },
 };
+/** The base by its name, and the place for that. */
+function slabOf(design: Design) {
+  const stand = standOf(design);
+  if (!stand) return [];
+  const { base, left, right, bottom, top } = stand;
+  return [{ id: BASE, name: base.name, x: (left + right) / 2, y: (bottom + top) / 2 }];
+}
+
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Pixels in a real millimetre, on an ordinary screen. */
 const scaleText = (k: number) => {
@@ -767,6 +785,8 @@ export function tip(
       return 'Press in the middle of the plate and drag to its edge. A click gives the usual size.';
     case 'rect':
       return 'Drag from one corner of the plate to the other. A click gives the usual size.';
+    case 'frame':
+      return 'Drag from one corner to the other, as far as the bars may reach. A click gives the usual size.';
     case 'arbor':
       return 'Click where the arbor stands. On another arbor it stands in line with that one.';
     case 'bridge':
@@ -1063,7 +1083,7 @@ function Labels(props: {
           </text>
         );
       })}
-      {design.plates.map((q) => {
+      {[...design.plates, ...slabOf(design)].map((q) => {
         if (!(chosen.has(q.id) || hovered === q.id) || hidden(q.id)) return null;
         const p = pane.project(q);
         return (

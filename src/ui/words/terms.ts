@@ -35,6 +35,12 @@ export const TERMS: Term[] = [
     'drum spring box',
   ),
   term(
+    'Base',
+    'The slab on the table that a standing machine is fixed to, with one or two legs between them.',
+    ['Gap to the machine'],
+    'stand foot plinth legs',
+  ),
+  term(
     'Bearing',
     'The place where an arbor turns: a smooth hole in a plate, often lined with a red jewel in a watch.',
     ['Turns in', 'Load on *', 'Pressure in the hole'],
@@ -235,6 +241,12 @@ export const TERMS: Term[] = [
     'Everything that moves in a watch or clock, without the case, the dial and the hands.',
     [],
     'caliber watch clock mechanism',
+  ),
+  term(
+    'Open frame',
+    'A plate with everything taken away that it does not need: only bars from one bearing to the next. It holds the same as a solid plate and hides nothing.',
+    ['Built as', 'Held by', 'Width of the bars'],
+    'skeleton bars arms see through',
   ),
   term(
     'Orbital period',

@@ -28,6 +28,16 @@ export const MEANINGS: Record<string, Meaning> = {
     does: 'The usual base for clocks and gearboxes. It can also get walls and become a closed housing.',
     seen: 'The brass front and back of a mantel clock',
   },
+  frame: {
+    what: 'A plate with everything taken away that it does not need: only bars from one bearing to the next.',
+    does: 'It holds the same axles as a solid plate, weighs less and hides nothing. The bars and posts follow by themselves when you move or add something. You can turn it into a solid plate and back at any time.',
+    seen: 'Skeleton clocks, where you look right through the movement',
+  },
+  base: {
+    what: 'A slab on the table with one or two legs that carry the machine.',
+    does: 'It stands a design up, so that you see it from the front. It is as large as the machine needs, until you type a size of your own.',
+    seen: 'The wooden foot under a model or a trophy',
+  },
   bridge: {
     what: 'A narrow strip that stands on the plate and reaches over the wheels.',
     does: 'It holds the upper ends of a few axles, where a full plate would hide everything. Watches use several, so that one can be taken off at a time.',

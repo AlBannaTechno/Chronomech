@@ -1,6 +1,15 @@
 import { create } from 'zustand';
+import { noBase, seatAs } from '../engine/build';
 import { type GearSettings, gearSettings } from '../engine/compose';
-import { type Design, emptyDesign, type GearType, type Kind, type Part, type Point } from '../engine/design';
+import {
+  BASE,
+  type Design,
+  emptyDesign,
+  type GearType,
+  type Kind,
+  type Part,
+  type Point,
+} from '../engine/design';
 import { mainPlate } from '../engine/frame';
 import type { Tool } from '../engine/hand';
 import { grounded } from '../engine/support';
@@ -92,6 +101,7 @@ const paceFor = (design: Design) =>
     : 1;
 
 const has = (d: Design, id: string) =>
+  (id === BASE && d.base !== undefined) ||
   [d.plates, d.arbors, d.parts, d.groups].some((list) => list.some((p) => p.id === id));
 const stored = loadCurrent();
 
@@ -194,7 +204,9 @@ export const useStore = create<State>()((set) => {
         const without = s.selection.filter((x) => x !== id);
         return { selection: without.length < s.selection.length ? without : [...s.selection, id] };
       }),
-    pick: (tool, type) =>
+    pick: (tool, type) => {
+      // There is only one place for a base, so it goes there at once.
+      if (tool === 'base' && !useStore.getState().playing) return putBase();
       set((s) =>
         s.playing
           ? { notice: WHILE_PLAYING }
@@ -207,7 +219,8 @@ export const useStore = create<State>()((set) => {
                 : { view: 'plan' as const }),
               ...(type && type !== s.gear.type ? { gear: gearSettings(s.design, type) } : {}),
             },
-      ),
+      );
+    },
     undo: () => {
       const { past, design, future, goTo } = useStore.getState();
       goTo(before([...past, design, ...future], past.length));
@@ -294,10 +307,20 @@ if (typeof document !== 'undefined') {
 if (stored) fetchSteps(stored);
 
 /** Tools that do not look for an arbor. */
-const FREE: Tool[] = ['plate', 'rect', 'bridge', 'arbor', 'measure'];
+const FREE: Tool[] = ['plate', 'rect', 'frame', 'bridge', 'arbor', 'measure'];
 /** Tools that only the plan has. */
 const DRAWN: Tool[] = ['bridge', 'measure'];
 const lower = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+
+/** The tool for a base: puts one under the design, and selects it. */
+function putBase() {
+  const { design, edit, set } = useStore.getState();
+  const why = noBase(design);
+  if (why) return set({ tool: 'select', notice: why });
+  set({ tool: 'select' });
+  if (design.base && design.pose === 'upright') return set({ selection: [BASE] });
+  edit(seatAs(design, 'base'), [BASE]);
+}
 
 /** Moves the 3D view until what is selected is in its middle. */
 export const centreOnSelection = () => useStore.setState((s) => ({ centred: s.centred + 1 }));

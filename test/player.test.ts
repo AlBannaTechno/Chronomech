@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Design } from '../src/engine/design';
+import { updateBase } from '../src/engine/base';
+import { buildAs, opened, seatAs } from '../src/engine/build';
+import { updatePlate } from '../src/engine/compose';
+import { BASE, type Design } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
 import { beatsOf, type Motion } from '../src/state/beats';
 import {
@@ -47,6 +50,54 @@ describe('what is shown of each example', () => {
       expect(`${b.text} ${b.how}`).not.toMatch(/undefined|NaN|\[object/);
     }
     expect(beats[0]?.chapter).toBeDefined();
+  });
+});
+
+describe('a design of your own', () => {
+  /** The same versions without what was done, as they come from the hands of somebody. */
+  const byHand = (e: (typeof EXAMPLES)[number]): Design[] =>
+    e.steps.map((s) => JSON.parse(JSON.stringify(s.design)));
+
+  it('shows where the hand goes, also where nobody wrote it down', () => {
+    const without: string[] = [];
+    let all = 0;
+    for (const e of EXAMPLES)
+      for (const b of beatsOf(byHand(e))) {
+        all++;
+        expect(b.text).not.toBe('');
+        if (b.motions.length === 0) without.push(`${e.id}: ${b.text}`);
+      }
+    expect(all).toBeGreaterThan(600);
+    // The rest are the same number typed again, and a few lines that were changed together.
+    expect(without.filter((t) => !t.endsWith(': Changed the design')).length).toBeLessThan(10);
+  });
+
+  it('presses the same buttons for the frame and the base', () => {
+    const { design } = example('reduction-plates');
+    const steps = [
+      design,
+      buildAs(design, 'frame'),
+      seatAs(buildAs(design, 'frame'), 'base'),
+      buildAs(seatAs(design, 'base'), 'plates'),
+      design,
+    ].map((d) => ({ ...d }));
+    const beats = beatsOf(steps);
+    expect(beats.map((b) => b.motions)).toEqual(
+      ['Open frame', 'On a base', 'Plates', 'Lying flat'].map((label) => [{ to: 'button', label }]),
+    );
+    expect(beats.map((b) => b.chosen)).toEqual([null, null, null, null]);
+  });
+
+  it('types into the line that was changed', () => {
+    const { design } = example('first-reduction');
+    const wide = updateBase(design, { width: 700 });
+    const slim = updatePlate(wide, 'p1', { arm: 9 });
+    const solid = opened(slim, 'p1', false);
+    expect(beatsOf([design, wide, slim, solid]).flatMap((b) => b.motions)).toEqual([
+      { to: 'field', id: BASE, label: 'Width', value: '700 mm' },
+      { to: 'field', id: 'p1', label: 'Width of the bars', value: '9 mm' },
+      { to: 'field', id: 'p1', label: 'Built as', value: 'solid plate' },
+    ]);
   });
 });
 

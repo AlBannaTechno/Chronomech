@@ -8,6 +8,7 @@ import {
   drawnPlate,
   type Found,
   type InHand,
+  isDrawn,
   loneArbor,
   type Placed,
   seek,
@@ -85,9 +86,9 @@ export interface Coming {
 /** What a click would add, to be shown before it is there. Null when that is nothing yet. */
 export function comingAt(own: Design, p: Point, click: Click, spot: GearSpot | null): Coming | null {
   const { tool, first } = useStore.getState();
-  const design = tool === 'plate' || tool === 'rect' ? own : withFloor(own, click.settle(p));
+  const design = isDrawn(tool) ? own : withFloor(own, click.settle(p));
   const kit = KITS[design.kind];
-  if (tool === 'plate' || tool === 'rect') {
+  if (isDrawn(tool)) {
     const at = click.settle(p);
     return only(design, drawnPlate(design, tool, at, at).design);
   }

@@ -1,7 +1,9 @@
+import { withoutBase } from './base';
 import { type Contact, centreDistance, contactsOf, threadSlant, tolerance, unlike } from './contact';
 import {
   type Arbor,
   arborOf,
+  BASE,
   coneAngle,
   type Design,
   type EscapementPart,
@@ -42,6 +44,7 @@ import {
   top,
 } from './frame';
 import { PINION, pitchRadius, rootRadius, STANDARD_PRESSURE_ANGLE } from './gear';
+import { isOpen, postRadius, postsOf } from './openframe';
 import { plateDistance, plateReach } from './outline';
 import { inLineWithIt, linksOf, PARTS, relinked, specOf } from './parts';
 import { bulk, sizeOf, tidy } from './parts/size';
@@ -340,6 +343,7 @@ export function addPlate(
   shape: Plate['shape'],
   at: Point,
   role: Plate['role'] = 'plate',
+  open = false,
 ): Made {
   const kit = KITS[design.kind];
   const id = nextId(design, 'p');
@@ -349,6 +353,11 @@ export function addPlate(
     name: role === 'dial' ? 'Dial' : first ? 'Main plate' : nextName(design, 'Plate'),
     material: design.kind === 'large' ? 'oak' : isMachine(design) ? 'steel' : 'brass',
   };
+  if (open) {
+    // Bars are slimmer than a plate, and most of all those over the wheels.
+    const thick = tidy(plate.thickness * (first ? 0.8 : 0.5));
+    Object.assign(plate, { open, thickness: thick, name: first ? 'Main frame' : nextName(design, 'Frame') });
+  }
   const put = (base: Design): Made => ({ design: { ...base, plates: [...base.plates, plate] }, id });
   if (role === 'dial') {
     plate.thickness = design.kind === 'watch' ? 0.4 : bulk(design);
@@ -627,20 +636,34 @@ export function platesMeet(a: Plate, b: Plate): boolean {
 }
 
 /** Where a bridge or plate stands on the plate below: its points that hold no arbor. */
-export function pillarsOf(design: Design): (Point & { plateId: string; from: number; to: number })[] {
+export interface Pillar extends Point {
+  plateId: string;
+  from: number;
+  to: number;
+  /** Radius. */
+  r: number;
+}
+
+export function pillarsOf(design: Design): Pillar[] {
   const staffs = staffsOf(design);
   const base = mainPlate(design);
   return design.plates.flatMap((p) => {
     if (!base || p.id === base.id || p.role === 'dial' || p.z < top(base)) return [];
     const spots: Point[] =
-      p.shape.type === 'bridge' ? p.shape.points.map((q) => ({ x: q.x + p.x, y: q.y + p.y })) : cornersOf(p);
+      p.shape.type === 'bridge'
+        ? p.shape.points.map((q) => ({ x: q.x + p.x, y: q.y + p.y }))
+        : isOpen(p)
+          ? postsOf(design, p)
+          : cornersOf(p);
+    const r = postRadius(design, p);
     return spots
       .filter((q) => staffs.every((s) => apart(s, q) > s.diameter) && plateDistance(base, q) < 0)
-      .map((q) => ({ ...q, plateId: p.id, from: top(base), to: p.z }));
+      .map((q) => ({ ...q, plateId: p.id, from: top(base), to: p.z, r }));
   });
 }
 
-function cornersOf({ shape, x, y }: Plate): Point[] {
+/** Where the pillars of a solid plate stand. */
+export function cornersOf({ shape, x, y }: Plate): Point[] {
   if (shape.type === 'round') return [45, 135, 225, 315].map((a) => polar({ x, y }, shape.radius * 0.9, a));
   if (shape.type === 'bridge') return [];
   const [w, h] = [shape.width * 0.44, shape.height * 0.42];
@@ -2510,11 +2533,13 @@ export function rename(design: Design, id: string, name: string): Design {
     arbors: change(design.arbors),
     parts: change(design.parts),
     groups: change(design.groups),
+    ...(id === BASE && design.base ? { base: { ...design.base, name } } : {}),
   };
 }
 
-export function remove(design: Design, ids: string[]): Design {
+export function remove(all: Design, ids: string[]): Design {
   const gone = new Set(ids);
+  const design = gone.has(BASE) ? withoutBase(all) : all;
   for (const g of design.groups) if (gone.has(g.id)) for (const m of g.members) gone.add(m);
   for (const a of design.arbors) if (a.on && gone.has(a.on)) gone.add(a.id);
   // An arbor that came with a part goes with it, unless somebody gave it a name.

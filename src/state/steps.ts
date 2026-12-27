@@ -128,8 +128,8 @@ export function unpack(text: string | null, design: Design): Steps {
   }
 }
 const squeezed = (design: Design) => {
-  const { plates, arbors, parts, groups, name, kind, pose, hidden, locked } = design;
-  return JSON.stringify([name, kind, pose, hidden, locked, plates, arbors, parts, groups]);
+  const { plates, arbors, parts, groups, name, kind, pose, hidden, locked, base } = design;
+  return JSON.stringify([name, kind, pose, base, hidden, locked, plates, arbors, parts, groups]);
 };
 
 /** The same steps for a copy of a design, which has an id of its own. */

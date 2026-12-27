@@ -1,8 +1,9 @@
 import { create } from 'zustand';
+import { wholeBounds } from '../engine/base';
+import { isOfDesign } from '../engine/build';
 import { gearSettings } from '../engine/compose';
 import type { Design, Point } from '../engine/design';
 import { EXAMPLES, type Example } from '../engine/examples';
-import { boundsOf } from '../engine/frame';
 import { analyse } from './analysis';
 import { type Beat, beatsOf, type Motion } from './beats';
 import { usePanels } from './panels';
@@ -30,7 +31,7 @@ interface Player {
   /** Examples that come afterwards. */
   next: Example[];
   /** The corners of everything that will be there in the end, for the drawing. */
-  bounds: ReturnType<typeof boundsOf>;
+  bounds: ReturnType<typeof wholeBounds>;
 }
 
 export const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -138,7 +139,7 @@ export function play(next: Example[] = []) {
     ...{ playing: true, running: false, tool: 'select', view: 'all', flipped: false, cover: 'solid' },
     ...{ cut: null, explode: 0, paint: 'metal', fitted: fitted + 1, opening: opening + 1 },
   });
-  put({ ...off, on: true, beats, next, bounds: boundsOf(all.at(-1) as Design) });
+  put({ ...off, on: true, beats, next, bounds: wholeBounds(all.at(-1) as Design) });
   show(0, null);
   resume();
 }
@@ -217,6 +218,8 @@ async function perform(own: number, beat: Beat) {
     set({ tool: 'select', selection: [first.id] });
     await rest(own, TIME.press);
   }
+  // The panel of the whole design shows when nothing is selected.
+  if (first?.to === 'button' && isOfDesign(first.label)) set({ tool: 'select', selection: [] });
   for (const motion of motions) {
     put({ motion, count: now().count + 1, takes: TIME.move, pressed: false });
     await rest(own, TIME.move);

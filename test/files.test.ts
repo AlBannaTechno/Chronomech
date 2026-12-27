@@ -13,6 +13,7 @@ import { PAPER, sheetsOf } from '../src/engine/files/sheet';
 import { zipped } from '../src/engine/files/zip';
 import { staffsOf } from '../src/engine/frame';
 import { tipRadius } from '../src/engine/gear';
+import { outlineOf } from '../src/engine/openframe';
 import { Train } from '../src/engine/train';
 import { designSolid, gearSolid, plateSolid, type Solid, toStl, volumeOfSolid } from '../src/scene/print';
 import { noteOf, pack, unpack, write } from '../src/state/steps';
@@ -192,7 +193,7 @@ describe('stl', () => {
       }
       const staffs = staffsOf(design);
       for (const plate of design.plates) {
-        const solid = plateSolid(plate, staffs);
+        const solid = plateSolid(plate, staffs, outlineOf(design, plate));
         expect([plate.name, openEdges(solid)]).toEqual([plate.name, 0]);
         expect(volumeOfSolid(solid)).toBeGreaterThan(0);
       }

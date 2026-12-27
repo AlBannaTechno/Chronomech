@@ -1,3 +1,4 @@
+import { standOf } from '../engine/base';
 import {
   arborSpot,
   type Grip,
@@ -9,7 +10,7 @@ import {
   updatePart,
   updatePlate,
 } from '../engine/compose';
-import { type Design, KITS, nameOf, type Part, type Point } from '../engine/design';
+import { BASE, type Design, KITS, nameOf, type Part, type Point } from '../engine/design';
 import { type Staff, top } from '../engine/frame';
 import type { Vec3 } from '../engine/space';
 import { grounded } from '../engine/support';
@@ -121,6 +122,16 @@ export function leadOf(design: Design, selection: string[]): string | undefined 
 
 /** The point at which something is held in the 3D view: its middle, on the side that is seen. */
 export function holdOf(design: Design, staffs: Staff[], id: string, flipped: boolean): Vec3 | null {
+  if (id === BASE) {
+    const stand = standOf(design);
+    return (
+      stand && [
+        (stand.left + stand.right) / 2,
+        (stand.bottom + stand.top) / 2,
+        (stand.back + stand.front) / 2,
+      ]
+    );
+  }
   const plate = design.plates.find((p) => p.id === id);
   if (plate) return [plate.x, plate.y, flipped ? plate.z : top(plate)];
   const part: Part | undefined = design.parts.find((p) => p.id === id);

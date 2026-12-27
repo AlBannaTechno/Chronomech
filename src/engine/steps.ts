@@ -1,11 +1,11 @@
 import type { GearSettings } from './compose';
 import type { Design, Point } from './design';
-import type { Tool } from './hand';
+import type { Drawn, Tool } from './hand';
 
 /** Something that a person does with the pointer or the keys, on the drawing or in a panel. */
 export type Act =
   /** Draws a plate from one point to another. */
-  | { do: 'draw'; tool: 'plate' | 'rect'; from: Point; to: Point }
+  | { do: 'draw'; tool: Drawn; from: Point; to: Point }
   /** Clicks the drawing with a tool, while something is selected or not. */
   | { do: 'click'; tool: Tool; gear?: GearSettings; at: Point; selected: string | undefined }
   /** Clicks an arbor in the list of parts with a tool. */

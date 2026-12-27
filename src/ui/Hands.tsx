@@ -10,6 +10,7 @@ import { type Tool, useShown, useStore } from '../state/store';
 import { Dimension, millimetres } from './Dimension';
 import { useGrips } from './Grips';
 import './hands.css';
+import { isDrawn } from '../engine/hand';
 import { Icon } from './Icon';
 import { rightClick } from './Menu';
 import {
@@ -446,8 +447,8 @@ export function useHands(viewport: Viewport | null) {
     if (!selecting) {
       if (!inside && !menu && view !== 'model') return null;
       if (IN_PLAN[tool]) return IN_PLAN[tool] as string;
-      if (tool === 'plate' || tool === 'rect')
-        return 'Click to put down a plate of the usual size. In the plan you can draw it as large as you like.';
+      if (isDrawn(tool))
+        return `Click to put down a ${tool === 'frame' ? 'frame' : 'plate'} of the usual size. In the plan you can draw it as large as you like.`;
       const none = { staffs: [], feet: [] };
       const does = tip(tool, design, spot, null, none, target?.name, false, start);
       return `${does.replace(/\.$/, '')}. A drag turns the view.`;

@@ -24,8 +24,8 @@ import { gearTarget, type Load, type Target, targetsAt } from './target';
  */
 export type Tool =
   | 'select'
-  | 'plate'
-  | 'rect'
+  | Drawn
+  | 'base'
   | 'bridge'
   | 'arbor'
   | 'gear'
@@ -36,6 +36,10 @@ export type Tool =
   | 'measure'
   /** Puts a part of this kind on an arbor. */
   | Exclude<Part['kind'], 'hand'>;
+
+/** Tools that draw a plate or a frame with a drag. */
+export type Drawn = 'plate' | 'rect' | 'frame';
+export const isDrawn = (tool: Tool): tool is Drawn => tool === 'plate' || tool === 'rect' || tool === 'frame';
 
 /** The tool that was picked up, and what is known besides. */
 export interface InHand {
@@ -170,6 +174,8 @@ export function drawnPlate(design: Design, tool: Tool, from: Point, to: Point): 
     design,
     { type: 'rect', width: Number(width.toFixed(2)), height: Number(height.toFixed(2)) },
     small ? from : { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+    'plate',
+    tool === 'frame',
   );
 }
 
@@ -208,7 +214,7 @@ export function useOn(design: Design, arborId: string, hand: InHand): Placed | n
 /** A click with a tool that places something. Null when the tool does not do that. */
 export function click(own: Design, p: Point, hand: InHand, how: Click): Placed | null {
   const { tool } = hand;
-  if (tool === 'plate' || tool === 'rect') {
+  if (isDrawn(tool)) {
     const at = how.settle(p);
     return { as: 'made', stays: false, ...drawnPlate(own, tool, at, at) };
   }

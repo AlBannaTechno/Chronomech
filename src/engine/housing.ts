@@ -25,12 +25,16 @@ const sizeOf = ({ shape }: Plate): [number, number] =>
 
 export function wallsOf(design: Design): Walls | null {
   const plate = mainPlate(design);
-  if (!plate?.walls || plate.shape.type === 'bridge') return null;
+  // Walls need a floor and a lid without openings.
+  if (!plate?.walls || plate.open || plate.shape.type === 'bridge') return null;
   const [w, h] = sizeOf(plate);
   const thickness = Math.min(plate.thickness * 0.8, w * 0.1, h * 0.1);
   const low = top(plate);
   const lid = design.plates
-    .filter((p) => p.role === 'plate' && p.id !== plate.id && p.z > low && p.shape.type === plate.shape.type)
+    .filter(
+      (p) =>
+        p.role === 'plate' && !p.open && p.id !== plate.id && p.z > low && p.shape.type === plate.shape.type,
+    )
     .filter((p) => {
       const [pw, ph] = sizeOf(p);
       const off = Math.hypot(p.x - plate.x, p.y - plate.y);

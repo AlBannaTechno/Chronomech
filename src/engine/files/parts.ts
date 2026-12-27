@@ -1,5 +1,7 @@
+import { standOf } from '../base';
 import { lyingSpan } from '../compose';
 import {
+  BASE,
   type Design,
   GEAR_TYPES,
   type GearPart,
@@ -16,7 +18,7 @@ import { boreOf } from '../face';
 import { type Staff, staffsOf } from '../frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE } from '../gear';
 import { innerTrains } from '../inner';
-import { plateOutline } from '../outline';
+import { isOpen, outlineOf } from '../openframe';
 import { specOf } from '../parts';
 import { gearOf } from '../parts/inner';
 import { escapementSpec } from '../regulator';
@@ -64,7 +66,8 @@ const grams = (volume: number, density: number) => volume * density * 1e-6;
 export function partsList(design: Design): Row[] {
   const staffs = staffsOf(design);
   const items: Item[] = [
-    ...design.plates.map((p) => plateItem(p, staffs)),
+    ...design.plates.map((p) => plateItem(design, p, staffs)),
+    ...baseItems(design),
     ...design.arbors.map((a): Item => {
       const staff = staffs.find((s) => s.id === a.id);
       const span = a.lying ? lyingSpan(design, a) : { from: staff?.from ?? 0, to: staff?.to ?? 0 };
@@ -99,8 +102,12 @@ export function partsList(design: Design): Row[] {
   return [...rows.values()].map(({ names, ...row }) => ({ ...row, name: [...names].join(', ') }));
 }
 
-function plateItem(p: Plate, staffs: Staff[]): Item {
-  const area = areaOf(plateOutline(p)) - holesOf(p, staffs).reduce((sum, h) => sum + Math.PI * h.r ** 2, 0);
+function plateItem(design: Design, p: Plate, staffs: Staff[]): Item {
+  const { outer, holes } = outlineOf(design, p);
+  const area =
+    areaOf(outer) -
+    holes.reduce((sum, h) => sum + areaOf(h), 0) -
+    holesOf(p, staffs).reduce((sum, h) => sum + Math.PI * h.r ** 2, 0);
   const { shape } = p;
   const size =
     shape.type === 'round'
@@ -110,10 +117,36 @@ function plateItem(p: Plate, staffs: Staff[]): Item {
         : `${plain(shape.radius * 2)} wide × ${plain(p.thickness)}`;
   return {
     ...{ id: p.id, key: p.id, name: p.name, size },
-    what: { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[p.role],
+    what: isOpen(p) ? 'Open frame' : { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[p.role],
     material: MATERIALS[p.material].name,
     mass: grams(area * p.thickness, MATERIALS[p.material].density),
   };
+}
+
+/** The slab of the base, and the legs that stand on it. */
+function baseItems(design: Design): Item[] {
+  const stand = standOf(design);
+  if (!stand) return [];
+  const { base, left, right, bottom, top, back, front, legs, leg, foot } = stand;
+  const [w, d, h] = [right - left, front - back, top - bottom];
+  const { name, density } = MATERIALS[base.material];
+  return [
+    {
+      ...{ id: BASE, key: BASE, name: base.name, what: 'Base', material: name },
+      size: `${plain(w)} × ${plain(d)} × ${plain(h)}`,
+      mass: grams(w * d * h, density),
+    },
+    ...legs.map(
+      (l): Item => ({
+        ...{ id: BASE, name: 'Leg', what: 'Leg of the base', material: steel.name },
+        size: `Ø ${plain(leg * 2)} × ${plain(l.y - top)}`,
+        mass: grams(
+          Math.PI * (leg ** 2 * (l.y - top) + (foot.radius ** 2 - leg ** 2) * foot.height),
+          steel.density,
+        ),
+      }),
+    ),
+  ];
 }
 
 /** Whether a gear is turned by a worm, whose axis then passes it at the right distance. */

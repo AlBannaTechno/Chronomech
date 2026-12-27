@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { standOf, updateBase } from '../engine/base';
+import { buildAs, HELD, type Held, heldBy, opened, SEATS, type Seat, seatAs, seatOf } from '../engine/build';
 import {
   addArbor,
   addFoot,
@@ -33,6 +35,8 @@ import { centreDistance } from '../engine/contact';
 import {
   type Arbor,
   arborLabel,
+  BASE,
+  type Base,
   bodyOf,
   type Design,
   type EnginePart,
@@ -56,6 +60,7 @@ import {
 } from '../engine/design';
 import { lyingSpan, mainPlate } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
+import { armOf, isOpen } from '../engine/openframe';
 import { linksOf, specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
 import { driverOf } from '../engine/train';
@@ -88,6 +93,8 @@ export function Properties() {
     if (tool === 'gear') return <GearTool design={design} />;
     if (tool !== 'select' && tool !== 'measure' && id === undefined) return <ToolPanel tool={tool} />;
     if (id === undefined) return <Overview design={design} />;
+    if (id === BASE && design.base && selection.length === 1)
+      return <BasePanel design={design} base={design.base} />;
     if (selection.length > 1) return <Several design={design} ids={selection} />;
     const held = design.groups.find((g) => g.id === id);
     if (held) return <GroupPanel design={design} id={id} />;
@@ -195,6 +202,7 @@ function Overview({ design }: { design: Design }) {
   return (
     <>
       <BackToWish id={design.id} />
+      {mainPlate(design) && <Built design={design} />}
       {next && (
         <Block title={empty ? 'Start here' : 'What is still missing'}>
           <ol className="steps">
@@ -232,6 +240,37 @@ function Overview({ design }: { design: Design }) {
       {!empty && <PowerDetails design={design} />}
       {!empty && <Size design={design} />}
     </>
+  );
+}
+
+/** What holds the design, and how it sits. Both can be changed at any time, and everything stays in its place. */
+function Built({ design }: { design: Design }) {
+  const { edit } = useStore();
+  const [held, seat] = [heldBy(design), seatOf(design)];
+  return (
+    <Block title="How it is built">
+      <fieldset className="built">
+        <legend>Held by</legend>
+        <span className="segments">
+          {(Object.keys(HELD) as Held[]).map((h) => (
+            <button key={h} type="button" aria-pressed={held === h} onClick={() => edit(buildAs(design, h))}>
+              {HELD[h]}
+            </button>
+          ))}
+        </span>
+      </fieldset>
+      <fieldset className="built">
+        <legend>How it sits</legend>
+        <span className="segments">
+          {(Object.keys(SEATS) as Seat[]).map((s) => (
+            <button key={s} type="button" aria-pressed={seat === s} onClick={() => edit(seatAs(design, s))}>
+              {SEATS[s]}
+            </button>
+          ))}
+        </span>
+      </fieldset>
+      <p className="none">Change it at any time. The gears stay where they are.</p>
+    </Block>
   );
 }
 
@@ -426,14 +465,36 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
   const { shape } = plate;
   const mm = { unit: 'mm', step: kit.grid / 5 };
   const least = kit.step * 5;
-  const housed = isMachine(design) && mainPlate(design)?.id === plate.id && shape.type !== 'bridge';
+  const open = isOpen(plate);
+  const housed = isMachine(design) && mainPlate(design)?.id === plate.id && !open;
   return (
     <>
       <Head
-        {...{ design, id: plate.id, kind: { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[plate.role] }}
+        {...{ design, id: plate.id }}
+        kind={open ? 'Open frame' : { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[plate.role]}
       />
       <Issues design={design} ids={[plate.id]} />
       <Block title="Shape">
+        {plate.role === 'plate' && (
+          <SelectField
+            label="Built as"
+            value={open ? 'frame' : 'plates'}
+            options={[
+              { value: 'plates', label: 'Solid plate' },
+              { value: 'frame', label: 'Open frame' },
+            ]}
+            onChange={(as) => edit(opened(design, plate.id, as === 'frame'))}
+          />
+        )}
+        {open && (
+          <NumberField
+            label="Width of the bars"
+            value={armOf(design, plate)}
+            min={least}
+            {...mm}
+            onChange={(arm) => change({ arm })}
+          />
+        )}
         {shape.type === 'round' && (
           <NumberField
             label="Diameter"
@@ -505,6 +566,70 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
         />
       </Block>
       <Actions design={design} ids={[plate.id]} />
+    </>
+  );
+}
+
+/** The slab under a design that stands, and its legs. */
+function BasePanel({ design, base }: { design: Design; base: Base }) {
+  const { edit } = useStore();
+  const kit = KITS[design.kind];
+  const stand = standOf(design);
+  const change = (patch: Partial<Base>) => edit(updateBase(design, patch));
+  const mm = { unit: 'mm', step: kit.grid / 5, min: kit.step * 5 };
+  const { width: _width, depth: _depth, air: _air, ...usual } = base;
+  const own = Object.keys(usual).length < Object.keys(base).length;
+  const round = (v: number) => Number(v.toFixed(2));
+  return (
+    <>
+      <Head {...{ design, id: BASE, kind: 'Base' }} />
+      <Issues design={design} ids={[BASE]} />
+      <Block title="Shape">
+        {stand && (
+          <>
+            <NumberField
+              label="Width"
+              value={round(stand.right - stand.left)}
+              {...mm}
+              onChange={(width) => change({ width })}
+            />
+            <NumberField
+              label="Depth"
+              value={round(stand.front - stand.back)}
+              {...mm}
+              onChange={(depth) => change({ depth })}
+            />
+            <NumberField
+              label="Gap to the machine"
+              value={round(stand.air)}
+              {...{ ...mm, min: 0 }}
+              onChange={(air) => change({ air })}
+            />
+          </>
+        )}
+        <NumberField
+          label="Thickness"
+          value={base.thickness}
+          {...mm}
+          onChange={(thickness) => change({ thickness })}
+        />
+        <SelectField
+          label="Material"
+          value={base.material}
+          options={materials}
+          onChange={(material) => change({ material })}
+        />
+      </Block>
+      {own ? (
+        <button type="button" className="link" onClick={() => edit({ ...design, base: usual })}>
+          As large as the machine needs
+        </button>
+      ) : (
+        <p className="none">It grows with the machine, until you type a size.</p>
+      )}
+      <Block title="Actions">
+        <Act icon="bin" label="Take the base away" onClick={() => edit(remove(design, [BASE]), [])} />
+      </Block>
     </>
   );
 }

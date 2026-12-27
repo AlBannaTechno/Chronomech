@@ -31,7 +31,7 @@ describe('the parts of each kind', () => {
       expect(new Set(tools.map(keyOf)).size).toBe(tools.length);
       const usual = tools.filter((t) => t.usual?.includes(kind));
       expect(usual.length).toBeGreaterThan(6);
-      expect(usual.length).toBeLessThan(14);
+      expect(usual.length).toBeLessThan(15);
     }
   });
 });

@@ -1,3 +1,4 @@
+import { type Stand, standOf } from '../base';
 import { lyingSpan } from '../compose';
 import {
   coneAngle,
@@ -17,7 +18,8 @@ import { mainPlate, type Staff, staffsOf, top } from '../frame';
 import { gearOutline, pitchRadius, ringOutline, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../gear';
 import { wallsOf } from '../housing';
 import { innerTrains } from '../inner';
-import { capsule, circle, plateDistance, plateOutline, spokeWindows, windowsOf } from '../outline';
+import { type Outline, outlineOf } from '../openframe';
+import { capsule, circle, plateDistance, plateOutline, spokeWindows } from '../outline';
 import { anglesOf, gearOf } from '../parts/inner';
 import { AT_START } from '../parts/types';
 import { balanceRim, cageOf, escapementPoints, escapementSpec, senseOf } from '../regulator';
@@ -77,18 +79,17 @@ export function plateMarks(
   staffs: Staff[],
   pen: Pen,
   lines: 'solid' | 'dashed' = 'solid',
-  windows: Vec2[][] = [],
+  { outer, holes }: Outline = { outer: plateOutline(plate), holes: [] },
 ): Mark[] {
   const layer: Layer = plate.role === 'dial' ? 'DIAL' : plate.role === 'bridge' ? 'BRIDGES' : 'PLATES';
   const { weight, filled } = pen;
-  const outline = set(plateOutline(plate), plate.x, plate.y);
   const dashed = lines === 'dashed';
   return [
     {
       ...{
         type: 'path',
         layer,
-        loops: [outline, ...windows.map((w) => set(w, plate.x, plate.y))],
+        loops: [outer, ...holes].map((loop) => set(loop, plate.x, plate.y)),
         weight: weight * (dashed ? 1 : 1.6),
       },
       ...(dashed ? { dash: [weight * 26, weight * 12] } : {}),
@@ -99,6 +100,28 @@ export function plateMarks(
       : holesOf(plate, staffs).flatMap((h): Mark[] => [
           { type: 'circle', layer, x: plate.x + h.x, y: plate.y + h.y, r: h.r, weight },
         ])),
+  ];
+}
+
+/** The base of a design that stands, seen from the front: legs, feet and the slab. */
+function baseMarks({ left, right, bottom, top, legs, leg, foot }: Stand, { weight, filled }: Pen): Mark[] {
+  const rect = (x0: number, y0: number, x1: number, y1: number, tint: string): Mark => ({
+    ...{ type: 'path', layer: 'PLATES', weight, fill: filled ? tint : undefined },
+    loops: [
+      [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ],
+    ],
+  });
+  return [
+    ...legs.flatMap((l) => [
+      rect(l.x - leg, top + foot.height, l.x + leg, l.y, TINT.steel),
+      rect(l.x - foot.radius, top, l.x + foot.radius, top + foot.height, TINT.steel),
+    ]),
+    rect(left, bottom, right, top, TINT.plate),
   ];
 }
 
@@ -138,7 +161,7 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
   const over: Mark[] = [];
   const add = (low: number, high: number, marks: Mark[]) => items.push({ z: flipped ? -low : high, marks });
   for (const plate of design.plates) {
-    const cut = windowsOf(design, plate);
+    const cut = outlineOf(design, plate);
     // What lies over the wheels is only outlined, so that they stay visible.
     const covers = plate.id !== base?.id && (flipped ? plate.z < (base?.z ?? 0) : plate.z > (base?.z ?? 0));
     if (plate.id === base?.id) {
@@ -195,6 +218,8 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
     // Under the gears it carries, over the ones below them.
     add(arbor.lying.z - r, arbor.lying.z + r, turned(marks, arbor, arbor.lying.angle * DEG));
   }
+  const stand = standOf(design);
+  if (stand) items.push({ z: Number.NEGATIVE_INFINITY, marks: baseMarks(stand, pen) });
   const crosses = staffs
     .filter((s, i) => staffs.findIndex((o) => Math.hypot(o.x - s.x, o.y - s.y) < 1e-6) === i)
     .map((s) => cross(s, Math.max(s.diameter, (weight * 14) / (pen.scale ?? 1)), weight * 0.7));

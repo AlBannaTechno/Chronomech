@@ -100,7 +100,22 @@ export interface Design {
   locked: string[];
   /** How long it runs each day, hours, to say when something wears out. */
   hoursPerDay?: number;
+  /** What it stands on when it stands up. Without one it has two plain legs. */
+  base?: Base;
 }
+
+/** A slab with legs up to the main plate. A size that is left out is as large as the design needs. */
+export interface Base {
+  name: string;
+  material: MaterialId;
+  thickness: number;
+  width?: number;
+  depth?: number;
+  /** Air between the slab and the lowest thing above it, mm. */
+  air?: number;
+}
+/** There is only one, so it needs no id of its own. */
+export const BASE = 'base';
 
 export type Kind = 'watch' | 'clock' | 'machine' | 'large';
 /** Lying on the table like a watch on the bench, or standing like a clock on the wall. */
@@ -127,6 +142,13 @@ export interface Plate extends Point {
   material: MaterialId;
   /** The main plate only: walls around its edge, which make a housing of it. */
   walls?: boolean;
+  /**
+   * Built as an open frame: bars from one bearing to the next instead of a solid plate. The shape then says how
+   * far the bars may reach.
+   */
+  open?: boolean;
+  /** Width of the bars of an open frame, mm. Left out, it is the usual one. */
+  arm?: number;
 }
 
 export type PlateShape =
@@ -414,6 +436,7 @@ export const sameSpot = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** Anything a person can select, by its id. */
 export function nameOf(design: Design, id: string): string {
+  if (id === BASE && design.base) return design.base.name;
   const found = [...design.plates, ...design.arbors, ...design.parts, ...design.groups].find(
     (p) => p.id === id,
   );

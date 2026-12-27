@@ -12,10 +12,12 @@ import {
   type Raycaster,
   Vector3,
 } from 'three/webgpu';
+import { standOf, wholeBounds, wholeRange } from '../engine/base';
 import { lyingSpan, pillarsOf, seatUnder } from '../engine/compose';
 import {
   type Arbor,
   arborOf,
+  BASE,
   type Design,
   type HandPart,
   halfHeight,
@@ -26,10 +28,11 @@ import {
   type Point,
   partsOn,
 } from '../engine/design';
-import { blocksOf, boundsOf, floorOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
+import { blocksOf, floorOf, mainPlate, rangeOf, type Staff, top } from '../engine/frame';
 import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
 import { innerOf } from '../engine/inner';
+import { hoopsOf, isOpen, outlineOf } from '../engine/openframe';
 import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { linksOf, specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
@@ -46,7 +49,7 @@ import { coming, ghost, metal, through } from './materials';
 import { Piece } from './Piece';
 import { builderOf } from './parts';
 import { buildInner } from './parts/inner';
-import { BLUED, CAST, GOLD, IRON, OAK, OAK_DARK, STEEL, STONES } from './parts/tones';
+import { BLUED, CAST, GOLD, IRON, OAK, OAK_DARK, PALE_OAK, STEEL, STONES } from './parts/tones';
 import { nextRound } from './shared';
 import { extrude } from './solids';
 import { FLOOR_Y } from './studio';
@@ -76,6 +79,15 @@ interface Unit {
   lifted: Lifted[];
   ticks: (() => void)[];
 }
+
+/** Numbers for outlines, which stay the same objects for as long as their shape does. */
+const marks = new WeakMap<object, number>();
+let marked = 0;
+const markOf = (outline: object) => {
+  const mark = marks.get(outline) ?? ++marked;
+  marks.set(outline, mark);
+  return mark;
+};
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** Parts that leave room for what sits beside them on their arbor. */
@@ -146,8 +158,8 @@ export class DesignView {
     this.k = KITS[design.kind].detail;
     this.walls = wallsOf(design);
     this.staffs = analysis.staffs;
-    const box = boundsOf(design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
-    const range = rangeOf(design);
+    const box = wholeBounds(design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
+    const range = wholeRange(design);
     const extent = Math.max(box.right - box.left, box.top - box.bottom, KITS[design.kind].extent * 0.45);
     this.scale = WORLD / (extent * this.k);
     this.middle = (range.low + range.high) / 2;
@@ -158,6 +170,7 @@ export class DesignView {
 
     for (const plate of design.plates) this.make(plate.id, () => this.buildPlate(plate));
     this.remakeWalls();
+    this.remakeBase();
     for (const arbor of design.arbors) {
       this.buildHolder(arbor);
       this.make(arbor.id, () => this.buildArbor(arbor));
@@ -186,10 +199,11 @@ export class DesignView {
     const thick = (range.high - range.low) * this.k;
     if (upright) {
       const half = ((box.top - box.bottom) / 2) * this.k;
-      const gap = 14 / s / 100;
+      const own = standOf(design) !== null;
+      const gap = own ? 0 : 14 / s / 100;
       turned.position.z = -((flipped ? -1 : 1) * (range.low + range.high) * this.k) / 2;
       this.root.position.y = FLOOR_Y + (half + gap) * s;
-      this.buildLegs(-half - gap, half, box);
+      if (!own) this.buildLegs(-half - gap, half, box);
       const width = ((box.right - box.left) / 2) * this.k;
       this.size = {
         radius: Math.max(width, thick) * s * (design.kind === 'large' ? 1.02 : 0.8),
@@ -255,7 +269,9 @@ export class DesignView {
   private buildPlate(plate: Plate) {
     const piece = this.piece(plate.id);
     const { k } = this;
-    const outline = plateOutline(plate).map(([x, y]): Vec2 => [x * k, y * k]);
+    const body = outlineOf(this.design, plate);
+    const big = (loop: Vec2[]) => loop.map(([x, y]): Vec2 => [x * k, y * k]);
+    const outline = big(body.outer);
     const thick = plate.thickness * k;
     const edge = Math.min(0.08 * thick, 0.8);
     if (plate.role === 'dial') {
@@ -312,7 +328,7 @@ export class DesignView {
         for (const { body, hex, roughness, metalness } of bearing(kind, r, seat, thick))
           piece.add(body, hex, roughness, metalness).position.set(at.x, at.y, 0);
       }
-      const own = holes.map((h) => moved(circle(h.r, 48), h));
+      const own = [...body.holes.map(big), ...holes.map((h) => moved(circle(h.r, 48), h))];
       const finish = !small ? 'plain' : plate.role === 'bridge' ? 'striped' : 'grained';
       piece.add(
         extrude(outline, own, 0, thick, edge),
@@ -324,6 +340,7 @@ export class DesignView {
       );
     }
     this.buildPillars(plate);
+    this.buildRods(plate);
     piece.group.position.set(plate.x * k, plate.y * k, 0);
     this.lift(piece.group, plate.z);
     this.model.add(piece.group);
@@ -338,7 +355,19 @@ export class DesignView {
       .map((s) => [tidy(s.x - x), tidy(s.y - y), s.diameter]);
     const pillars = pillarsOf(design)
       .filter((p) => p.plateId === plate.id)
-      .map((p) => [tidy(p.x - x), tidy(p.y - y), tidy(p.from - p.to)]);
+      .map((p) => [tidy(p.x - x), tidy(p.y - y), tidy(p.from - p.to), p.r]);
+    // An open frame follows what it holds.
+    const bars = isOpen(plate) && [
+      markOf(outlineOf(design, plate)),
+      hoopsOf(design)
+        .filter((h) => h.plateId === plate.id)
+        .map((h) => [
+          h.rod,
+          tidy(h.from - z),
+          tidy(h.to - z),
+          ...h.rods.map((p) => [tidy(p.x - x), tidy(p.y - y)]),
+        ]),
+    ];
     // A dial has its windows and small circles of hours where the arbors are that they belong to.
     const faces = design.parts.flatMap((p) => {
       const small = p.kind === 'reserve' || (p.kind === 'hand' && offCentre(design, p));
@@ -346,7 +375,63 @@ export class DesignView {
       return arbor ? [[tidy(arbor.x - x), tidy(arbor.y - y)]] : [];
     });
     const front = plate.role === 'dial' && [faces, windowsOf(design, plate)];
-    return JSON.stringify([own, held, pillars, front]);
+    return JSON.stringify([own, held, pillars, front, bars]);
+  }
+
+  private remakeBase() {
+    this.remake(BASE, () => this.buildBase());
+  }
+
+  /** The slab that a design stands on, with legs up to its main plate. */
+  private buildBase() {
+    const { k } = this;
+    const stand = standOf(this.design);
+    if (!stand) return;
+    const { base, legs, leg, foot, z } = stand;
+    const piece = this.piece(BASE);
+    const [hex, roughness, metalness] = toneOf(base.material);
+    const wood = base.material === 'oak';
+    const [w, h] = [((stand.right - stand.left) / 2) * k, (stand.top - stand.bottom) * k];
+    // The edges run round when one looks at it from the front.
+    const r = Math.min(h * 0.3, w * 0.1);
+    const face: Vec2[] = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].flatMap(([sx, sy], corner) =>
+      Array.from({ length: 9 }, (_, i): Vec2 => {
+        const a = Math.PI + ((corner + i / 8) * Math.PI) / 2;
+        return [
+          (sx as number) * (w - r) + r * Math.cos(a),
+          h / 2 + (sy as number) * (h / 2 - r) + r * Math.sin(a),
+        ];
+      }),
+    );
+    const slab = piece.add(
+      extrude(face, [], -0.5, 0.5, 0),
+      wood ? PALE_OAK : hex,
+      wood ? 0.8 : roughness + 0.2,
+      wood ? 0 : metalness * 0.6,
+    );
+    slab.position.set(((stand.left + stand.right) / 2) * k, stand.bottom * k, 0);
+    this.ticks.push(() => {
+      const [a, b] = [this.height(stand.back), this.height(stand.front)];
+      slab.scale.z = b - a;
+      slab.position.z = (a + b) / 2;
+    });
+    const feet = new Group();
+    for (const p of legs) {
+      const post = piece.add(rod(leg * k, 0, (p.y - stand.top) * k, 48), STEEL, 0.42, 0.8, feet);
+      const plate = piece.add(rod(foot.radius * k, 0, foot.height * k, 64), STEEL, 0.42, 0.8, feet);
+      for (const mesh of [post, plate]) {
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(p.x * k, stand.top * k, 0);
+      }
+    }
+    piece.group.add(feet);
+    this.lift(feet, z);
+    this.model.add(piece.group);
   }
 
   private remakeWalls() {
@@ -382,13 +467,30 @@ export class DesignView {
     }
   }
 
+  /** The rods that hold the ring of a planetary stage in the hoop of an open frame. */
+  private buildRods(plate: Plate) {
+    const { k } = this;
+    for (const h of hoopsOf(this.design)) {
+      if (h.plateId !== plate.id) continue;
+      for (const [i, p] of h.rods.entries()) {
+        const piece = this.piece(plate.id);
+        const at = [(p.x - plate.x) * k, (p.y - plate.y) * k] as const;
+        piece
+          .add(rod(h.rod * k, (h.from - plate.z) * k, (h.to - plate.z) * k, 32), STEEL)
+          .position.set(...at, 0);
+        const head = piece.add(socketHead(h.rod * 1.25 * k, h.rod * k, i * 0.9), STEEL, 0.36);
+        head.position.set(...at, (h.to - plate.z) * k);
+      }
+    }
+  }
+
   private buildPillars(plate: Plate) {
     const { k } = this;
-    const radius = KITS[this.design.kind].bridge.radius * 0.5;
     const machine = isMachine(this.design);
     for (const [i, p] of pillarsOf(this.design).entries()) {
       if (p.plateId !== plate.id || p.plateId === this.walls?.lid?.id) continue;
       const piece = this.piece(p.plateId);
+      const radius = p.r;
       if (this.design.kind === 'large' && plate.material === 'oak') {
         const post = piece.add(
           new BoxGeometry(radius * 2 * k, radius * 2 * k, (p.from - p.to) * -k),
@@ -399,7 +501,7 @@ export class DesignView {
         continue;
       }
       const post = piece.add(rod(radius * k, (p.from - p.to) * k, 0, 48), STEEL);
-      const size = radius * 0.62 * k;
+      const size = radius * (isOpen(plate) ? 1.05 : 0.62) * k;
       const head = machine
         ? piece.add(socketHead(size, size * 0.7, i * 0.9), STEEL, 0.36)
         : piece.add(screwHead(size, size * 0.42, i * 2.4), BLUED, 0.4);
@@ -722,6 +824,7 @@ export class DesignView {
   follow(design: Design, staffs: Staff[]): boolean {
     const was = this.design;
     if (design === was) return true;
+    if ((design.base === undefined) !== (was.base === undefined)) return false;
     for (const key of ['plates', 'arbors', 'parts'] as const)
       if (!sameIds(design[key], was[key])) return false;
     const old = { staffs: this.staffs, walls: this.walls };
@@ -751,6 +854,8 @@ export class DesignView {
       this.loose = [];
       this.remakeWalls();
     }
+
+    if (!same(standOf(design), standOf(was))) this.remakeBase();
 
     const shift = new Map<string, Vec3>();
     // The blocks under a lying arbor stand on the main plate.

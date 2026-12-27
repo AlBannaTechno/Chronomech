@@ -1,8 +1,10 @@
 import { memo } from 'react';
-import { lyingSpan } from '../engine/compose';
+import type { Stand } from '../engine/base';
+import { lyingSpan, pillarsOf } from '../engine/compose';
 import { type Arbor, bodyOf, type Design, type Part, type Plate } from '../engine/design';
 import type { Vec2 } from '../engine/gear';
-import { plateOutline, plateReach, windowsOf } from '../engine/outline';
+import { hoopsOf, isOpen, outlineOf } from '../engine/openframe';
+import { plateOutline, plateReach } from '../engine/outline';
 import { crankPose } from '../engine/parts/steam';
 import { type Simulation, simulation } from '../state/simulation';
 import { drawingOf, PlanOf, SideOf } from './parts';
@@ -23,9 +25,12 @@ export const PlateInk = memo(function PlateInk({
   inner?: Vec2[];
 }) {
   const r = plateReach(plate);
-  const windows = design && plate.role === 'dial' ? windowsOf(design, plate) : [];
+  const { outer, holes: windows } = design
+    ? outlineOf(design, plate)
+    : { outer: plateOutline(plate), holes: [] };
+  const open = isOpen(plate);
   // Marks that would run over an opening are left out.
-  const open = (x: number, y: number) =>
+  const cut = (x: number, y: number) =>
     windows.some((w) => {
       const [xs, ys] = [w.map((p) => p[0]), w.map((p) => p[1])];
       return x > Math.min(...xs) && x < Math.max(...xs) && y > Math.min(...ys) && y < Math.max(...ys);
@@ -33,17 +38,18 @@ export const PlateInk = memo(function PlateInk({
   return (
     <g transform={`translate(${plate.x} ${plate.y})`}>
       <path
-        d={path(plateOutline(plate), ...windows)}
+        d={path(outer, ...windows)}
         fill={plate.role === 'dial' ? '#f4ede1' : FILL[plate.material]}
         fillRule="evenodd"
       />
+      {design && open && <Posts design={design} plate={plate} />}
       {inner && <path d={path(inner)} fill="none" />}
       {plate.role === 'dial' &&
         Array.from({ length: 60 }, (_, i) => {
           const a = (i / 60) * 2 * Math.PI;
           const from = r * (i % 5 === 0 ? 0.84 : 0.93);
           const [c, s] = [Math.cos(a), Math.sin(a)];
-          if (open(from * c, from * s)) return null;
+          if (cut(from * c, from * s)) return null;
           return (
             <line
               key={i}
@@ -53,6 +59,35 @@ export const PlateInk = memo(function PlateInk({
           );
         })}
     </g>
+  );
+});
+
+/** The posts under an open frame, and the rods through its hoops, seen from their ends. */
+function Posts({ design, plate }: { design: Design; plate: Plate }) {
+  const ends = [
+    ...pillarsOf(design).filter((p) => p.plateId === plate.id),
+    ...hoopsOf(design).flatMap((h) =>
+      h.plateId === plate.id ? h.rods.map((p) => ({ ...p, r: h.rod })) : [],
+    ),
+  ];
+  return ends.map((p) => (
+    <circle key={`${p.x} ${p.y}`} cx={p.x - plate.x} cy={p.y - plate.y} r={p.r} fill={FILL.steel} />
+  ));
+}
+
+/** The base of a design that stands: its legs with their feet, and the slab. */
+export const BaseInk = memo(function BaseInk({ stand }: { stand: Stand }) {
+  const { base, left, right, bottom, top, legs, leg, foot } = stand;
+  return (
+    <>
+      {legs.map((l) => (
+        <g key={l.x} fill={FILL.steel}>
+          <rect x={l.x - leg} y={top + foot.height} width={leg * 2} height={l.y - top - foot.height} />
+          <rect x={l.x - foot.radius} y={top} width={foot.radius * 2} height={foot.height} />
+        </g>
+      ))}
+      <rect x={left} y={bottom} width={right - left} height={top - bottom} fill={FILL[base.material]} />
+    </>
   );
 });
 

@@ -1,38 +1,31 @@
+import { buildAs, HELD, type Held, SEATS, type Seat, seatAs } from '../build';
 import {
   addBridge,
   defaultMaterial,
   defaultWidth,
   type GearSettings,
   gearSettings,
-  layArbor,
   type Made,
   remove,
   rename,
   setDirection,
-  stretchTo,
-  updateArbor,
-  updatePart,
-  updatePlate,
 } from '../compose';
 import {
-  type Arbor,
   arborOf,
   type Design,
   emptyDesign,
-  type GearPart,
   isGear,
-  KITS,
   type Kind,
   nameOf,
   type Part,
   type Plate,
   type Point,
-  sameSpot,
 } from '../design';
-import { lyingSpan, staffsOf } from '../frame';
+import { staffsOf } from '../frame';
 import {
   type Click,
   click,
+  type Drawn,
   drawnPlate,
   gripAt,
   type InHand,
@@ -42,12 +35,11 @@ import {
   useOn,
 } from '../hand';
 import { adviceFor } from '../join';
-import { fillIn } from '../parts';
 import type { Act, Chapter, Step } from '../steps';
 import { grounded, supportOf } from '../support';
 import { driverOf, Train } from '../train';
+import { offered, typeIn, type Value } from '../typing';
 
-type Value = number | string | boolean;
 type Teeth = Partial<GearSettings> & { teeth: number };
 /** A name for what is new, or one for it and one for the arbor that it is on. */
 type Names = string | [name: string | undefined, arbor: string];
@@ -136,15 +128,19 @@ export class Maker {
     const id = this.plate('plate', { x, y }, { x: x + radius, y }, name);
     return this.fit(id, { Diameter: radius * 2 });
   }
-  rect(width: number, height: number, name?: string, x = 0, y = 0) {
+  rect(width: number, height: number, name?: string, x = 0, y = 0, open = false) {
     // As far as the next lines of the grid, which are the same way out on all sides.
     const { grid } = this.how.grip;
     const out = (size: number) => Math.ceil(size / 2 / grid - 1e-6) * grid;
     const [w, h] = [out(width), out(height)];
-    const id = this.plate('rect', { x: x - w, y: y + h }, { x: x + w, y: y - h }, name);
+    const id = this.plate(open ? 'frame' : 'rect', { x: x - w, y: y + h }, { x: x + w, y: y - h }, name);
     return this.fit(id, { Width: width, Height: height, X: x, Y: y });
   }
-  private plate(tool: 'plate' | 'rect', start: Point, end: Point, name?: string) {
+  /** The same with bars instead of a solid plate. */
+  frame(width: number, height: number, name?: string, x = 0, y = 0) {
+    return this.rect(width, height, name, x, y, true);
+  }
+  private plate(tool: Drawn, start: Point, end: Point, name?: string) {
     const { settle } = this.how;
     const [from, to] = [settle(start), settle(end)];
     return this.take(drawnPlate(this.design, tool, from, to), { do: 'draw', tool, from, to }, name);
@@ -297,7 +293,16 @@ export class Maker {
   pose(pose: Design['pose']) {
     if (pose === this.design.pose) return;
     const label = pose === 'flat' ? 'Lay flat' : 'Stand up';
-    this.edit({ ...this.design, pose }, { do: 'press', label });
+    this.edit(seatAs(this.design, pose), { do: 'press', label });
+  }
+  /** The buttons in the panel of the whole design: how it sits, and what holds its arbors. */
+  seat(seat: Seat) {
+    this.free();
+    this.edit(seatAs(this.design, seat), { do: 'press', label: SEATS[seat] });
+  }
+  heldBy(held: Held) {
+    this.free();
+    this.edit(buildAs(this.design, held), { do: 'press', label: HELD[held] });
   }
   delete(id: string) {
     this.edit(remove(this.design, [id]), { do: 'delete', id });
@@ -318,13 +323,7 @@ export class Maker {
     return id;
   }
   private type(id: string, label: string, value: Value) {
-    const { arbors, plates } = this.design;
-    const [arbor, plate] = [arbors.find((a) => a.id === id), plates.find((p) => p.id === id)];
-    const next = arbor
-      ? typeInArbor(this.design, arbor, label, value)
-      : plate
-        ? updatePlate(this.design, id, inPlate(plate, label, value))
-        : typeInPart(this.design, this.part(id), label, value);
+    const next = typeIn(this.design, id, label, value);
     // Nobody types what stands there already.
     if (JSON.stringify(next) === JSON.stringify(this.design)) return;
     this.edit(next, { do: 'type', id, label, value });
@@ -354,87 +353,4 @@ export class Maker {
   private train() {
     return new Train(this.design);
   }
-}
-
-/** The list of modules in the panels has no others. */
-function offered(design: Design, module: number) {
-  if (!KITS[design.kind].modules.includes(module)) throw new Error(`No module ${module} in the list`);
-}
-
-const unknown = (label: string): never => {
-  throw new Error(`No line "${label}"`);
-};
-
-/** The lines in the panel of an arbor. */
-function typeInArbor(design: Design, arbor: Arbor, label: string, value: Value): Design {
-  const { id, lying } = arbor;
-  const change = (patch: Partial<Arbor>) => updateArbor(design, id, patch, true);
-  switch (label) {
-    case 'X':
-      return change({ x: Number(value) });
-    case 'Y':
-      return change({ y: Number(value) });
-    case 'Stands':
-      return layArbor(design, id, value === 'lying');
-    case 'Direction':
-      return lying ? change({ lying: { ...lying, angle: Number(value) } }) : unknown(label);
-    case 'Height':
-      return lying ? change({ lying: { ...lying, z: Number(value) } }) : unknown(label);
-    case 'Diameter':
-      return change({ diameter: Number(value) });
-    case 'Material':
-      return change({ material: value as NonNullable<Arbor['material']> });
-    case 'Held by': {
-      const host = design.arbors.find((a) => a.id !== id && !a.lying && sameSpot(a, arbor));
-      if (value !== 'sleeve') return change({ hold: value as Arbor['hold'] });
-      return host ? change({ hold: 'sleeve', on: host.id }) : unknown(label);
-    }
-    case 'As long as what it carries': {
-      const { from, to } = lyingSpan(design, arbor);
-      return value === false ? change({ from, to }) : unknown(label);
-    }
-    case 'Near end':
-      return stretchTo(design, id, 'from', Number(value));
-    case 'Far end':
-      return stretchTo(design, id, 'to', Number(value));
-    default:
-      return unknown(label);
-  }
-}
-
-/** The lines in the panel of a plate. */
-function inPlate({ shape }: Plate, label: string, value: Value): Partial<Plate> {
-  const size = Number(value);
-  switch (label) {
-    case 'Diameter':
-      return shape.type === 'round' ? { shape: { ...shape, radius: size / 2 } } : unknown(label);
-    case 'Width':
-      return shape.type === 'rect' ? { shape: { ...shape, width: size } } : unknown(label);
-    case 'Height':
-      return shape.type === 'rect' ? { shape: { ...shape, height: size } } : unknown(label);
-    case 'Thickness':
-      return { thickness: size };
-    case 'X':
-      return { x: size };
-    case 'Y':
-      return { y: size };
-    case 'Material':
-      return { material: value as Plate['material'] };
-    default:
-      return unknown(label);
-  }
-}
-
-/** The lines in the panel of a part: those that every part has, and its own. */
-function typeInPart(design: Design, part: Part, label: string, value: Value): Design {
-  const change = (patch: Partial<Part>) => updatePart(design, part.id, patch, true);
-  const lies = arborOf(design, part.arborId).lying !== undefined;
-  if (label === (lies ? 'Along its arbor' : 'Height of its middle')) return change({ at: Number(value) });
-  if (!isGear(part)) return fillIn(design, part.id, label, value);
-  const own: Record<string, keyof GearPart> = {
-    ...{ Teeth: 'teeth', Module: 'module', Width: 'width', Material: 'material', Spokes: 'spokes' },
-  };
-  const key = own[label];
-  if (key === 'module') offered(design, Number(value));
-  return key ? change({ [key]: value }) : unknown(label);
 }

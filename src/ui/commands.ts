@@ -1,3 +1,4 @@
+import { buildAs, heldBy, seatAs, seatOf } from '../engine/build';
 import { duplicate, group, remove, updatePlate } from '../engine/compose';
 import { isMachine } from '../engine/design';
 import { mainPlate } from '../engine/frame';
@@ -147,9 +148,32 @@ export function commands(): Command[] {
         run: () => set({ cut: s.cut === null ? 0.5 : null, view: view === 'all' ? view : 'model' }),
       },
     },
+    ...(['frame', 'plates'] as const).map(
+      (held) =>
+        base !== undefined &&
+        heldBy(design) !== held && {
+          ...{ label: held === 'frame' ? 'Build it with an open frame' : 'Build it with plates' },
+          ...{ icon: held === 'frame' ? ('frame' as const) : ('rect' as const) },
+          text:
+            held === 'frame'
+              ? 'Turns every plate into bars, so that all wheels are seen. Nothing moves'
+              : 'Turns every open frame into a solid plate. Nothing moves',
+          words: 'skeleton bars open plate frame switch change see through view',
+          run: () => edit(buildAs(design, held), []),
+        },
+    ),
+    ...(['flat', 'upright', 'base'] as const).map(
+      (seat) =>
+        base !== undefined &&
+        seatOf(design) !== seat && {
+          ...{ label: { flat: 'Lay it flat', upright: 'Stand it up', base: 'Stand it on a base' }[seat] },
+          ...{ icon: 'base' as const, words: 'pose upright standing lying flat stand foot legs display' },
+          run: () => edit(seatAs(design, seat), []),
+        },
+    ),
     base !== undefined &&
       isMachine(design) &&
-      base.shape.type !== 'bridge' && {
+      !base.open && {
         ...{ label: base.walls ? 'Take the housing off' : 'Put a housing around it', icon: 'plate' },
         text: 'Walls around the main plate, as a gearbox has them',
         words: 'walls box case gearbox cover frame',

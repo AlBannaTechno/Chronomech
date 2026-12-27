@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 import { put } from './place';
 
 /** Tools that draw something of their own, where advice about gears would be in the way. */
-const BUSY: Tool[] = ['plate', 'rect', 'bridge', 'measure'];
+const BUSY: Tool[] = ['plate', 'rect', 'frame', 'bridge', 'measure'];
 
 /** The button that puts it right. */
 export function Fix({ fix }: { fix: NonNullable<Said['fix']> }) {

@@ -114,6 +114,15 @@ function checked(value: unknown): Design {
   choice(design, 'pose', 'The design', ['flat', 'upright']);
   const [plates, arbors, parts, groups] = [list('plates'), list('arbors'), list('parts'), list('groups')];
   if (design.hoursPerDay !== undefined) number(design, 'hoursPerDay', 'The design', [0.1, 24]);
+  const { base } = design;
+  if (base !== undefined) {
+    if (!isObject(base)) return fail('The base of this design is damaged.');
+    words(base, 'name', 'The base');
+    choice(base, 'material', 'The base', Object.keys(MATERIALS));
+    number(base, 'thickness', 'The base', [1e-4, FAR]);
+    for (const key of ['width', 'depth', 'air'])
+      if (base[key] !== undefined) number(base, key, 'The base', [key === 'air' ? 0 : 1e-4, FAR]);
+  }
   const ids = new Set<string>();
   for (const thing of [...plates, ...arbors, ...parts, ...groups]) {
     const id = words(thing, 'id', 'A part');
@@ -130,6 +139,8 @@ function checked(value: unknown): Design {
     choice(p, 'role', what, ['plate', 'bridge', 'dial']);
     choice(p, 'material', what, Object.keys(MATERIALS));
     if (p.walls !== undefined && typeof p.walls !== 'boolean') return fail(`${what} has no proper walls.`);
+    if (p.open !== undefined && typeof p.open !== 'boolean') return fail(`${what} has no proper frame.`);
+    if (p.arm !== undefined) number(p, 'arm', what, [1e-4, FAR]);
     const shape = isObject(p.shape) ? p.shape : fail(`${what} has no shape.`);
     choice(shape, 'type', what, ['round', 'rect', 'bridge']);
     for (const key of shape.type === 'rect' ? ['width', 'height'] : ['radius'])

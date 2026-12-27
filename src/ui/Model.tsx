@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { seatAs } from '../engine/build';
 import { isGear, type Kind, nameOf, type Point } from '../engine/design';
 import { WANTED_YEARS } from '../engine/strength';
 import { enter } from '../scene/stage';
@@ -216,7 +217,7 @@ function Look() {
             <option value="strength">Strength</option>
           </select>
         </label>
-        <button type="button" onClick={() => edit({ ...design, pose: flat ? 'upright' : 'flat' })}>
+        <button type="button" onClick={() => edit(seatAs(design, flat ? 'upright' : 'flat'))}>
           {flat ? 'Stand up' : 'Lay flat'}
         </button>
       </span>

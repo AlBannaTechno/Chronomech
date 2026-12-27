@@ -236,6 +236,22 @@ input.naming:not(:hover, :focus) {
   color: #0a5d64;
   font: var(--strong);
 }
+.built {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 10px;
+  padding: 0;
+  border: 0;
+}
+.built legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--quiet);
+}
+.built .segments button {
+  flex: 1;
+  padding: 0 6px;
+}
 .run {
   display: flex;
   align-items: center;

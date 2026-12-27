@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { updateBase } from '../engine/base';
+import { opened } from '../engine/build';
 import {
   duplicate,
   group,
@@ -10,7 +12,18 @@ import {
   updatePart,
   updatePlate,
 } from '../engine/compose';
-import { type Arbor, type Design, isGear, KITS, nameOf, type Part, type Plate } from '../engine/design';
+import {
+  type Arbor,
+  BASE,
+  type Base,
+  type Design,
+  isGear,
+  KITS,
+  nameOf,
+  type Part,
+  type Plate,
+} from '../engine/design';
+import { isOpen } from '../engine/openframe';
 import { specOf } from '../engine/parts';
 import type { Change } from '../engine/parts/types';
 import { usePanels } from '../state/panels';
@@ -149,10 +162,32 @@ function ofArbor(design: Design, arbor: Arbor): Item[] {
 
 function ofPlate(design: Design, plate: Plate): Item[] {
   const { edit } = useStore.getState();
+  const kinds = [
+    { value: 'plates', label: 'Solid plate' },
+    { value: 'frame', label: 'Open frame' },
+  ];
+  const built = choice('Built as', isOpen(plate) ? 'frame' : 'plates', kinds, (as) =>
+    edit(opened(design, plate.id, as === 'frame'), [plate.id]),
+  );
   return [
+    ...(plate.role === 'plate' ? [built] : []),
     choice('Material', plate.material, materials, (material) =>
       edit(updatePlate(design, plate.id, { material }), [plate.id]),
     ),
+  ];
+}
+
+function ofBase(design: Design, base: Base): Item[] {
+  const { edit } = useStore.getState();
+  const { width: _width, depth: _depth, air: _air, ...usual } = base;
+  return [
+    choice('Material', base.material, materials, (material) =>
+      edit(updateBase(design, { material }), [BASE]),
+    ),
+    {
+      ...{ label: 'As large as the machine needs', icon: 'base' },
+      run: () => edit({ ...design, base: usual }, [BASE]),
+    },
   ];
 }
 
@@ -232,6 +267,7 @@ export function itemsFor(): Item[][] {
     const plate = design.plates.find((p) => p.id === id);
     if (part) return ofPart(design, part);
     if (arbor) return ofArbor(design, arbor);
+    if (id === BASE && design.base) return ofBase(design, design.base);
     return plate ? ofPlate(design, plate) : [];
   };
   return [
@@ -251,13 +287,17 @@ export function itemsFor(): Item[][] {
       },
     ],
     [
-      {
-        ...{ label: 'Duplicate', icon: 'copy', keys: 'Ctrl D' },
-        run: () => {
-          const made = duplicate(design, selection);
-          if (made) edit(made.design, made.ids);
-        },
-      },
+      ...(id === BASE
+        ? []
+        : [
+            {
+              ...{ label: 'Duplicate', icon: 'copy' as const, keys: 'Ctrl D' },
+              run: () => {
+                const made = duplicate(design, selection);
+                if (made) edit(made.design, made.ids);
+              },
+            },
+          ]),
       { label: 'Delete', icon: 'bin', keys: 'Delete', run: () => edit(remove(design, selection), []) },
     ],
   ];
