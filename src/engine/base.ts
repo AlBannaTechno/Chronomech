@@ -1,7 +1,10 @@
-import { type Base, type Design, KITS, type Point } from './design';
+import { caseOf, fittingsOf } from './case';
+import { type Base, type Design, type EscapementPart, KITS, type Point } from './design';
 import { type Bounds, boundsOf, discsOf, mainPlate, rangeOf, staffsOf } from './frame';
+import type { Vec2 } from './gear';
 import { isOpen } from './openframe';
-import { plateDistance } from './outline';
+import { plateDistance, plateReach } from './outline';
+import { bobDepth } from './pendulum';
 import { solidsOf } from './solids';
 
 const tidy = (v: number) => Number(v.toFixed(4)) || 0;
@@ -11,7 +14,14 @@ export const newBase = (design: Design): Base => ({
   name: 'Base',
   material: 'oak',
   thickness: tidy(KITS[design.kind].bridge.radius * 0.45),
+  // Under a watch in its case and a clock on its board, a round one looks at home.
+  ...(design.case || pendulumOf(design) ? { round: true } : {}),
+  ...(pendulumOf(design) ? { board: true } : {}),
 });
+
+/** The pendulum of a clock, which needs a board or a wall behind it to swing before. */
+export const pendulumOf = (design: Design) =>
+  design.parts.find((p): p is EscapementPart => p.kind === 'escapement' && p.type === 'deadbeat');
 
 /** Stands a design up on a base of its own. */
 export const withBase = (design: Design, base: Base = newBase(design)): Design => ({
@@ -29,7 +39,12 @@ export function withoutBase(design: Design): Design {
 }
 
 /** Air between the slab and what hangs lowest over it, when nobody has set another one. */
-export const usualAir = (design: Design) => tidy(KITS[design.kind].bridge.radius * 1.8);
+export function usualAir(design: Design): number {
+  const shell = caseOf(design);
+  return tidy(
+    shell ? shell.inner * 0.25 : KITS[design.kind].bridge.radius * (design.base?.board ? 1.2 : 1.8),
+  );
+}
 
 /** Where the base of a standing design is, mm. In a design that stands, y goes up and z comes to the front. */
 export interface Stand {
@@ -48,6 +63,19 @@ export interface Stand {
   z: number;
   leg: number;
   foot: { radius: number; height: number };
+  /** A board behind a clock instead of legs, from the slab up. */
+  board?: Board;
+}
+
+/** A board that a clock hangs on, with posts from it to the main plate. */
+export interface Board {
+  left: number;
+  right: number;
+  top: number;
+  back: number;
+  front: number;
+  posts: Point[];
+  post: number;
 }
 
 const known = new WeakMap<Design, Stand | null>();
@@ -69,30 +97,78 @@ function findStand(design: Design): Stand | null {
   const size = KITS[design.kind].bridge.radius;
   const range = rangeOf(design);
   const air = base.air ?? usualAir(design);
-  const leg = Math.min(size * 0.27, Math.max(plate.thickness * 0.75, size * 0.12));
-  const foot = { radius: leg * 4, height: leg * 0.8 };
-  const z = plate.z + plate.thickness / 2;
   const above = box.bottom - air;
   const wide = box.right - box.left;
-  const legs = legsOf(design, leg, z);
-  const reach =
-    Math.max(...legs.map((l) => Math.abs(l.x - (box.left + box.right) / 2)), 0) + foot.radius * 1.3;
-  const width = base.width ?? tidy(Math.max(wide * 0.9, reach * 2));
-  const middle = tidy((box.left + box.right) / 2);
+  const shell = caseOf(design);
+  const board = boardOf(design);
+  const leg = shell
+    ? shell.inner * 0.031
+    : Math.min(size * 0.27, Math.max(plate.thickness * 0.75, size * 0.12));
+  const foot = shell
+    ? { radius: shell.inner * 0.22, height: shell.inner * 0.025 }
+    : { radius: leg * 4, height: leg * 0.8 };
+  // A strap hangs down behind the leg that carries its watch.
+  const fit = shell && fittingsOf(shell);
+  const z = !shell
+    ? plate.z + plate.thickness / 2
+    : shell.middle + (fit?.style === 'wrist' ? shell.front * (fit.strap.thick + leg) : 0);
+  const legs = board
+    ? []
+    : shell
+      ? [{ x: shell.x, y: tidy(shell.y - (shell.inner + shell.outer) / 2) }]
+      : legsOf(design, leg, z);
+  const middle = shell ? shell.x : tidy((box.left + box.right) / 2);
+  const reach = Math.max(...legs.map((l) => Math.abs(l.x - middle)), 0) + foot.radius * 1.3;
+  const width =
+    base.width ?? tidy(shell ? shell.inner * 1.7 : Math.max(wide * (board ? 1.1 : 0.9), reach * 2));
   // As deep as the machine and its feet, so that it cannot tip over.
   const [back, front] = [
-    Math.min(range.low, z - foot.radius * 1.3),
-    Math.max(range.high, z + foot.radius * 1.3),
+    Math.min(range.low, board?.back ?? z - foot.radius * 1.3),
+    Math.max(range.high, board ? range.low : z + foot.radius * 1.3),
   ];
-  const deep = base.depth ?? tidy(front - back);
-  const centre = (back + front) / 2;
+  const deep = base.round ? width : (base.depth ?? tidy(front - back));
+  const centre = base.round && legs.length > 0 ? z : (back + front) / 2;
   return {
     ...{ base, air, legs, z, leg, foot },
+    ...(board && { board }),
     ...{ left: middle - width / 2, right: middle + width / 2 },
     ...{ bottom: tidy(above - base.thickness), top: tidy(above) },
     ...{ back: centre - deep / 2, front: centre + deep / 2 },
   };
 }
+
+/** Null unless a clock with a pendulum stands. On a base it can have legs instead. */
+export function boardOf(design: Design): Board | null {
+  const [swing, plate, box] = [pendulumOf(design), mainPlate(design), boundsOf(design)];
+  if (!swing || !plate || !box || design.pose !== 'upright' || (design.base && !design.base.board))
+    return null;
+  const { gap, detail, bridge } = KITS[design.kind];
+  const reach = plateReach(plate);
+  // The pendulum swings between the back plate and the board.
+  const front = rangeOf(design).low - Math.max(32 / detail, 2 * bobDepth(swing) + 3 * gap);
+  const side = reach * 0.62;
+  return {
+    ...{ left: plate.x - reach * 0.92, right: plate.x + reach * 0.92, top: box.top },
+    ...{ back: front - 8 / detail, front },
+    posts: [-1, 1].flatMap((sx) => [-1, 1].map((sy) => ({ x: plate.x + sx * side, y: plate.y + sy * side }))),
+    post: Math.min(4 / detail, bridge.radius * 0.5),
+  };
+}
+
+/** The edge of such a board seen from the front, with soft corners, from the slab up. */
+export function boardOutline({ left, right, top }: Board, floor: number): Vec2[] {
+  const soft = (v: number) => Math.sign(v) * Math.abs(v) ** 0.14;
+  return Array.from({ length: 160 }, (_, i): Vec2 => {
+    const a = (i / 160) * 2 * Math.PI;
+    return [
+      (left + right) / 2 + ((right - left) / 2) * soft(Math.cos(a)),
+      (floor + top) / 2 + ((top - floor) / 2) * soft(Math.sin(a)),
+    ];
+  });
+}
+
+/** Where the posts of such a board meet the main plate. */
+export const boardPosts = (design: Design): Point[] => boardOf(design)?.posts ?? [];
 
 /** Two legs, or a single one under a narrow design, where nothing behind or before the plate is in their way. */
 function legsOf(design: Design, leg: number, z: number): Point[] {
@@ -151,7 +227,12 @@ function edgeOf(design: Design, leg: number): Point[] {
 }
 
 /** Whether a point of the drawing lies on the slab or on a leg. */
-export function isOnStand({ left, right, bottom, top, legs, leg }: Stand, p: Point, near: number): boolean {
+export function isOnStand(
+  { left, right, bottom, top, legs, leg, board }: Stand,
+  p: Point,
+  near: number,
+): boolean {
+  if (board && p.x > board.left && p.x < board.right && p.y > top && p.y < board.top) return true;
   if (p.x > left - near && p.x < right + near && p.y > bottom - near && p.y < top + near) return true;
   return legs.some((l) => Math.abs(p.x - l.x) < Math.max(leg, near) && p.y > top && p.y < l.y);
 }

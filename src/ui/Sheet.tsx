@@ -7,6 +7,7 @@ import { analyse } from '../state/analysis';
 import { deliver, tell } from '../state/files';
 import { useStore } from '../state/store';
 import { FileFrame } from './FileFrame';
+import { sidesOf } from './sides';
 
 /** Dots for each mm of a word that is put into a PDF as a picture: 600 for each inch. */
 const FINE = 600 / 25.4;
@@ -55,12 +56,7 @@ export function Sheet() {
   }, [design, paper, wish, flipped]);
   const { width, height } = PAPER[paper];
   const empty = design.plates.length + design.arbors.length === 0;
-  const sides = {
-    watch: ['Bridge side', 'Dial side'],
-    clock: ['Front', 'Back'],
-    machine: ['From above', 'From below'],
-    large: ['From above', 'From below'],
-  }[design.kind];
+  const sides = sidesOf(design);
 
   const save = () =>
     void deliver(`${fileName(design.name)}.pdf`, toPdf(pages, design.name, dotsOf), 'application/pdf');

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { updateBase } from '../engine/base';
-import { opened } from '../engine/build';
+import { BUILT, opened } from '../engine/build';
+import { caseAs, updateCase } from '../engine/case';
 import {
   duplicate,
   group,
@@ -16,6 +17,8 @@ import {
   type Arbor,
   BASE,
   type Base,
+  CASE,
+  type Case,
   type Design,
   isGear,
   KITS,
@@ -162,15 +165,12 @@ function ofArbor(design: Design, arbor: Arbor): Item[] {
 
 function ofPlate(design: Design, plate: Plate): Item[] {
   const { edit } = useStore.getState();
-  const kinds = [
-    { value: 'plates', label: 'Solid plate' },
-    { value: 'frame', label: 'Open frame' },
-  ];
+  const kinds = (['plates', 'frame'] as const).map((value) => ({ value, label: BUILT[plate.role][value] }));
   const built = choice('Built as', isOpen(plate) ? 'frame' : 'plates', kinds, (as) =>
     edit(opened(design, plate.id, as === 'frame'), [plate.id]),
   );
   return [
-    ...(plate.role === 'plate' ? [built] : []),
+    built,
     choice('Material', plate.material, materials, (material) =>
       edit(updatePlate(design, plate.id, { material }), [plate.id]),
     ),
@@ -188,6 +188,20 @@ function ofBase(design: Design, base: Base): Item[] {
       ...{ label: 'As large as the machine needs', icon: 'base' },
       run: () => edit({ ...design, base: usual }, [BASE]),
     },
+  ];
+}
+
+function ofCase(design: Design, around: Case): Item[] {
+  const { edit } = useStore.getState();
+  const styles = [
+    { value: 'pocket' as const, label: 'The pocket' },
+    { value: 'wrist' as const, label: 'The wrist' },
+  ];
+  return [
+    choice('Made for', around.style, styles, (style) => edit(caseAs(design, style), [CASE])),
+    choice('Material', around.material, materials, (material) =>
+      edit(updateCase(design, { material }), [CASE]),
+    ),
   ];
 }
 
@@ -268,6 +282,7 @@ export function itemsFor(): Item[][] {
     if (part) return ofPart(design, part);
     if (arbor) return ofArbor(design, arbor);
     if (id === BASE && design.base) return ofBase(design, design.base);
+    if (id === CASE && design.case) return ofCase(design, design.case);
     return plate ? ofPlate(design, plate) : [];
   };
   return [
@@ -287,7 +302,7 @@ export function itemsFor(): Item[][] {
       },
     ],
     [
-      ...(id === BASE
+      ...(id === BASE || id === CASE
         ? []
         : [
             {

@@ -26,6 +26,7 @@ export type Tool =
   | 'select'
   | Drawn
   | 'base'
+  | 'case'
   | 'bridge'
   | 'arbor'
   | 'gear'

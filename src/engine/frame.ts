@@ -1,3 +1,4 @@
+import { caseBox } from './case';
 import {
   type Arbor,
   coneAngle,
@@ -289,6 +290,7 @@ export function cover(a: Disc, b: Disc, air = 0): boolean {
 
 /** Highest and lowest point of the whole design. */
 export function rangeOf(design: Design): { low: number; high: number } {
+  const shell = caseBox(design);
   const all = [
     ...design.plates.flatMap((p) => [p.z, top(p)]),
     ...staffsOf(design).flatMap((s) => [s.from, s.to]),
@@ -298,6 +300,7 @@ export function rangeOf(design: Design): { low: number; high: number } {
       return p.kind === 'gear' ? [p.at] : [p.at - halfHeight(p), p.at + halfHeight(p)];
     }),
     ...bodyEnds(design).flatMap(({ at, r }) => [at[2] - r, at[2] + r]),
+    ...(shell ? [shell.low, shell.high] : []),
   ];
   const kit = KITS[design.kind];
   if (all.length === 0) return { low: 0, high: kit.plate.thickness * 4 };
@@ -344,6 +347,8 @@ export function boundsOf(design: Design): Bounds | null {
         spots.push({ x: arbor.x + at * Math.cos(a), y: arbor.y + at * Math.sin(a), r: reach(part) });
     }
   }
+  const shell = caseBox(design);
+  if (shell) spots.push({ x: shell.left, y: shell.bottom, r: 0 }, { x: shell.right, y: shell.top, r: 0 });
   if (spots.length === 0) return null;
   return {
     left: Math.min(...spots.map((s) => s.x - s.r)),

@@ -133,8 +133,8 @@ export function printedDisc(radius: number, k: number, marks: Ticks[], words: Wo
 }
 
 /** A small scale around a hand that has a place of its own on the dial. */
-export function smallRing(outer: number, count: number, long: number) {
-  return printed(outer * 0.04, outer, 512, (g, mm) => {
+export function smallRing(outer: number, count: number, long: number, inner = outer * 0.04) {
+  return printed(inner, outer, 512, (g, mm) => {
     circle(g, outer * 0.97 * mm, 0.35 * mm);
     circle(g, outer * 0.86 * mm, 0.35 * mm);
     ticks(g, count, outer * 0.86 * mm, outer * 0.97 * mm, 0.4 * mm);
@@ -151,21 +151,24 @@ export function hourRing(inner: number, outer: number, plain: boolean, windows: 
   if (rings.size > 8) rings.clear();
   const draw: Draw = (g, mm) => {
     const band = outer - inner;
-    const rail = outer - band * (plain ? 0.05 : 0.09);
-    const low = rail - band * (plain ? 0.045 : 0.07);
+    // The dial of a skeleton clock is a ring, which has room for the numerals only when they are smaller.
+    const slim = inner > outer * 0.5;
+    const rail = outer - band * (slim ? 0.12 : plain ? 0.05 : 0.09);
+    const low = rail - band * (slim ? 0.13 : plain ? 0.045 : 0.07);
     circle(g, low * mm, outer * 0.003 * mm);
     if (!plain) circle(g, rail * mm, outer * 0.003 * mm);
     ticks(g, 60, low * mm, rail * mm, outer * 0.0045 * mm);
     ticks(g, 12, low * mm, rail * mm, outer * 0.015 * mm);
     if (plain) return;
-    g.font = `500 ${outer * 0.23 * mm}px ${FONT}`;
+    const [size, middle] = slim ? [band * 0.56, inner + band * 0.37] : [outer * 0.23, outer * 0.68];
+    g.font = `500 ${size * mm}px ${FONT}`;
     ROMAN.forEach((numeral, i) => {
       // An opening takes the place of what it cuts into.
-      const [x, y] = [Math.sin((i / 12) * TAU) * outer * 0.68, Math.cos((i / 12) * TAU) * outer * 0.68];
+      const [x, y] = [Math.sin((i / 12) * TAU) * middle, Math.cos((i / 12) * TAU) * middle];
       if (windows.some((w) => w.some(([u, v]) => Math.hypot(u - x, v - y) < outer * 0.14))) return;
       g.save();
       g.rotate((i / 12) * TAU);
-      g.translate(0, -outer * 0.68 * mm);
+      g.translate(0, -middle * mm);
       g.scale(0.8, 1);
       g.fillText(numeral, 0, 0);
       g.restore();
@@ -186,16 +189,19 @@ export function hourRing(inner: number, outer: number, plain: boolean, windows: 
  * Marks of metal for the hours, set on the dial. The one at twelve is double. Their feet are at zero. Those
  * where something else is shown are left out.
  */
-export const hourMarks = (outer: number, taken: (at: Vec2) => boolean) => {
+export const hourMarks = (outer: number, taken: (at: Vec2) => boolean, opening = 0) => {
   const place = (i: number, r: number): Vec2 => {
     const a = (i / 12) * TAU;
     return [r * Math.sin(a), r * Math.cos(a)];
   };
+  // On a ring they are as long as it is wide, up to the track of minutes.
+  const band = outer - opening;
+  const [from, to] = opening > 0 ? [opening + band * 0.12, outer - band * 0.3] : [outer * 0.7, outer * 0.86];
   const free = Array.from({ length: 12 }, (_, i) => i).filter(
-    (i) => ![0.7, 0.78, 0.86].some((r) => taken(place(i, outer * r))),
+    (i) => ![from, (from + to) / 2, to].some((r) => taken(place(i, r))),
   );
-  return shared(['hours', outer, free.join()], () => {
-    const [from, to, half, high] = [outer * 0.7, outer * 0.86, outer * 0.017, outer * 0.022];
+  return shared(['hours', outer, opening, free.join()], () => {
+    const [half, high] = [outer * 0.017, outer * 0.022];
     const bar = (x: number) => {
       const outline: Vec2[] = [
         [x - half, from],

@@ -17,10 +17,41 @@ function bridges(m: Maker, barrel: string, train: [number, number][], last: stri
   m.bridge('Balance cock', m.staff('Balance'));
 }
 
-export function pocketWatch(): Maker {
-  const m = new Maker('watch', 'Vintage pocket watch', 25);
+/** Slim bridges, and the dial on the side of the wheels. */
+function opens(m: Maker, plate?: string) {
+  m.chapter(
+    'Let the wheels be seen',
+    plate
+      ? 'Click an empty spot, so that the panel shows the whole design. "Open frame" there makes a slim arm of every bridge. The main plate is made solid again, as a calm ground behind the wheels.'
+      : 'Click an empty spot, so that the panel shows the whole design. "Open frame" there turns the plate into bars, and every bridge into a slim arm.',
+  );
+  m.heldBy('frame');
+  if (plate) m.set(plate, { 'Built as': 'plates', Material: 'nickel' });
+  m.chapter(
+    'The dial over the wheels',
+    'Most watches have the dial behind the plate, away from the wheels. Here it goes over them, so that you see both at once.',
+  );
+  m.face('over');
+}
+
+function cased(m: Maker, style: 'pocket' | 'wrist') {
+  m.chapter(
+    'The case',
+    style === 'pocket'
+      ? 'A ring of brass holds the movement and the dial. The bow at the top is for the chain.'
+      : 'A ring of brass holds the movement and the dial. Its four lugs take the strap.',
+  );
+  m.case(style);
+  m.chapter('Stand it up', '"On a base" puts a round slab and a single leg under the case.');
+  m.seat('base');
+}
+const named = (name: string, held: Held) => (held === 'frame' ? name : `${name} with plates`);
+
+export function pocketWatch(held: Held = 'frame'): Maker {
+  const open = held === 'frame';
+  const m = new Maker('watch', named('Vintage pocket watch', held), 25);
   m.chapter('The main plate', 'Everything stands on it. It is 38 mm across, for a watch in a pocket.');
-  m.round(19);
+  const plate = m.round(19);
   m.chapter(
     'The power',
     'A mainspring sits coiled inside a barrel. Its wheel has 80 teeth and turns a pinion of 10, so one turn of the barrel gives eight turns in the centre.',
@@ -51,19 +82,23 @@ export function pocketWatch(): Maker {
     'Balance height': 4.4,
   });
   bridges(m, barrel, [[0, 0], m.at(third), m.at(fourth)], last);
+  if (open) opens(m, plate);
   m.chapter(
     'Hands and dial',
     'The minute hand rides on the centre arbor, and the small seconds hand on the fourth one, at six.',
   );
   m.free();
   m.tool('hands', 0, 0);
+  if (open) m.set(m.dial(), { 'Built as': 'frame', Hours: 'roman' });
   m.free();
   m.tool('seconds', ...m.at(fourth));
+  if (open) cased(m, 'pocket');
   return m;
 }
 
-export function automaticWristwatch(): Maker {
-  const m = new Maker('watch', 'Automatic wristwatch', 25);
+export function automaticWristwatch(held: Held = 'frame'): Maker {
+  const open = held === 'frame';
+  const m = new Maker('watch', named('Automatic wristwatch', held), 25);
   m.chapter('The main plate', 'Everything stands on it. It is 38 mm across.');
   m.round(19);
   m.chapter(
@@ -109,20 +144,24 @@ export function automaticWristwatch(): Maker {
     'Balance radius': 4,
   });
   bridges(m, barrel, [[0, 0], m.at(third)], last);
+  if (open) opens(m);
   m.chapter(
     'Three hands and a rotor',
     'The hands go on the front. On the back a half disc swings with the arm of whoever wears the watch, and winds the spring.',
   );
   m.on('hands', hollow);
+  if (open) m.set(m.dial(), { 'Built as': 'frame' });
   m.on('seconds', inner);
   m.on('rotor', inner);
+  if (open) cased(m, 'wrist');
   return m;
 }
 
-export function pendulumClock(): Maker {
-  const m = new Maker('clock', 'Pendulum wall clock', 4);
+export function pendulumClock(held: Held = 'frame'): Maker {
+  const open = held === 'frame';
+  const m = new Maker('clock', named('Pendulum wall clock', held), 4);
   m.chapter('The back plate', 'A clock stands between two plates. This is the one behind the wheels.');
-  m.round(110, 'Back plate');
+  const back = m.round(110, 'Back plate');
   m.chapter(
     'The great wheel',
     'A weight will hang on it. It has 96 teeth and drives a pinion of 8, so it turns only twice a day.',
@@ -145,13 +184,27 @@ export function pendulumClock(): Maker {
   m.set(m.tool('escapement', ...m.at(last)), { 'Pendulum length': 248.4 });
   m.set(m.tool('weight', ...m.at(great)), { Mass: 0.7 });
   m.chapter('The front plate', 'It holds the other end of every arbor.');
-  m.round(110, 'Front plate');
+  const front = m.round(110, 'Front plate');
+  if (open) {
+    m.chapter(
+      'Let the wheels be seen',
+      'Click an empty spot, so that the panel shows the whole design. "Open frame" there turns both plates into bars, which hold the same arbors.',
+    );
+    m.heldBy('frame');
+    m.set(back, { Material: 'steel' });
+    m.set(front, { Material: 'steel', 'Width of the bars': 6 });
+  }
   m.chapter(
     'Hands and dial',
     'The minute hand goes round once an hour, and two pairs of wheels slow down the hour hand.',
   );
   m.free();
   m.tool('hands', 0, 0);
+  if (open) {
+    m.set(m.dial(), { 'Built as': 'frame' });
+    m.chapter('Stand it up', '"On a base" puts a board behind the clock, and a round slab under it.');
+    m.seat('base');
+  }
   return m;
 }
 

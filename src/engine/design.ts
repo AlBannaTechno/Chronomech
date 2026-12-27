@@ -102,7 +102,26 @@ export interface Design {
   hoursPerDay?: number;
   /** What it stands on when it stands up. Without one it has two plain legs. */
   base?: Base;
+  /**
+   * Watches only. Usually the dial and the hands lie behind the main plate, away from the wheels. `over` puts them
+   * over the wheels, so that both are seen from the front.
+   */
+  face?: 'over';
+  /** Watches only: what is around the movement. */
+  case?: Case;
 }
+
+/** A ring of metal that the movement and its dial sit in, with what a pocket or a wrist needs. */
+export interface Case {
+  name: string;
+  style: CaseStyle;
+  material: MaterialId;
+  /** Metal around the movement, mm. Left out, it follows from the size of the movement. */
+  wall?: number;
+}
+export type CaseStyle = 'pocket' | 'wrist';
+/** There is only one, as with the base. */
+export const CASE = 'case';
 
 /** A slab with legs up to the main plate. A size that is left out is as large as the design needs. */
 export interface Base {
@@ -113,6 +132,10 @@ export interface Base {
   depth?: number;
   /** Air between the slab and the lowest thing above it, mm. */
   air?: number;
+  /** A round slab. Its width is its diameter then. */
+  round?: boolean;
+  /** Clocks with a pendulum: a board behind the clock carries it instead of legs. */
+  board?: boolean;
 }
 /** There is only one, so it needs no id of its own. */
 export const BASE = 'base';
@@ -144,11 +167,15 @@ export interface Plate extends Point {
   walls?: boolean;
   /**
    * Built as an open frame: bars from one bearing to the next instead of a solid plate. The shape then says how
-   * far the bars may reach.
+   * far the bars may reach. An open bridge has slim arms, and an open dial is a ring.
    */
   open?: boolean;
-  /** Width of the bars of an open frame, mm. Left out, it is the usual one. */
+  /** Width of the bars of an open frame, or of the ring of an open dial, mm. Left out, it is the usual one. */
   arm?: number;
+  /** Hours of a dial. Left out, a watch has bars of metal and a clock has numerals. */
+  marks?: 'roman' | 'bars';
+  /** The points that a bridge had before it became a slim arm on a single foot, so that it can go back to them. */
+  solid?: Point[];
 }
 
 export type PlateShape =
@@ -437,6 +464,7 @@ export const sameSpot = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 /** Anything a person can select, by its id. */
 export function nameOf(design: Design, id: string): string {
   if (id === BASE && design.base) return design.base.name;
+  if (id === CASE && design.case) return design.case.name;
   const found = [...design.plates, ...design.arbors, ...design.parts, ...design.groups].find(
     (p) => p.id === id,
   );

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { updateBase } from '../src/engine/base';
 import { buildAs, opened, seatAs } from '../src/engine/build';
-import { updatePlate } from '../src/engine/compose';
-import { BASE, type Design } from '../src/engine/design';
+import { caseAs } from '../src/engine/case';
+import { faceAs, updatePlate } from '../src/engine/compose';
+import { BASE, CASE, type Design } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
 import { beatsOf, type Motion } from '../src/state/beats';
 import {
@@ -86,6 +87,25 @@ describe('a design of your own', () => {
       ['Open frame', 'On a base', 'Plates', 'Lying flat'].map((label) => [{ to: 'button', label }]),
     );
     expect(beats.map((b) => b.chosen)).toEqual([null, null, null, null]);
+  });
+
+  it('presses the same buttons for the dial and the case of a watch', () => {
+    const { design } = example('watch');
+    const over = faceAs(design, 'over');
+    const pocket = caseAs(over, 'pocket');
+    const wrist = caseAs(pocket, 'wrist');
+    const dial = over.plates.find((p) => p.role === 'dial')?.id as string;
+    const ring = opened(wrist, dial, true);
+    const roman = updatePlate(ring, dial, { marks: 'roman' });
+    const bare = caseAs(roman, 'none');
+    expect(beatsOf([design, over, pocket, wrist, ring, roman, bare]).flatMap((b) => b.motions)).toEqual([
+      { to: 'button', label: 'Over the wheels' },
+      { to: 'button', label: 'Pocket watch' },
+      { to: 'field', id: CASE, label: 'Made for', value: 'the wrist' },
+      { to: 'field', id: dial, label: 'Built as', value: 'open ring' },
+      { to: 'field', id: dial, label: 'Hours', value: 'numerals' },
+      { to: 'button', label: 'No case' },
+    ]);
   });
 
   it('types into the line that was changed', () => {

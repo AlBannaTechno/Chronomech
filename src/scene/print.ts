@@ -1,5 +1,6 @@
 import { ShapeUtils, Vector2 } from 'three/webgpu';
-import { standOf } from '../engine/base';
+import { boardOutline, standOf } from '../engine/base';
+import { caseOf, hasCrown, shapesOf } from '../engine/case';
 import { lyingSpan, pillarsOf } from '../engine/compose';
 import {
   type Design,
@@ -14,7 +15,7 @@ import { boreOf } from '../engine/face';
 import { bodyOf, coneOf } from '../engine/files/body';
 import { holesOf, planetPin, planetsOf } from '../engine/files/plan';
 import { bodiesOf, isBought } from '../engine/files/shape';
-import { type Staff, staffsOf } from '../engine/frame';
+import { mainPlate, type Staff, staffsOf } from '../engine/frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE, type Vec2 } from '../engine/gear';
 import { wallsOf } from '../engine/housing';
 import { innerTrains } from '../engine/inner';
@@ -263,20 +264,47 @@ export function designSolid(design: Design, train: Train): Solid {
     all.add(new Solid().prism(circle(p.r, 48), [], p.from, p.to), ([x, y, z]) => [x + p.x, y + p.y, z]);
   const stand = standOf(design);
   if (stand) {
-    const { left, right, bottom, top, back, front, legs, leg, foot, z: deep } = stand;
+    const { base, left, right, bottom, top, back, front, legs, leg, foot, z: deep, board } = stand;
     const slab: Vec2[] = [
       [left, bottom],
       [right, bottom],
       [right, top],
       [left, top],
     ];
-    all.prism(slab, [], back, front);
+    if (base.round)
+      all.add(new Solid().prism(circle((right - left) / 2, STEPS), [], bottom, top), ([x, y, z]) => [
+        (left + right) / 2 + x,
+        z,
+        (back + front) / 2 - y,
+      ]);
+    else all.prism(slab, [], back, front);
+    if (board) {
+      all.prism(boardOutline(board, top), [], board.back, board.front);
+      const to = mainPlate(design)?.z ?? 0;
+      for (const p of board.posts)
+        all.add(new Solid().prism(circle(board.post, 48), [], board.front, to), ([x, y, z]) => [
+          x + p.x,
+          y + p.y,
+          z,
+        ]);
+    }
     for (const l of legs)
       for (const [r, high] of [
         [leg, l.y - top],
         [foot.radius, foot.height],
       ] as const)
         all.add(new Solid().prism(circle(r, 48), [], 0, high), ([x, y, z]) => [l.x + x, top + z, deep - y]);
+  }
+  const shell = caseOf(design);
+  if (shell) {
+    const { low, high, middle } = shell;
+    // The strap is of leather, so it is left out. What sits on the ring is a third as thick.
+    for (const { loops } of shapesOf(shell, hasCrown(design)).filter((s) => s.what === 'metal')) {
+      const [edge = [], ...holes] = loops;
+      const ring = holes.length > 0 && edge.length > 64;
+      const half = ((high - low) / 2) * (ring ? 1 : 1 / 3);
+      all.prism(edge, holes, middle - half, middle + half);
+    }
   }
   const walls = wallsOf(design);
   if (walls) {

@@ -1,9 +1,10 @@
 import { memo } from 'react';
-import type { Stand } from '../engine/base';
+import { boardOutline, type Stand } from '../engine/base';
+import { type Shell, shapesOf } from '../engine/case';
 import { lyingSpan, pillarsOf } from '../engine/compose';
 import { type Arbor, bodyOf, type Design, type Part, type Plate } from '../engine/design';
 import type { Vec2 } from '../engine/gear';
-import { hoopsOf, isOpen, outlineOf } from '../engine/openframe';
+import { armOf, hoopsOf, isOpen, outlineOf } from '../engine/openframe';
 import { plateOutline, plateReach } from '../engine/outline';
 import { crankPose } from '../engine/parts/steam';
 import { type Simulation, simulation } from '../state/simulation';
@@ -29,6 +30,8 @@ export const PlateInk = memo(function PlateInk({
     ? outlineOf(design, plate)
     : { outer: plateOutline(plate), holes: [] };
   const open = isOpen(plate);
+  // How far the marks of a dial go in from its edge. On a ring they stay on the ring.
+  const deep = design && open ? armOf(design, plate) * 0.8 : r * 0.16;
   // Marks that would run over an opening are left out.
   const cut = (x: number, y: number) =>
     windows.some((w) => {
@@ -42,18 +45,18 @@ export const PlateInk = memo(function PlateInk({
         fill={plate.role === 'dial' ? '#f4ede1' : FILL[plate.material]}
         fillRule="evenodd"
       />
-      {design && open && <Posts design={design} plate={plate} />}
+      {design && open && plate.role !== 'dial' && <Posts design={design} plate={plate} />}
       {inner && <path d={path(inner)} fill="none" />}
       {plate.role === 'dial' &&
         Array.from({ length: 60 }, (_, i) => {
           const a = (i / 60) * 2 * Math.PI;
-          const from = r * (i % 5 === 0 ? 0.84 : 0.93);
+          const from = r - deep * (i % 5 === 0 ? 1 : 0.44);
           const [c, s] = [Math.cos(a), Math.sin(a)];
           if (cut(from * c, from * s)) return null;
           return (
             <line
               key={i}
-              {...{ x1: from * c, y1: from * s, x2: r * 0.96 * c, y2: r * 0.96 * s }}
+              {...{ x1: from * c, y1: from * s, x2: (r - deep / 4) * c, y2: (r - deep / 4) * s }}
               strokeWidth={i % 5 === 0 ? 2 : 1}
             />
           );
@@ -77,9 +80,10 @@ function Posts({ design, plate }: { design: Design; plate: Plate }) {
 
 /** The base of a design that stands: its legs with their feet, and the slab. */
 export const BaseInk = memo(function BaseInk({ stand }: { stand: Stand }) {
-  const { base, left, right, bottom, top, legs, leg, foot } = stand;
+  const { base, left, right, bottom, top, legs, leg, foot, board } = stand;
   return (
     <>
+      {board && <path d={path(boardOutline(board, top))} fill="#b89a80" />}
       {legs.map((l) => (
         <g key={l.x} fill={FILL.steel}>
           <rect x={l.x - leg} y={top + foot.height} width={leg * 2} height={l.y - top - foot.height} />
@@ -89,6 +93,18 @@ export const BaseInk = memo(function BaseInk({ stand }: { stand: Stand }) {
       <rect x={left} y={bottom} width={right - left} height={top - bottom} fill={FILL[base.material]} />
     </>
   );
+});
+
+/** The case of a watch with all that is on it. */
+export const CaseInk = memo(function CaseInk({ shell, crowned }: { shell: Shell; crowned: boolean }) {
+  return shapesOf(shell, crowned).map(({ what, loops }, i) => (
+    <path
+      key={i}
+      d={path(...loops)}
+      fill={what === 'strap' ? '#a08573' : FILL[shell.case.material]}
+      fillRule="evenodd"
+    />
+  ));
 });
 
 /** An arbor that lies flat, or something on it. */

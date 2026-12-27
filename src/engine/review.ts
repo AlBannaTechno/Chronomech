@@ -1,4 +1,5 @@
 import { tips } from './build';
+import { caseOf, outOfCase } from './case';
 import { meet, outOfLine, platesMeet } from './compose';
 import { tolerance } from './contact';
 import {
@@ -19,7 +20,7 @@ import { cover, mainPlate, overlap, type Staff, solidPlates, staffsOf, top } fro
 import { minTeethWithoutUndercut, PINION, rootRadius } from './gear';
 import { wallClashes } from './housing';
 import { allDiscs } from './inner';
-import { postClashes } from './openframe';
+import { dialFeet, isOpen, postClashes } from './openframe';
 import { plateDistance, plateReach } from './outline';
 import { inLineWithIt, specOf } from './parts';
 import { sameLine } from './parts/place';
@@ -345,6 +346,8 @@ function clashes(design: Design, train: Train, say: Say) {
     );
   for (const { id, plateId } of postClashes(design))
     say('error', `A post of ${name(plateId)} runs into ${name(id)}. Make the frame larger.`, id, plateId);
+  for (const id of outOfCase(design))
+    say('warning', `${name(id)} reaches out of the case. Make the main plate larger, or move it in.`, id);
   dials(design, say);
   for (const e of design.parts) {
     const home = design.arbors.find((a) => a.id === e.arborId);
@@ -372,6 +375,22 @@ function dials(design: Design, say: Say) {
     for (const p of plates)
       if (overlap({ low: dial.z, high: top(dial) }, { low: p.z, high: top(p) }) > 1e-6 && platesMeet(dial, p))
         say('error', `${dial.name} and ${p.name} are in the same place.`, dial.id, p.id);
+  if (dial && isOpen(dial)) {
+    if (plates.length > 0 && caseOf(design)?.holds !== dial.id && dialFeet(design).length < 2)
+      say(
+        'warning',
+        `Nothing holds the ring of ${dial.name}. Put a case around it, or make the plate behind it larger.`,
+        dial.id,
+      );
+    for (const p of design.parts)
+      if (specOf(p).windows)
+        say(
+          'warning',
+          `${p.name} is read through a window in the dial, and an open ring has none. Close the dial again.`,
+          p.id,
+          dial.id,
+        );
+  }
   for (const h of hands) {
     const home = design.arbors.find((a) => a.id === h.arborId);
     if (!home || h.kind !== 'hand') continue;

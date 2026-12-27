@@ -1,4 +1,5 @@
-import { type Arbor, BASE, type Design, MATERIALS, type Part, type Plate } from './design';
+import { BUILT, FACES } from './build';
+import { type Arbor, BASE, CASE, type Design, MATERIALS, type Part, type Plate } from './design';
 
 /** One step in the history of a design, in words. */
 export interface Change {
@@ -17,7 +18,8 @@ const NAMED: Record<string, string> = {
   ...{ material: 'material', spokes: 'spokes', beat: 'beat', planets: 'planets', stroke: 'stroke' },
   ...{ hour: 'hour', minute: 'minute', year: 'year', month: 'month', day: 'day', counts: 'counting' },
   ...{ quarters: 'quarters', rings: 'ringing' },
-  ...{ arm: 'width of the bars', depth: 'depth', air: 'air under it' },
+  ...{ arm: 'width of the bars', depth: 'depth', air: 'air under it', marks: 'hours', wall: 'thickness' },
+  ...{ style: 'style', round: 'shape', board: 'support' },
 };
 /** What follows from another change more often than not. */
 const FOLLOWS = ['mateTeeth', 'profile', 'helix', 'facing', 'balanceAt', 'mass'];
@@ -60,10 +62,14 @@ export function changeBetween(before: Design, after: Design): Change {
   const plates = compare<Plate>(before.plates, after.plates);
   const groups = compare(before.groups, after.groups);
   const once = (text: string): Change => ({ text, key: '' });
-  const bases =
-    before.base && after.base && !same(before.base, after.base)
-      ? [{ was: { ...before.base, id: BASE }, now: { ...after.base, id: BASE } }]
-      : [];
+  // The wheels between the hands are made anew when their dial goes to the other side.
+  if (before.face !== after.face) return once(`Put the dial ${FACES[after.face ?? 'behind'].toLowerCase()}`);
+  const bases = [
+    { id: BASE, was: before.base, now: after.base },
+    { id: CASE, was: before.case, now: after.case },
+  ].flatMap(({ id, was, now }) =>
+    was && now && !same(was, now) ? [{ was: { ...was, id }, now: { ...now, id } }] : [],
+  );
 
   // An arbor that comes or goes with a part is not worth a word.
   const added = [...plates.added, ...parts.added];
@@ -86,10 +92,13 @@ export function changeBetween(before: Design, after: Design): Change {
   if (seat) return once(seat);
   const built = plates.changed.filter((c) => (c.was.open ?? false) !== (c.now.open ?? false));
   if (built[0]) {
-    const own = after.plates.filter((p) => p.role === 'plate');
-    const what = built[0].now.open ? 'an open frame' : own.length > 1 ? 'solid plates' : 'a solid plate';
-    if (built.length === own.length) return once(`Built it with ${what}`);
-    return once(`Made ${built[0].now.name} ${built[0].now.open ? 'an open frame' : 'a solid plate'}`);
+    const [{ now }] = built as [(typeof built)[number]];
+    const own = after.plates.filter((p) => p.role !== 'dial');
+    const what = now.open ? 'an open frame' : own.length > 1 ? 'solid plates' : 'a solid plate';
+    if (now.role === 'plate' && built.length === own.length) return once(`Built it with ${what}`);
+    if (built.length > 1) return once(now.open ? 'Opened the frame' : 'Made the frame solid');
+    const as = BUILT[now.role][now.open ? 'frame' : 'plates'].toLowerCase();
+    return once(`Made ${now.name} ${as.endsWith('arms') ? 'of' : /^[aeiou]/.test(as) ? 'an' : 'a'} ${as}`);
   }
 
   const renamed = [...bases, ...parts.changed, ...arbors.changed, ...plates.changed, ...groups.changed].find(
@@ -145,6 +154,8 @@ export function changeBetween(before: Design, after: Design): Change {
 
 /** How a design sits on the table, when that is what has changed. */
 function seated(before: Design, after: Design): string | null {
+  if (after.case && !before.case) return 'Put a case around it';
+  if (before.case && !after.case) return 'Took the case away';
   if (after.base && !before.base) return 'Put it on a base';
   if (before.pose !== after.pose) return after.pose === 'flat' ? 'Laid it flat' : 'Stood it up';
   return before.base && !after.base ? 'Took the base away' : null;

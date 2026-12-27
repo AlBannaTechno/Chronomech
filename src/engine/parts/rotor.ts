@@ -1,5 +1,5 @@
-import { addPart, heightOutside, outside } from '../compose';
-import { arborOf, type Design, find, KITS } from '../design';
+import { addPart, behind, heightOutside, outside } from '../compose';
+import { type Arbor, arborOf, type Design, find, KITS } from '../design';
 import { mainPlate } from '../frame';
 import type { Vec2 } from '../gear';
 import { innerOf } from '../inner';
@@ -36,12 +36,15 @@ export const rotor: SpecOf<'rotor'> = {
     const [radius, width] = [tidy(Math.max(size * 0.94, KITS[design.kind].arbor * 4)), 0.7];
     const made = addPart(base, 'Rotor', arborId, {
       ...{ kind: 'rotor', radius, width, worn: true, perDay: 650 },
-      at: outside(base, arbor, radius, width / 2),
+      at: seatFor(base, arbor, radius, width / 2),
     });
     return { ...made, design: roomBelow(made.design, made.id) };
   },
   settle: (p, design) => {
-    const at = heightOutside(p, design);
+    const free = heightOutside(p, design);
+    if (free === p.at) return p;
+    const at =
+      design.face === 'over' ? seatFor(design, arborOf(design, p.arborId), p.radius, p.width / 2) : free;
     if (at === p.at) return p;
     const moved = { ...design, parts: design.parts.map((q) => (q.id === p.id ? { ...p, at } : q)) };
     return (roomBelow(moved, p.id).parts.find((q) => q.id === p.id) as RotorPart | undefined) ?? p;
@@ -109,10 +112,14 @@ export const rotor: SpecOf<'rotor'> = {
   },
 };
 
-/** Lifts a rotor until the wheels that it turns fit below it. The same design, when no height would do. */
+/** On the back: over the bridges, or behind the main plate when the dial lies over the wheels. */
+const seatFor = (design: Design, arbor: Arbor, radius: number, half: number) =>
+  design.face === 'over' ? behind(design, arbor, radius, half) : outside(design, arbor, radius, half);
+
+/** Moves a rotor outwards until the wheels that it turns fit between. The same design, when no height would do. */
 function roomBelow(design: Design, id: string): Design {
   if (!find(design, 'spring')) return design;
-  const by = KITS[design.kind].gap;
+  const by = KITS[design.kind].gap * (design.face === 'over' ? -1 : 1);
   for (let i = 0; i < 10; i++) {
     const next: Design =
       i === 0

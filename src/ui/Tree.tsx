@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BASE, type Design, partsOn } from '../engine/design';
+import { BASE, CASE, type Design, partsOn } from '../engine/design';
 import { analyse } from '../state/analysis';
 import { usePanels } from '../state/panels';
 import { useStore } from '../state/store';
@@ -34,13 +34,14 @@ export function Tree() {
 /** Everything on the drawing by name: the frame, the arbors with what they carry, and the groups. */
 function Parts() {
   const { design } = useStore();
-  const { plates, arbors, groups, base } = design;
+  const { plates, arbors, groups, base, case: around } = design;
   return (
     <>
       <Part title="Frame" empty="No plates yet">
         {plates.map((p) => (
           <Row key={p.id} design={design} id={p.id} name={p.name} note={`${p.thickness} mm`} />
         ))}
+        {around && [<Row key={CASE} design={design} id={CASE} name={around.name} />]}
         {base && [<Row key={BASE} design={design} id={BASE} name={base.name} />]}
       </Part>
       <Part title="Arbors and gears" empty="No arbors yet">

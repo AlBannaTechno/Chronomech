@@ -1,9 +1,11 @@
-import { HELD, heldBy, isOfDesign, SEATS, seatOf } from '../engine/build';
+import { BUILT, FACES, HELD, heldBy, isOfDesign, SEATS, seatOf } from '../engine/build';
+import { CASES } from '../engine/case';
 import { type Change, changeBetween } from '../engine/changes';
 import { type GearSettings, gearSettings } from '../engine/compose';
 import {
   arborOf,
   BASE,
+  CASE,
   type Design,
   GEAR_TYPES,
   type GearType,
@@ -64,6 +66,7 @@ export function changeOf(before: Design, after: Design): Change {
 type Item = { id: string; name: string };
 const itemsOf = (d: Design): Item[] => [
   ...(d.base ? [{ ...d.base, id: BASE }] : []),
+  ...(d.case ? [{ ...d.case, id: CASE }] : []),
   ...[...d.parts, ...d.plates, ...d.arbors, ...d.groups],
 ];
 
@@ -185,6 +188,7 @@ function changed(before: Design, after: Design): Item[] {
 /** What somebody will have done, where only the versions before and after it are known. */
 function guess(before: Design, after: Design): Act[] {
   const { fresh } = leadOf(before, after);
+  if (before.face !== after.face) return [{ do: 'press', label: FACES[after.face ?? 'behind'] }];
   const part = after.parts.find((p) => fresh.includes(p.id));
   if (part) {
     const { x, y } = arborOf(after, part.arborId);
@@ -210,13 +214,15 @@ function guess(before: Design, after: Design): Act[] {
   const arbor = after.arbors.find((a) => fresh.includes(a.id));
   if (arbor) return [{ do: 'click', tool: 'arbor', at: arbor, selected: undefined }];
   // Buttons of the panel for the whole design, or a line in that of one plate.
+  if (before.case?.style !== after.case?.style && !(before.case && after.case))
+    return [{ do: 'press', label: CASES[after.case?.style ?? 'none'] }];
   if (seatOf(before) !== seatOf(after)) return [{ do: 'press', label: SEATS[seatOf(after)] }];
   const other = after.plates.filter((p) => {
     const was = before.plates.find((b) => b.id === p.id);
     return was && isOpen(was) !== isOpen(p);
   });
   const held = heldBy(after);
-  if (other[0] && held && (other.length > 1 || after.plates.filter((p) => p.role === 'plate').length === 1))
+  if (other[0] && held && (other.length > 1 || (other[0].role === 'plate' && after.plates.length === 1)))
     return [{ do: 'press', label: HELD[held] }];
   const named = itemsOf(after).find((i) => {
     const was = itemsOf(before).find((b) => b.id === i.id);
@@ -262,7 +268,14 @@ function sayValue(design: Design, { id, label, value }: Extract<Act, { do: 'type
         ? 'a fixed post'
         : 'two plates';
   }
-  if (label === 'Built as') return value === 'frame' ? 'open frame' : 'solid plate';
+  if (label === 'Built as') {
+    const { role } = design.plates.find((p) => p.id === id) ?? { role: 'plate' };
+    return lower(BUILT[role][value === 'frame' ? 'frame' : 'plates']);
+  }
+  if (label === 'Hours') return value === 'roman' ? 'numerals' : 'bars';
+  if (label === 'Slab') return value === 'round' ? 'round' : 'with corners';
+  if (label === 'Carried by') return value === 'board' ? 'a board behind it' : 'legs';
+  if (label === 'Made for') return value === 'wrist' ? 'the wrist' : 'the pocket';
   if (label === 'Stands') return value === 'lying' ? 'lying flat' : 'upright';
   if (typeof value === 'string')
     return value in MATERIALS ? MATERIALS[value as keyof typeof MATERIALS].name : value;

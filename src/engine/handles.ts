@@ -1,8 +1,10 @@
 import { standOf, updateBase } from './base';
+import { caseOf, updateCase } from './case';
 import { meshPlaces, spanOf, stretchTo, updateArbor, updatePart, updatePlate } from './compose';
 import {
   type Arbor,
   BASE,
+  CASE,
   type Design,
   type GearPart,
   halfHeight,
@@ -15,6 +17,7 @@ import {
   wormRadius,
 } from './design';
 import { top } from './frame';
+import { armOf, isOpen } from './openframe';
 import { fillIn, linksOf, specOf } from './parts';
 import type { Field } from './parts/types';
 import { add, along, axisOf, type Vec3 } from './space';
@@ -65,6 +68,7 @@ const flip = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]];
 /** All handles of a plate, an arbor or a part. None when it is locked, or when it is a group. */
 export function handlesOf(design: Design, id: string): Handle[] {
   if (id === BASE) return design.locked.includes(id) ? [] : ofBase(design);
+  if (id === CASE) return design.locked.includes(id) ? [] : ofCase(design);
   const part = design.parts.find((p) => p.id === id);
   if ([id, part?.arborId ?? id].some((i) => design.locked.includes(i))) return [];
   const plate = design.plates.find((p) => p.id === id);
@@ -210,6 +214,17 @@ function ofPlate(design: Design, plate: Plate): Handle[] {
       ],
     });
   }
+  if (plate.role === 'dial' && shape.type === 'round' && isOpen(plate)) {
+    const [r, arm] = [shape.radius, armOf(design, plate)];
+    const widen = (to: number) => updatePlate(design, plate.id, { arm: neat(within(to, least, r - least)) });
+    const way: Vec3 = [-Math.SQRT1_2, Math.SQRT1_2, 0];
+    list.push({
+      ...{ key: 'ring', what: 'end', label: 'Make the ring wider' },
+      spots: [{ at: add([x, y, level], way, r - arm), way: flip(way) }],
+      pull: (by, step) => widen(steps(arm + by, step / 2)),
+      numbers: [{ label: 'Width of the ring', value: neat(arm), ...long, max: r - least, to: widen }],
+    });
+  }
   const thick = (t: number) => updatePlate(design, plate.id, { thickness: neat(Math.max(kit.step, t)) });
   const [w, h] =
     shape.type === 'round'
@@ -251,15 +266,44 @@ function ofBase(design: Design): Handle[] {
     numbers: [{ label, value: neat(value), ...long, min: least, to: to(key, least) }],
   });
   return [
-    size('width', 'Width', right - left, [right, y, z], [1, 0, 0]),
-    size('depth', 'Depth', front - back, [x, y, front], [0, 0, 1]),
+    size('width', base.round ? 'Diameter' : 'Width', right - left, [right, y, z], [1, 0, 0]),
+    ...(base.round ? [] : [size('depth', 'Depth', front - back, [x, y, front], [0, 0, 1])]),
     {
-      ...{ key: 'air', what: 'end', label: 'Longer or shorter legs' },
+      ...{
+        key: 'air',
+        what: 'end',
+        label: stand.board ? 'Higher or lower over the slab' : 'Longer or shorter legs',
+      },
       spots: [{ at: [x, bottom, z], way: [0, -1, 0] }],
       pull: (by, step) => to('air', 0)(air + steps(by, step)),
       numbers: [
         { label: 'Gap to the machine', value: neat(air), ...long, min: 0, to: to('air', 0) },
         { label: 'Thickness', value: base.thickness, ...long, min: least, to: to('thickness', least) },
+      ],
+    },
+  ];
+}
+
+// ---------------------------------------------------------------- the case
+
+function ofCase(design: Design): Handle[] {
+  const shell = caseOf(design);
+  if (!shell) return [];
+  const kit = KITS[design.kind];
+  const { x, y, middle, inner, outer } = shell;
+  const least = kit.step * 5;
+  const to = (wall: number) => updateCase(design, { wall: neat(Math.max(least, wall)) });
+  const way: Vec3 = [-Math.SQRT1_2, Math.SQRT1_2, 0];
+  return [
+    {
+      ...{ key: 'wall', what: 'rim', label: 'Make the case thicker' },
+      spots: [way, flip(way)].map((w) => ({ at: add([x, y, middle], w, outer), way: w })),
+      pull: (by, step) => to(steps(outer - inner + by, step / 2)),
+      numbers: [
+        {
+          ...{ label: 'Thickness', value: neat(outer - inner), unit: 'mm' },
+          ...{ step: kit.grid / 5, min: least, to },
+        },
       ],
     },
   ];

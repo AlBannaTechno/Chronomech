@@ -103,22 +103,28 @@ export const EXAMPLES: Example[] = [
   example('packing', 'One shaft steps a table, pushes and stamps', packingPress, machines.packingPress),
   example('robot', 'A cup that flexes, and discs that roll on pins', robotJoint, sky.robotJoint),
   example('planetarium', 'Six planets and the Moon, at their true speeds', planetarium, sky.planetarium),
-  example('first-pocket', 'Small seconds at six, behind a gold case', pocketWatch, firsts.pocketWatch, {
-    id: 'pocket',
-    name: 'Vintage pocket watch',
-  }),
+  example(
+    'first-pocket',
+    'Small seconds at six, and an open dial in a brass case',
+    () => pocketWatch(),
+    () => firsts.pocketWatch(),
+    {
+      id: 'pocket',
+      name: 'Vintage pocket watch',
+    },
+  ),
   example(
     'first-wrist',
     'Seconds from the middle, and a rotor that winds it',
-    automaticWristwatch,
-    firsts.automaticWristwatch,
+    () => automaticWristwatch(),
+    () => firsts.automaticWristwatch(),
     { id: 'wrist', name: 'Automatic wristwatch' },
   ),
   example(
     'first-wall',
     'A falling weight and a pendulum that ticks twice a second',
-    pendulumClock,
-    firsts.pendulumClock,
+    () => pendulumClock(),
+    () => firsts.pendulumClock(),
     { id: 'wall', name: 'Pendulum wall clock' },
   ),
   example(
@@ -134,6 +140,24 @@ export const EXAMPLES: Example[] = [
     planetaryGearhead,
     firsts.planetaryGearhead,
     { id: 'planetary', name: 'Planetary gearhead' },
+  ),
+  example(
+    'pocket-plates',
+    'The same watch with a closed dial behind its plate',
+    () => pocketWatch('plates'),
+    () => firsts.pocketWatch('plates'),
+  ),
+  example(
+    'wrist-plates',
+    'The same watch with its rotor over the bridges',
+    () => automaticWristwatch('plates'),
+    () => firsts.automaticWristwatch('plates'),
+  ),
+  example(
+    'wall-plates',
+    'The same clock between two solid plates, with a closed dial',
+    () => pendulumClock('plates'),
+    () => firsts.pendulumClock('plates'),
   ),
   example(
     'reduction-plates',

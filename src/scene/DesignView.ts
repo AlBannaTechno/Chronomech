@@ -12,12 +12,14 @@ import {
   type Raycaster,
   Vector3,
 } from 'three/webgpu';
-import { standOf, wholeBounds, wholeRange } from '../engine/base';
+import { type Board, boardOutline, standOf, wholeBounds, wholeRange } from '../engine/base';
+import { caseOf, hasCrown } from '../engine/case';
 import { lyingSpan, pillarsOf, seatUnder } from '../engine/compose';
 import {
   type Arbor,
   arborOf,
   BASE,
+  CASE,
   type Design,
   type HandPart,
   halfHeight,
@@ -32,7 +34,7 @@ import { blocksOf, floorOf, mainPlate, rangeOf, type Staff, top } from '../engin
 import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
 import { innerOf } from '../engine/inner';
-import { hoopsOf, isOpen, outlineOf } from '../engine/openframe';
+import { hoopsOf, isOpen, marksOf, openingOf, outlineOf } from '../engine/openframe';
 import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { linksOf, specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
@@ -42,6 +44,7 @@ import { axisOf, type Vec3 } from '../engine/space';
 import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
 import type { Cover } from '../state/store';
+import { buildCaseInto } from './case';
 import { hourMarks, hourRing } from './dial';
 import { toneOf } from './gears';
 import { bearing, rod, screwHead, socketHead } from './hardware';
@@ -64,6 +67,8 @@ const moved = (points: Vec2[], { x, y }: Point): Vec2[] => points.map(([px, py])
 
 /** Frames and everything else that does not turn, when colours stand for speed or torque. */
 const CLAY = '#cdc1b1';
+/** Dark wood behind a clock. */
+const BOARD = '#8f7a68';
 
 /** Something whose height follows the levels as they come apart. */
 interface Lifted {
@@ -135,7 +140,7 @@ export class DesignView {
   private readonly guests = new Group();
   private readonly stand = new Group();
   /** Plates, and the walls of a housing. What covers the wheels can be made clear or taken away. */
-  private plates: { plate: Plate; piece: Piece; covers: boolean }[] = [];
+  private plates: { plate: { id: string }; piece: Piece; covers: boolean }[] = [];
   private walls: Walls | null;
   /** Real millimetres to the size it is built at. */
   private readonly k: number;
@@ -171,6 +176,7 @@ export class DesignView {
     for (const plate of design.plates) this.make(plate.id, () => this.buildPlate(plate));
     this.remakeWalls();
     this.remakeBase();
+    this.remakeCase();
     for (const arbor of design.arbors) {
       this.buildHolder(arbor);
       this.make(arbor.id, () => this.buildArbor(arbor));
@@ -213,7 +219,9 @@ export class DesignView {
     } else {
       this.root.rotation.x = -Math.PI / 2;
       const base = mainPlate(design);
-      const under = base ? (flipped ? -top(base) : base.z) * this.k - deep : 0;
+      // A watch in its case lies on that.
+      const cased = caseOf(design) !== null;
+      const under = base && !cased ? (flipped ? -top(base) : base.z) * this.k - deep : 0;
       const gap = under > 0.5 ? 6 / s / 100 : 0;
       this.root.position.y = FLOOR_Y + (gap - deep) * s;
       if (base && gap > 0) this.buildFoot(base, deep - gap, deep + under, flipped, box);
@@ -278,16 +286,18 @@ export class DesignView {
       const radius = plateReach(plate) * k;
       const faces = this.design.parts.find((p): p is HandPart => p.kind === 'hand')?.faces ?? 'up';
       const windows = windowsOf(this.design, plate).map((w) => w.map(([x, y]): Vec2 => [x * k, y * k]));
-      const holes = [circle(radius * 0.05, 48), ...windows];
+      const opening = openingOf(this.design, plate) * k;
+      const holes = opening > 0 ? body.holes.map(big) : [circle(radius * 0.05, 48), ...windows];
       piece.add(extrude(outline, holes, 0, thick, edge), '#ece3d4', 0.55, 0);
       const side = faces === 'down' ? -1 : 1;
       const read = windows.map((w) => w.map(([x, y]): Vec2 => [side * x, y]));
-      const ring = hourRing(radius * 0.05, radius * 0.985, this.design.kind === 'watch', read);
+      const bars = marksOf(this.design, plate) === 'bars';
+      const ring = hourRing(opening > 0 ? opening * 1.012 : radius * 0.05, radius * 0.985, bars, read);
       if (faces === 'down') ring.rotation.y = Math.PI;
       ring.receiveShadow = true;
       ring.position.z = faces === 'down' ? -0.1 : thick + 0.1;
       piece.group.add(ring);
-      if (this.design.kind === 'watch') {
+      if (bars) {
         const small = this.design.parts.flatMap((p) => {
           const arbor = this.design.arbors.find((a) => a.id === p.arborId);
           const scales = arbor
@@ -308,7 +318,7 @@ export class DesignView {
         const taken = ([x, y]: Vec2) =>
           small.some((s) => Math.hypot(s.x - x, s.y - y) < s.r) ||
           read.some((loop) => loop.some(([u, v]) => Math.hypot(u - x, v - y) < radius * 0.13));
-        const marks = piece.add(hourMarks(radius * 0.985, taken), STEEL, 0.3);
+        const marks = piece.add(hourMarks(radius * 0.985, taken, opening), STEEL, 0.3);
         if (faces === 'down') marks.rotation.y = Math.PI;
         marks.position.z = ring.position.z;
       }
@@ -329,7 +339,9 @@ export class DesignView {
           piece.add(body, hex, roughness, metalness).position.set(at.x, at.y, 0);
       }
       const own = [...body.holes.map(big), ...holes.map((h) => moved(circle(h.r, 48), h))];
-      const finish = !small ? 'plain' : plate.role === 'bridge' ? 'striped' : 'grained';
+      // Behind the wheels of a watch that shows them, the plate is finished as finely as its bridges.
+      const shown = plate.role === 'bridge' || this.design.face === 'over';
+      const finish = !small ? 'plain' : shown ? 'striped' : 'grained';
       piece.add(
         extrude(outline, own, 0, thick, edge),
         hex,
@@ -391,6 +403,7 @@ export class DesignView {
     const piece = this.piece(BASE);
     const [hex, roughness, metalness] = toneOf(base.material);
     const wood = base.material === 'oak';
+    const tone = [wood ? PALE_OAK : hex, wood ? 0.8 : roughness + 0.2, wood ? 0 : metalness * 0.6] as const;
     const [w, h] = [((stand.right - stand.left) / 2) * k, (stand.top - stand.bottom) * k];
     // The edges run round when one looks at it from the front.
     const r = Math.min(h * 0.3, w * 0.1);
@@ -409,10 +422,12 @@ export class DesignView {
       }),
     );
     const slab = piece.add(
-      extrude(face, [], -0.5, 0.5, 0),
-      wood ? PALE_OAK : hex,
-      wood ? 0.8 : roughness + 0.2,
-      wood ? 0 : metalness * 0.6,
+      base.round
+        ? extrude(circle(w, 160), [], 0, h, h * 0.2)
+            .rotateX(-Math.PI / 2)
+            .scale(1, 1, 0.5 / w)
+        : extrude(face, [], -0.5, 0.5, 0),
+      ...tone,
     );
     slab.position.set(((stand.left + stand.right) / 2) * k, stand.bottom * k, 0);
     this.ticks.push(() => {
@@ -431,7 +446,56 @@ export class DesignView {
     }
     piece.group.add(feet);
     this.lift(feet, z);
+    if (stand.board) this.buildBoard(piece, stand.board, stand.top);
     this.model.add(piece.group);
+  }
+
+  /** A board that carries a clock from behind, on a foot of its own, with posts to the main plate. */
+  private buildBoard(piece: Piece, board: Board, floor: number) {
+    const { k } = this;
+    const [left, right, low] = [board.left * k, board.right * k, floor * k];
+    const outline = boardOutline(board, floor).map(([x, y]): Vec2 => [x * k, y * k]);
+    const wood = new Group();
+    const thick = (board.front - board.back) * k;
+    piece.add(extrude(outline, [], -thick, 0, thick * 0.25), BOARD, 0.75, 0, wood);
+    const foot = new BoxGeometry((right - left) * 0.85, thick * 0.9, thick * 5);
+    piece.add(foot, BOARD, 0.75, 0, wood).position.set((left + right) / 2, low + thick * 0.45, thick * 1.2);
+    piece.group.add(wood);
+    this.lift(wood, board.front);
+    const plate = mainPlate(this.design);
+    for (const p of board.posts) {
+      const post = piece.add(rod(board.post * k, 0, 1, 40), STEEL, 0.5, 0.6);
+      post.position.set(p.x * k, p.y * k, 0);
+      this.ticks.push(() => {
+        const [a, b] = [this.height(board.front), this.height(plate?.z ?? 0)];
+        post.position.z = a;
+        post.scale.z = b - a;
+      });
+    }
+  }
+
+  private remakeCase() {
+    const old = this.pieces.get(CASE);
+    this.plates = this.plates.filter((p) => p.piece !== old);
+    this.remake(CASE, () => this.buildCase());
+  }
+
+  /** What a watch is worn in. It covers the wheels from the side, so it can be made clear like a bridge. */
+  private buildCase() {
+    const { k, design } = this;
+    const shell = caseOf(design);
+    if (!shell) return;
+    const piece = this.piece(CASE);
+    const { ring, fittings } = buildCaseInto(piece, shell, k, hasCrown(design));
+    this.ticks.push(() => {
+      const [a, b] = [this.height(shell.low), this.height(shell.high)];
+      ring.scale.z = (b - a) / ((shell.high - shell.low) * k);
+      ring.position.z = (a + b) / 2;
+      fittings.position.z = (a + b) / 2;
+    });
+    piece.group.position.set(shell.x * k, shell.y * k, 0);
+    this.model.add(piece.group);
+    this.plates.push({ plate: { id: CASE }, piece, covers: true });
   }
 
   private remakeWalls() {
@@ -500,7 +564,11 @@ export class DesignView {
         post.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, ((p.from - p.to) * k) / 2);
         continue;
       }
-      const post = piece.add(rod(radius * k, (p.from - p.to) * k, 0, 48), STEEL);
+      const post = piece.add(rod(radius * k, (p.from - plate.z) * k, (p.to - plate.z) * k, 48), STEEL);
+      if (plate.role === 'dial') {
+        post.position.set((p.x - plate.x) * k, (p.y - plate.y) * k, 0);
+        continue;
+      }
       const size = radius * (isOpen(plate) ? 1.05 : 0.62) * k;
       const head = machine
         ? piece.add(socketHead(size, size * 0.7, i * 0.9), STEEL, 0.36)
@@ -592,7 +660,7 @@ export class DesignView {
   ) {
     const { k } = this;
     const base = mainPlate(this.design);
-    const wood = metal('#8f7a68', 0.75, 0);
+    const wood = metal(BOARD, 0.75, 0);
     const steel = metal('#a0978d', 0.5, 0.6);
     const range = rangeOf(this.design);
     const back = ((range.low - range.high) / 2) * k;
@@ -633,8 +701,12 @@ export class DesignView {
       add(foot);
       return;
     }
-    for (const side of [-1, 1]) {
-      const height = cy - floor;
+    // A watch in its case has a single one, under the case.
+    const shell = caseOf(this.design);
+    for (const side of shell ? [0] : [-1, 1]) {
+      const height = shell
+        ? (shell.y - (shell.inner + shell.outer) / 2 - box.bottom) * k - half - floor
+        : cy - floor;
       const leg = new Mesh(new BoxGeometry(12, height, 12), steel);
       leg.position.set(
         cx + side * reachBase * 0.55,
@@ -825,6 +897,7 @@ export class DesignView {
     const was = this.design;
     if (design === was) return true;
     if ((design.base === undefined) !== (was.base === undefined)) return false;
+    if ((design.case === undefined) !== (was.case === undefined)) return false;
     for (const key of ['plates', 'arbors', 'parts'] as const)
       if (!sameIds(design[key], was[key])) return false;
     const old = { staffs: this.staffs, walls: this.walls };
@@ -856,6 +929,7 @@ export class DesignView {
     }
 
     if (!same(standOf(design), standOf(was))) this.remakeBase();
+    if (!same(caseOf(design), caseOf(was))) this.remakeCase();
 
     const shift = new Map<string, Vec3>();
     // The blocks under a lying arbor stand on the main plate.
