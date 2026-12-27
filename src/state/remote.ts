@@ -23,7 +23,7 @@ const PAUSE = 800;
 const STEPS = 'lists/steps';
 /** Letters that one document may hold. A longer history goes into several. */
 const PIECE = 200_000;
-const NEXT = '~';
+const NEXT = '--';
 
 export class Remote {
   private readonly waiting = new Map<string, string | null>();
