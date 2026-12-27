@@ -21,6 +21,9 @@ interface Host {
 /** A drag or a typed number should become one write, not ten. */
 const PAUSE = 800;
 const STEPS = 'lists/steps';
+/** Letters that one document may hold. A longer history goes into several. */
+const PIECE = 200_000;
+const NEXT = '~';
 
 export class Remote {
   private readonly waiting = new Map<string, string | null>();
@@ -59,11 +62,21 @@ export class Remote {
           return [];
         }
       });
-      const steps = kept.docs.flatMap((d) => {
-        const { id: own, json } = d.data() ?? {};
-        return own && json ? [[String(own), String(json)] as const] : [];
+      const pieces = new Map(
+        kept.docs.flatMap((d) => {
+          const { id: own, json } = d.data() ?? {};
+          return own && json ? [[String(own), String(json)] as const] : [];
+        }),
+      );
+      const steps = [...pieces.keys()].flatMap((own) => {
+        if (own.includes(NEXT)) return [];
+        let [text, i] = ['', 0];
+        for (let piece = pieces.get(own); piece; piece = pieces.get(own + NEXT + ++i)) text += piece;
+        return [[own, text] as const];
       });
-      return { remote: new Remote(db, home, onResult), designs, steps };
+      const remote = new Remote(db, home, onResult);
+      for (const [id, text] of steps) remote.pieces.set(id, Math.ceil(text.length / PIECE));
+      return { remote, designs, steps };
     } catch {
       return null;
     }
@@ -74,8 +87,15 @@ export class Remote {
   }
   /** The history of a design, in a list of its own. */
   putSteps(id: string, steps: string | null) {
-    this.queue(`${STEPS}/${id}`, steps);
+    const count = Math.ceil((steps ?? '').length / PIECE);
+    for (let i = 0; i < Math.max(count, this.pieces.get(id) ?? 1); i++) {
+      const piece = steps?.slice(i * PIECE, (i + 1) * PIECE);
+      this.queue(`${STEPS}/${id}${i > 0 ? NEXT + i : ''}`, piece || null);
+    }
+    this.pieces.set(id, count);
   }
+  /** In how many documents each history is. */
+  private readonly pieces = new Map<string, number>();
 
   private queue(path: string, json: string | null) {
     this.waiting.set(path, json);

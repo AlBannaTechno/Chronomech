@@ -3,6 +3,7 @@ import { type Design, KITS, type Kind } from '../engine/design';
 import { EXAMPLES } from '../engine/examples';
 import { useFirst } from '../state/first';
 import { usePanels } from '../state/panels';
+import { openExample, playAll } from '../state/player';
 import { useStore } from '../state/store';
 import { commands } from './commands';
 import { Explained } from './Hint';
@@ -60,7 +61,7 @@ function toolHit(t: ToolEntry, kind: Kind | null): Hit {
 
 /** What the start screen has to offer. */
 function starters(): Hit[] {
-  const { begin, open } = useStore.getState();
+  const { begin } = useStore.getState();
   return [
     ...(Object.keys(KITS) as Kind[]).map(
       (kind): Hit => ({
@@ -71,9 +72,13 @@ function starters(): Hit[] {
     ...EXAMPLES.map(
       (e): Hit => ({
         ...{ key: `example ${e.id}`, label: e.design.name, text: e.text, icon: 'finder', note: 'Example' },
-        run: () => (e.first ? useFirst.setState({ shown: e.first.id }) : open(e.design)),
+        run: () => (e.first ? useFirst.setState({ shown: e.first.id }) : openExample(e)),
       }),
     ),
+    {
+      ...{ key: 'play all', label: 'See how every example is built', icon: 'play', note: 'Play' },
+      ...{ words: 'play all examples history film watch learn', run: playAll },
+    },
   ];
 }
 

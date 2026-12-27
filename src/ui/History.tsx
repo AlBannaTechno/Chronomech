@@ -1,27 +1,17 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { type Change, changeBetween } from '../engine/changes';
+import type { Change } from '../engine/changes';
 import type { Design } from '../engine/design';
-import { madeAt } from '../state/steps';
+import { changeOf, TOGETHER } from '../state/beats';
+import { play, showVersion } from '../state/player';
+import { madeAt, noteOf, origin } from '../state/steps';
 import { useStore } from '../state/store';
 import { Icon } from './Icon';
+import { PlayThis } from './Player';
 
 interface Line extends Change {
   /** The version it led to. */
   index: number;
   at: number | null;
-}
-
-/** Steps of one kind that follow each other within this time are one line. */
-const TOGETHER = 60_000;
-
-const known = new WeakMap<Design, { before: Design; change: Change }>();
-/** Two versions never change, so what is between them is worked out once. */
-function changeOf(before: Design, after: Design): Change {
-  const found = known.get(after);
-  if (found?.before === before) return found.change;
-  const change = changeBetween(before, after);
-  known.set(after, { before, change });
-  return change;
 }
 
 /** One line for every step, the oldest first. The version that is open always has a line of its own. */
@@ -34,6 +24,12 @@ export function linesOf(all: Design[], now: number): Line[] {
       const empty = design.plates.length + design.arbors.length === 0;
       const text = empty ? 'Empty sheet' : design.id ? 'How it was before' : 'The example';
       lines.push({ index, at, from: index, text, key: '' });
+      return;
+    }
+    if (noteOf(design).back) {
+      const to = origin(all, index);
+      const line = lines.find((l) => l.index >= to);
+      lines.push({ index, at, from: index - 1, text: `Back to: ${line?.text}`, key: '' });
       return;
     }
     const { text, key } = changeOf(before, design);
@@ -60,7 +56,7 @@ function when(at: number | null): string {
 
 /** Every step made in this design, the last one on top. A click goes there, and back again. */
 export function History() {
-  const { design, past, future, goTo } = useStore();
+  const { design, past, future, playing, goTo } = useStore();
   const lines = useMemo(
     () => linesOf([...past, design, ...future], past.length).reverse(),
     [past, design, future],
@@ -76,9 +72,10 @@ export function History() {
     );
   return (
     <>
+      {!playing && <PlayThis onPlay={() => play()} />}
       <p className="none">
         {future.length > 0
-          ? 'The grey steps are undone. Click one to have it back. They go away once you change something.'
+          ? 'The grey steps came later. Click one to go there. Nothing is lost when you change something here.'
           : 'Click a step to go back to it.'}
       </p>
       <ol className="history" ref={list}>
@@ -88,7 +85,7 @@ export function History() {
               type="button"
               aria-current={l.index === now ? 'step' : undefined}
               title={l.text}
-              onClick={() => goTo(l.index)}
+              onClick={() => (playing ? showVersion(l.index) : goTo(l.index))}
             >
               <i>{l.index === now && <Icon name="check" />}</i>
               <span>{l.text}</span>

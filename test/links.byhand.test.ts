@@ -97,7 +97,7 @@ describe('the pillar drill by hand', () => {
     h.rect(380, 180);
     const belt = h.link('belt', [-100, 0], [100, 0]);
     h.type(belt, { radius: 24, outRadius: 60 });
-    h.type(belt, { steps: 4 });
+    h.set(belt, 'Steps, to change speed', 4);
     h.rect(380, 180);
     h.type(h.tool('motor', -100, 0), { torque: 1.5, rpm: 1450 });
     h.type(h.tool('brake', 100, 0), { torque: 1 });
@@ -108,7 +108,7 @@ describe('the pillar drill by hand', () => {
     h.type(h.tool('motor', -100, 0), { torque: 1.5, rpm: 1450 });
     const belt = h.link('belt', [-100, 0], [100, 0]);
     h.type(belt, { radius: 24, outRadius: 60 });
-    h.type(belt, { steps: 4 });
+    h.set(belt, 'Steps, to change speed', 4);
     h.type(h.tool('brake', 100, 0), { torque: 1 });
     h.unplate();
     h.rect(380, 180);

@@ -16,7 +16,18 @@ import {
 } from '../src/engine/compose';
 import { type Design, emptyDesign } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
-import { madeAt, pack, stamp, unpack } from '../src/state/steps';
+import {
+  after,
+  before,
+  branch,
+  madeAt,
+  noteOf,
+  pack,
+  stamp,
+  unnamed,
+  unpack,
+  write,
+} from '../src/state/steps';
 import { linesOf } from '../src/ui/History';
 
 const base = { ...emptyDesign('machine'), id: 'd1' };
@@ -87,19 +98,55 @@ describe('keeping the steps', () => {
     expect(pack({ past, future: [] }, big).length).toBeLessThan(120_000);
   });
 
-  it('drops the oldest steps when there are too many', () => {
-    const past = Array.from({ length: 100 }, (_, i) => ({ ...withGear, name: `${'long '.repeat(30)}${i}` }));
-    const text = pack({ past, future: [] }, withGear, 9000);
-    expect(text.length).toBeLessThanOrEqual(9000);
-    const back = unpack(text, withGear);
-    expect(back.past.length).toBeGreaterThan(10);
-    expect(back.past.at(-1)?.name).toMatch(/ 99$/);
+  it('keeps every step, however many there are', () => {
+    const past = Array.from({ length: 3000 }, (_, i) => updatePart(withGear, gearId, { at: i / 100 }));
+    const back = unpack(pack({ past, future: [] }, withGear), withGear);
+    expect(back.past).toEqual(past);
+  });
+
+  it('keeps what was done, and the same steps for a copy', () => {
+    const acts = [{ do: 'press' as const, label: 'Lay flat' }];
+    write(withArbor, { acts, chapter: { title: 'One', text: 'Two' } });
+    const back = unpack(pack(steps, withGear), withGear);
+    expect(noteOf(back.past[1] as Design)).toEqual({ acts, chapter: { title: 'One', text: 'Two' } });
+    const copy = { ...withGear, id: 'd2', name: 'Copy' };
+    const other = unpack(pack(unnamed(steps), copy), copy);
+    expect(other.past.map((d) => d.id)).toEqual([undefined, undefined, undefined]);
+    expect(noteOf(other.past[1] as Design).acts).toEqual(acts);
   });
 
   it('keeps going when a design was changed elsewhere, or the steps are damaged', () => {
     const other = updatePart(withGear, gearId, { teeth: 77 });
-    expect(unpack(pack(steps, withGear), other).past).toHaveLength(4);
+    expect(unpack(pack(steps, withGear), other).past).toHaveLength(5);
     for (const bad of [null, '', '{', '{"now":0,"pool":[],"versions":[[0,3,[],[],[],[]]]}'])
       expect(unpack(bad, withGear)).toEqual({ past: [], future: [] });
+  });
+});
+
+describe('going back and doing something else', () => {
+  const other = updatePart(withGear, gearId, { teeth: 33 });
+  // Two steps back from the gear, and then a motor of another speed.
+  const past = branch({ past: [base], future: [withMotor, withGear] }, withArbor);
+  const all = [...past, other];
+
+  it('loses nothing', () => {
+    expect(past).toEqual([base, withArbor, withMotor, withGear, withArbor]);
+    const back = unpack(pack({ past, future: [] }, other), other);
+    expect(back.past).toHaveLength(5);
+    expect(before([...back.past, other], 4)).toBe(0);
+  });
+  it('undoes and redoes along the way that was taken last', () => {
+    expect(before(all, 5)).toBe(4);
+    expect(before(all, 4)).toBe(0);
+    expect(after(all, 0)).toBe(1);
+    expect(after(all, 1)).toBe(5);
+    expect(after(all, 4)).toBe(5);
+    expect(after(all, 2)).toBe(3);
+  });
+  it('says so in the list', () => {
+    expect(linesOf(all, 5).map((l) => l.text)).toEqual([
+      ...['Empty sheet', 'Added Arbor 1', 'Added Motor', 'Added Gear 1'],
+      ...['Back to: Added Arbor 1', expect.stringMatching(/^Added/)],
+    ]);
   });
 });

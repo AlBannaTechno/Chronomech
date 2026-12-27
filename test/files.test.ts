@@ -5,7 +5,7 @@ import { boreOf } from '../src/engine/face';
 import { volumeOf } from '../src/engine/files/body';
 import { toSvg } from '../src/engine/files/drawing';
 import { toDxf } from '../src/engine/files/dxf';
-import { fromFile, toFile } from '../src/engine/files/file';
+import { fromFile, isSound, toFile } from '../src/engine/files/file';
 import { partsList, toCsv } from '../src/engine/files/parts';
 import { toPdf } from '../src/engine/files/pdf';
 import { gearMarks, isFlat, planMarks, plateMarks } from '../src/engine/files/plan';
@@ -15,6 +15,7 @@ import { staffsOf } from '../src/engine/frame';
 import { tipRadius } from '../src/engine/gear';
 import { Train } from '../src/engine/train';
 import { designSolid, gearSolid, plateSolid, type Solid, toStl, volumeOfSolid } from '../src/scene/print';
+import { noteOf, pack, unpack, write } from '../src/state/steps';
 
 const example = (id: string) => EXAMPLES.find((e) => e.id === id)?.design as Design;
 const PEN = { weight: 0.1, filled: false };
@@ -25,6 +26,18 @@ describe('design file', () => {
       const opened = fromFile(toFile({ ...design, id: 'mine' }));
       expect(opened).toEqual({ design });
     }
+  });
+
+  it('brings its whole history along', () => {
+    const { steps } = EXAMPLES.find((e) => e.id === 'gearbox') as (typeof EXAMPLES)[number];
+    const all = steps.map((s) => write({ ...s.design, id: 'mine' }, { acts: s.acts }));
+    const design = all.at(-1) as Design;
+    const opened = fromFile(toFile(design, 2, pack({ past: all.slice(0, -1), future: [] }, design, false)));
+    if ('problem' in opened) throw new Error(opened.problem);
+    const { past } = unpack(opened.steps ?? null, opened.design);
+    expect(past).toEqual(steps.slice(0, -1).map((s) => s.design));
+    expect(past.every(isSound)).toBe(true);
+    expect(past.map((d) => noteOf(d).acts)).toEqual(steps.slice(0, -1).map((s) => s.acts));
   });
 
   it('says what is wrong instead of failing', () => {

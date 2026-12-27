@@ -1,0 +1,237 @@
+/* The player stands below the workspace, so that it covers nothing of it. */
+body:has(.player) {
+  --player: 112px;
+}
+body:has(.player) :is(main, main.viewer) {
+  height: calc(100dvh - var(--player));
+}
+.player {
+  position: fixed;
+  z-index: 5;
+  inset: auto 0 0;
+  height: var(--player);
+  display: grid;
+  grid-template:
+    "told now ends" minmax(0, 1fr)
+    "keys keys keys" 44px / minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 0 24px;
+  padding: 10px 16px 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--strong-line);
+}
+.told {
+  grid-area: told;
+  min-width: 0;
+}
+.told > b {
+  font: var(--strong);
+  color: var(--petrol);
+}
+.told p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.doing-now {
+  grid-area: now;
+  min-width: 0;
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+.doing-now > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doing-now > b {
+  font: var(--title);
+}
+.player-ends {
+  grid-area: ends;
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.player-ends .act {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+}
+.player-keys {
+  grid-area: keys;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.player-keys .main {
+  min-width: 92px;
+  justify-content: center;
+}
+.player-keys output {
+  min-width: 62px;
+  text-align: right;
+  color: var(--quiet);
+}
+.way {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin: 0 8px;
+}
+.way input {
+  width: 100%;
+  margin: 0;
+}
+/* Each part of the work begins at a mark. A click goes there. */
+.way .mark {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 11px;
+  translate: -7px;
+}
+.way .mark::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  bottom: 1px;
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--strong-line);
+}
+.way .mark:hover::after {
+  height: 10px;
+  background: var(--petrol);
+}
+
+.show-hand {
+  position: fixed;
+  z-index: 6;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transition: translate 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.show-hand svg {
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 30px;
+  height: 30px;
+  fill: var(--petrol);
+  stroke: var(--sheet);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transform-origin: 5px 4px;
+  transition: scale 90ms;
+}
+.show-hand i {
+  position: absolute;
+  left: -15px;
+  top: -15px;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--petrol);
+  border-radius: 50%;
+  opacity: 0;
+  scale: 0.4;
+}
+.show-hand[data-pressed="true"] svg {
+  scale: 0.86;
+}
+.show-hand[data-pressed="true"] i {
+  opacity: 0.75;
+  scale: 1;
+  transition: 160ms;
+}
+.show-hand b {
+  position: absolute;
+  right: 16px;
+  top: -12px;
+  padding: 3px 9px;
+  border: 1px solid var(--petrol);
+  border-radius: 6px;
+  background: var(--sheet);
+  font: var(--strong);
+  white-space: nowrap;
+}
+
+/* Meanwhile nothing else can be changed, and what only invites to do so is out of the way. */
+body:has(.player) :is(.ribbon, .properties, .tree, .bar .naming, .run) {
+  pointer-events: none;
+}
+body:has(.player) .tree:has(.history) {
+  pointer-events: auto;
+}
+body:has(.player) :is(.advice .round, .stop, .first, .put-away, .enlarge) {
+  visibility: hidden;
+}
+body:has(.player) .doing {
+  pointer-events: none;
+}
+
+/* The button on the picture of each example, and the one for all of them. */
+.files .see-built {
+  position: absolute;
+  top: 104px;
+  right: 10px;
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px 0 7px;
+  border: 1px solid var(--strong-line);
+  border-radius: 15px;
+  background: var(--sheet);
+  color: var(--petrol);
+  font: var(--strong);
+}
+.files .see-built:hover {
+  border-color: var(--petrol);
+  background: var(--chosen);
+}
+.gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.gallery-head p {
+  flex: 1 0 280px;
+}
+.play-this {
+  margin: 8px 0;
+}
+
+@media (max-width: 700px) {
+  body:has(.player) {
+    --player: 214px;
+  }
+  .player {
+    grid-template:
+      "told" auto
+      "now" auto
+      "ends" minmax(0, 1fr)
+      "keys" 44px / minmax(0, 1fr);
+    padding: 10px 14px max(8px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  .doing-now {
+    padding: 0;
+    border: 0;
+  }
+  .doing-now > small,
+  .player-keys label {
+    display: none;
+  }
+  body:has(.player) .viewer footer {
+    display: none;
+  }
+}

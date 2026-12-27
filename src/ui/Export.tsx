@@ -20,6 +20,7 @@ import {
   useFiles,
 } from '../state/files';
 import { copyLink, copyText, LOCKED, linkTo } from '../state/share';
+import { pack } from '../state/steps';
 import { useStore } from '../state/store';
 import { FileFrame } from './FileFrame';
 import { Icon } from './Icon';
@@ -31,8 +32,13 @@ import './share.css';
 /** Lines of a drawing at real size, mm. A watch needs finer ones than a gearbox. */
 const LINES = { watch: 0.03, clock: 0.12, machine: 0.15, large: 2 } as const;
 
-export const saveDesignFile = (design: Design) =>
-  deliver(`${fileName(design.name)}${EXTENSION}`, toFile(design), 'application/json');
+/** The file holds every step as well, so that it can be played wherever it is opened. */
+export function saveDesignFile(design: Design) {
+  const { design: open, past, future } = useStore.getState();
+  const steps = design === open && past.length + future.length > 0;
+  const text = toFile(design, 2, steps ? pack({ past, future }, design, false) : undefined);
+  return deliver(`${fileName(design.name)}${EXTENSION}`, text, 'application/json');
+}
 
 function saveDxf(design: Design, what: string, flipped: boolean) {
   const { train, staffs } = analyse(design);

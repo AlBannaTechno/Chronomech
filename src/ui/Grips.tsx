@@ -86,7 +86,7 @@ export function layOut(
 
 export function useGrips(sight: Sight | null, taken: Point[], middle: Point | null, busy: boolean) {
   const shown = useShown();
-  const { design, draft, selection, tool, snap, follow, running, view, set, edit } = useStore();
+  const { design, draft, selection, tool, snap, follow, running, playing, view, set, edit } = useStore();
   const { at: hand } = useHand();
   const [pull, setPull] = useState<Pull | null>(null);
   /** The newest one. Pointer events can come faster than React draws. */
@@ -95,7 +95,7 @@ export function useGrips(sight: Sight | null, taken: Point[], middle: Point | nu
   /** The handle whose numbers are open, or `add`. */
   const [card, setCard] = useState<string | null>(null);
 
-  const id = tool === 'select' && selection.length === 1 ? selection[0] : undefined;
+  const id = tool === 'select' && !playing && selection.length === 1 ? selection[0] : undefined;
   const list = id === undefined ? [] : handlesOf(shown, id);
   const arbor = design.arbors.find((a) => a.id === id && !design.locked.includes(a.id));
   const end = list.find((h) => h.key === 'to');

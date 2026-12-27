@@ -96,6 +96,7 @@ function Row(props: {
   return (
     <li
       className={`row ${inside ? 'inside' : ''}`}
+      data-id={id}
       data-chosen={selection.includes(id)}
       data-hovered={hovered === id}
       data-fault={faults.has(id)}

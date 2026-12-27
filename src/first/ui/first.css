@@ -453,6 +453,25 @@ h3 {
   margin-top: 16px;
   padding-right: 10px;
 }
+.second {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  font: var(--strong);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+.second:hover {
+  background: var(--hover);
+}
+.second .icon {
+  width: 18px;
+  height: 18px;
+}
 .inspector > h3 {
   margin: 18px 0 4px;
 }
@@ -908,7 +927,7 @@ footer {
   .first[data-detail="false"] .inspector {
     align-self: end;
   }
-  .first[data-detail="false"] .inspector > :not(.main, .link) {
+  .first[data-detail="false"] .inspector > :not(.main, .second, .link) {
     display: none;
   }
   .inspector {

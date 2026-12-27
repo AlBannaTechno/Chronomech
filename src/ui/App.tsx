@@ -28,6 +28,7 @@ import { flagOf, Menu } from './Menu';
 import { Model } from './Model';
 import { goHome, stepOut, useBrowserBack } from './navigate';
 import { Plan } from './Plan';
+import { onPlayerKey, Player } from './Player';
 import { Properties } from './Properties';
 import { Ribbon } from './Ribbon';
 import { Finding, Search } from './Search';
@@ -65,6 +66,10 @@ function onKey(e: KeyboardEvent) {
     return;
   }
   if (start) return;
+  if (s.playing) {
+    if (!command && free && onPlayerKey(e)) e.preventDefault();
+    return;
+  }
   // What lies over the drawing takes the keys, so that nothing below it changes unseen.
   if (panels.sheet) {
     if (e.code === 'Escape') panels.set({ sheet: null });
@@ -156,6 +161,7 @@ export function App() {
     return (
       <>
         <Viewer covered={covered} />
+        <Player />
         <Files />
       </>
     );
@@ -214,6 +220,7 @@ export function App() {
         <Note />
         <Menu />
       </main>
+      <Player />
       <Files />
     </>
   );

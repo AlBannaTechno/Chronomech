@@ -2,6 +2,8 @@ import type { Design } from '../engine/design';
 import { fromMachine, type Machine } from '../engine/fromMachine';
 import { analyse } from './analysis';
 import { Remote } from './remote';
+import { shelf } from './shelf';
+import { pack, unnamed, unpack } from './steps';
 
 /** Designs live in this browser, or beside the page where it is published without storage. */
 const CURRENT = 'chronomech.current.v2';
@@ -9,10 +11,8 @@ const SAVED = 'chronomech.designs.v2';
 /** Where designs were kept before they had plates and real heights. */
 const OLD = 'chronomech.designs.v1';
 
-/** The history of each design, by its id. */
+/** The history of each design, by its id, where it was kept at first. Now it only waits there for the shelf. */
 const STEPS = 'chronomech.steps.v1.';
-/** How many designs keep their history. Those that were changed last do. */
-const REMEMBER = 20;
 
 /** What storage did not take, because it is switched off or full. */
 const unsaved = new Map<string, unknown>();
@@ -49,8 +49,8 @@ function write(key: string, value: unknown) {
     localStorage.setItem(key, text);
     unsaved.delete(key);
   } catch {
-    // When storage is full, designs matter more than how they came about.
-    if (forget() && attempt(key, text)) unsaved.delete(key);
+    // When this storage is full, the histories in it move over to the shelf, which has more room.
+    if (makeRoom() && attempt(key, text)) unsaved.delete(key);
     else unsaved.set(key, value);
   }
 }
@@ -63,38 +63,61 @@ function attempt(key: string, text: string): boolean {
   }
 }
 
-/** Histories where the browser has no room for them, and those of designs that were just deleted. */
+/** Histories that are not on the shelf yet, or that it does not take, by the id of their design. */
 const steps = new Map<string, string>();
+/** Those of designs that were just deleted, for as long as these can be brought back. */
+const gone = new Map<string, Promise<string | null>>();
 
-/** Lets go of every history but those of some designs. False when there was none to let go of. */
-function forget(keep: (string | undefined)[] = []): boolean {
+function near(id: string): string | null {
   try {
-    const gone = Object.keys(localStorage).filter(
-      (k) => k.startsWith(STEPS) && !keep.includes(k.slice(STEPS.length)),
-    );
-    for (const k of gone) localStorage.removeItem(k);
-    return gone.length > 0;
+    return steps.get(id) ?? localStorage.getItem(STEPS + id);
+  } catch {
+    return null;
+  }
+}
+
+/** Puts a history on the shelf. Until it is there, it stays where it was. */
+async function shelve(id: string, packed: string) {
+  steps.set(id, packed);
+  const there = await shelf.put(id, packed);
+  // Another step can have been made since.
+  if (steps.get(id) !== packed) return;
+  if (!there) {
+    if (attempt(STEPS + id, packed)) steps.delete(id);
+    return;
+  }
+  steps.delete(id);
+  try {
+    localStorage.removeItem(STEPS + id);
+  } catch {
+    // It was never there.
+  }
+}
+
+/** Takes the histories out of the storage of the designs. False when there was none. */
+function makeRoom(): boolean {
+  try {
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith(STEPS));
+    for (const k of keys) {
+      const packed = localStorage.getItem(k);
+      localStorage.removeItem(k);
+      if (packed) void shelve(k.slice(STEPS.length), packed);
+    }
+    return keys.length > 0;
   } catch {
     return false;
   }
 }
 
-export function loadSteps(id: string): string | null {
-  try {
-    return localStorage.getItem(STEPS + id) ?? steps.get(id) ?? null;
-  } catch {
-    return steps.get(id) ?? null;
-  }
-}
+/** The history of a design, or null when there is none. */
+export const loadSteps = async (id: string): Promise<string | null> => near(id) ?? (await shelf.get(id));
 
-/** Keeps the history of a design. An empty one is too large to keep, or has nothing in it. */
-export function saveSteps(id: string, packed: string) {
-  const own = stored();
-  if (!own.some((d) => d.id === id)) return;
-  steps.set(id, packed);
-  if (own.length > REMEMBER) forget(own.slice(0, REMEMBER).map((d) => d.id));
-  if (attempt(STEPS + id, packed)) steps.delete(id);
-  remote?.putSteps(id, packed || null);
+/** Keeps the history of a design. A page that is about to close cannot wait for the shelf. */
+export function saveSteps(id: string, packed: string, leaving = false) {
+  if (!stored().some((d) => d.id === id)) return;
+  if (leaving) attempt(STEPS + id, packed);
+  void shelve(id, packed);
+  remote?.putSteps(id, packed);
 }
 
 /** Looks for another place to keep designs when the browser does not offer one. */
@@ -171,19 +194,34 @@ export function saveDesign(design: Design) {
 /** Puts a deleted design back, with its history. */
 export function restoreDesign(design: Design) {
   saveDesign(design);
-  const packed = design.id && steps.get(design.id);
-  if (design.id && packed) saveSteps(design.id, packed);
+  const { id } = design;
+  if (id) void gone.get(id)?.then((packed) => packed && saveSteps(id, packed));
+}
+
+/** A second one of a design, with the whole history of the first. */
+export function copyDesign(design: Design) {
+  const copy = { ...design, id: newId(), name: freeName(design.name) };
+  saveDesign(copy);
+  if (!design.id) return;
+  void loadSteps(design.id).then((packed) => {
+    const steps = unpack(packed, design);
+    if (steps.past.length + steps.future.length > 0) saveSteps(copy.id, pack(unnamed(steps), copy));
+  });
 }
 
 export function deleteDesign(id: string) {
-  // It stays in memory for as long as the design can be brought back.
   const packed = loadSteps(id);
-  if (packed) steps.set(id, packed);
-  try {
-    localStorage.removeItem(STEPS + id);
-  } catch {
-    // It was never there.
-  }
+  gone.set(id, packed);
+  void packed.then(() => {
+    if (stored().some((d) => d.id === id)) return;
+    steps.delete(id);
+    void shelf.remove(id);
+    try {
+      localStorage.removeItem(STEPS + id);
+    } catch {
+      // It was never there.
+    }
+  });
   remote?.putSteps(id, null);
   write(
     SAVED,
@@ -201,3 +239,6 @@ export function freeName(name: string): string {
   for (let n = 2; taken.has(free); n++) free = `${name} ${n}`;
   return free;
 }
+
+// Histories from before there was a shelf move over with the first visit.
+makeRoom();

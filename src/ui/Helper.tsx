@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useId } from 'react';
-import { EXAMPLES } from '../engine/examples';
+import { EXAMPLES, type Example } from '../engine/examples';
 import { type Line, linesOf, nameOf } from '../engine/helper/lines';
 import type { Wish } from '../engine/helper/wish';
 import {
@@ -14,6 +14,7 @@ import {
   useHelper,
 } from '../state/helper';
 import { usePanels } from '../state/panels';
+import { openExample } from '../state/player';
 import { useStore } from '../state/store';
 import { Check, More, NumberField, SelectField } from './Fields';
 import './helper.css';
@@ -85,7 +86,7 @@ export function Wishing() {
           {near ? (
             <>
               <Notes list={reading?.notes ?? []} />
-              <button type="button" className="act" onClick={() => openExample(near.design)}>
+              <button type="button" className="act" onClick={() => openNear(near)}>
                 Open {near.design.name}
               </button>
             </>
@@ -116,9 +117,9 @@ export function Wishing() {
   );
 }
 
-const openExample = (design: (typeof EXAMPLES)[number]['design']) => {
+const openNear = (example: Example) => {
   usePanels.getState().set({ sheet: null, finder: false, tour: null });
-  useStore.getState().open(design);
+  openExample(example);
   type('');
 };
 
