@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type Design, KITS, type Kind } from '../engine/design';
 import { EXAMPLES } from '../engine/examples';
+import { useFirst } from '../state/first';
 import { usePanels } from '../state/panels';
 import { openExample, playAll } from '../state/player';
 import { useStore } from '../state/store';
@@ -71,7 +72,7 @@ function starters(): Hit[] {
     ...EXAMPLES.map(
       (e): Hit => ({
         ...{ key: `example ${e.id}`, label: e.design.name, text: e.text, icon: 'finder', note: 'Example' },
-        run: () => openExample(e),
+        run: () => (e.first ? useFirst.setState({ shown: e.first.id }) : openExample(e)),
       }),
     ),
     {

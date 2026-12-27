@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useSyncExternalStore } from 'react';
+import { type CSSProperties, lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { duplicate, group, moveBy, movedBy, remove } from '../engine/compose';
 import { KITS } from '../engine/design';
 import { sized, slid } from '../engine/handles';
@@ -6,6 +6,7 @@ import { wakeSound } from '../scene/sound';
 import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
+import { useFirst } from '../state/first';
 import { type Sizes, usePanels } from '../state/panels';
 import { play } from '../state/player';
 import { useReadings } from '../state/readings';
@@ -23,6 +24,7 @@ import { useWished, Wished } from './Helper';
 import { Note } from './Hint';
 import { Icon } from './Icon';
 import { Library } from './Library';
+import { Cogs } from './Loading';
 import { flagOf, Menu } from './Menu';
 import { Model } from './Model';
 import { goHome, stepOut, useBrowserBack } from './navigate';
@@ -47,7 +49,12 @@ const NUDGE: Record<string, [number, number]> = {
   ...{ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] },
 };
 
+/** The first five machines have a view of their own, which is only loaded when one of them is opened. */
+const Show = lazy(() => import('../first/ui/Show'));
+
 function onKey(e: KeyboardEvent) {
+  // They have their own keys.
+  if (useFirst.getState().shown) return;
   const s = useStore.getState();
   const { design, selection, start, set, edit } = s;
   const target = e.target instanceof Element ? e.target : null;
@@ -128,7 +135,21 @@ export function App() {
 
   const covered = useFiles((s) => s.window !== null || s.shown !== null);
   const viewer = useViewer();
+  const first = useFirst((s) => s.shown !== null);
 
+  if (first)
+    return (
+      <Suspense
+        fallback={
+          <div className="loading whole" role="status">
+            <Cogs />
+            <p>Setting up the model…</p>
+          </div>
+        }
+      >
+        <Show />
+      </Suspense>
+    );
   if (start)
     return (
       <>

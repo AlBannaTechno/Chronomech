@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { find, type HandPart } from '../src/engine/design';
+import { arborOf, type EscapementPart, find, type HandPart } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
 import { gainOf, periodOf, Regulator, storesOf } from '../src/engine/regulator';
 import { reviewOf } from '../src/engine/review';
+import { supportOf } from '../src/engine/support';
 import { Train } from '../src/engine/train';
 
 const example = (id: string) => {
@@ -46,4 +47,38 @@ it('beats five times a second in the watch, once in the clock', () => {
   };
   expect(beats('watch')).toBeCloseTo(5, 3);
   expect(beats('clock')).toBeCloseTo(2, 1);
+});
+
+describe('seconds', () => {
+  const { design, train } = example('seconds');
+  const hand = (shows: HandPart['shows']) =>
+    design.parts.find((p): p is HandPart => p.kind === 'hand' && p.shows === shows) as HandPart;
+
+  it('turns three hands on one axis at their true speeds', () => {
+    const [hour, minute, second] = [hand('hour'), hand('minute'), hand('second')];
+    for (const h of [hour, minute, second]) {
+      expect(arborOf(design, h.arborId)).toMatchObject({ x: 0, y: 0 });
+      // Within two seconds a day, and forwards.
+      expect(Math.abs(gainOf(design, train, h) as number)).toBeLessThan(2);
+      expect(train.way(h.arborId)).toBe(-1);
+    }
+    expect(train.ratio(second.arborId) / train.ratio(minute.arborId)).toBeCloseTo(60, 9);
+    expect(train.ratio(minute.arborId) / train.ratio(hour.arborId)).toBeCloseTo(12, 9);
+    expect(train.conflicts).toEqual([]);
+  });
+
+  it('drives the seconds hand with the weight, through every wheel in between', () => {
+    const path = train.path(hand('second').arborId).map((node) => arborOf(design, node.id).name);
+    expect(path).toEqual(['Great arbor', 'Minute pipe', 'Third arbor', 'Seconds arbor']);
+  });
+
+  it('goes on by half a second with each swing', () => {
+    const escapement = find(design, 'escapement') as EscapementPart;
+    const beat = (periodOf(design, train, escapement.arborId) as number) / (2 * escapement.teeth);
+    expect(beat).toBeCloseTo(0.5, 3);
+  });
+
+  it('holds everything', () => {
+    expect(supportOf(design)).toEqual({ arbors: new Set(), plates: [] });
+  });
 });

@@ -27,6 +27,7 @@ import {
   type Part,
   type Plate,
   type Point,
+  sameSpot,
 } from '../design';
 import { lyingSpan, staffsOf } from '../frame';
 import {
@@ -219,8 +220,8 @@ export class Maker {
     if (!arborOf(this.design, this.arborOf(id)).lying) this.direct(id, degrees);
     return id;
   }
-  /** The line "Direction from" in the panel of what was just placed. */
-  private direct(id: string, degrees: number) {
+  /** The line "Direction from" in the panel of a gear, or of its arbor. */
+  direct(id: string, degrees: number) {
     const driver = driverOf(this.design, this.train(), this.arborOf(id));
     if (!driver) throw new Error(`Nothing drives ${id} yet, so it has no direction`);
     if (Math.abs(((driver.angle - degrees + 540) % 360) - 180) < 1e-6) return;
@@ -383,6 +384,11 @@ function typeInArbor(design: Design, arbor: Arbor, label: string, value: Value):
       return change({ diameter: Number(value) });
     case 'Material':
       return change({ material: value as NonNullable<Arbor['material']> });
+    case 'Held by': {
+      const host = design.arbors.find((a) => a.id !== id && !a.lying && sameSpot(a, arbor));
+      if (value !== 'sleeve') return change({ hold: value as Arbor['hold'] });
+      return host ? change({ hold: 'sleeve', on: host.id }) : unknown(label);
+    }
     case 'As long as what it carries': {
       const { from, to } = lyingSpan(design, arbor);
       return value === false ? change({ from, to }) : unknown(label);

@@ -12,6 +12,7 @@ import {
   storeCurrent,
 } from '../state/designs';
 import { show } from '../state/files';
+import { useFirst } from '../state/first';
 import { openExample, playAll, playExample } from '../state/player';
 import { useStore } from '../state/store';
 import { Blanks } from './Blank';
@@ -145,6 +146,8 @@ export function Start() {
             This browser does not allow saving here. Your designs stay until you close or reload the page.
           </p>
         )}
+        <h2>Or look at the first five machines in full 3D</h2>
+        <First start={start} />
         <h2>Or open a finished example and change it</h2>
         <div className="gallery-head">
           <p>
@@ -161,14 +164,44 @@ export function Start() {
   );
 }
 
+/** Opens a design in some way, once the click has been seen to arrive. */
+type Starting = (d: Design, how: () => void) => void;
+
+const SeeBuilt = ({ name, onClick }: { name: string; onClick: () => void }) => (
+  <button type="button" className="see-built" aria-label={`See how it is built: ${name}`} onClick={onClick}>
+    <Icon name="play" /> See it built
+  </button>
+);
+
+/** Pictures of the first five, taken in their own 3D view. */
+const PICTURES = import.meta.glob<string>('../first/pictures/*.webp', { eager: true, import: 'default' });
+
+/** The machines that Chronomech began with. They open in the 3D view that was made for them. */
+function First({ start }: { start: Starting }) {
+  return (
+    <ul className="files first-five">
+      {EXAMPLES.flatMap((e) =>
+        e.first ? (
+          <li key={e.id}>
+            <button type="button" onClick={() => useFirst.setState({ shown: e.first?.id ?? null })}>
+              <span className="sketch">
+                <img src={PICTURES[`../first/pictures/${e.first.id}.webp`]} alt="" />
+              </span>
+              <b>{e.first.name}</b>
+              <small>{e.text}</small>
+            </button>
+            <SeeBuilt name={e.first.name} onClick={() => start(e.design, () => playExample(e))} />
+          </li>
+        ) : (
+          []
+        ),
+      )}
+    </ul>
+  );
+}
+
 /** The examples by kind. They are drawn a few at a time, so that the page is there at once. */
-function Gallery({
-  start,
-  opening,
-}: {
-  start: (d: Design, how: () => void) => void;
-  opening: Design | null;
-}) {
+function Gallery({ start, opening }: { start: Starting; opening: Design | null }) {
   const open = (e: Example) => start(e.design, () => openExample(e));
   const [ready, setReady] = useState(drawn);
   useEffect(() => {
@@ -193,7 +226,7 @@ function Gallery({
   return (
     <div className="examples" aria-busy={ready < EXAMPLES.length}>
       {GROUPS.map(({ kind, name }) => {
-        const own = known.filter((e) => e.design.kind === kind);
+        const own = known.filter((e) => !e.first && e.design.kind === kind);
         return own.length === 0 ? null : (
           <section key={kind} aria-label={name}>
             <h3>{name}</h3>
@@ -208,14 +241,7 @@ function Gallery({
                     <b>{e.design.name}</b>
                     <small>{e.text}</small>
                   </button>
-                  <button
-                    type="button"
-                    className="see-built"
-                    aria-label={`See how it is built: ${e.design.name}`}
-                    onClick={() => start(e.design, () => playExample(e))}
-                  >
-                    <Icon name="play" /> See it built
-                  </button>
+                  <SeeBuilt name={e.design.name} onClick={() => start(e.design, () => playExample(e))} />
                 </li>
               ))}
             </ul>

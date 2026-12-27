@@ -89,6 +89,7 @@ A design is plain data (`src/engine/design.ts`). It never says what drives what.
 - `src/ui/Side.tsx` puts the side panels away and brings them back. The choice is kept in `state/panels.ts`.
 - `src/ui/painter.ts` paints the plan on a canvas while a machine runs, from the same SVG that is shown while it stands still. What it cannot paint stays SVG. Nothing may ask the page for a size with every picture (`clientWidth` and the like), because the browser then works out all drawings first.
 - `src/state/readings.ts` holds what a running machine shows, several times a second. It is apart from the other state, so that only the labels that show it are drawn again.
+- `pendulum.ts` says where a pendulum hangs: behind the back plate, on the arbor of the anchor, clear of all wheels.
 - `housing.ts` makes the walls around a main plate.
 - `unfold.ts` lays out the section, `face.ts` the shape of a gear for both the drawings and the 3D model.
 - `finder.ts` finds teeth for a ratio or for a whole movement, and `layTrain.ts` puts such a train where there is room.
@@ -120,7 +121,9 @@ The list of all tools, the search, undo, files, the parts list, DXF and STL then
 
 ### Examples
 
-`src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`test/*byhand.test.ts`, with the tools in `test/hand.ts`).
+`src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`src/engine/examples/builds/`, checked by `test/builds.test.ts`), and that build is what "See it built" plays.
+
+`src/first/` keeps the first five machines (pocket watch, wristwatch, wall clock, reduction gearbox and planetary gearhead) in the full 3D view that they were made with: cases, dials, stands, x-ray, section, layers and a guided tour. It has its own small engine, scene and panels, is loaded only when one of the five is opened, and lives inside a root of its own (`ui/Own.tsx`), so that its styles and those of the workshop never meet. `src/engine/examples/first.ts` draws the same five as designs, which is what "Change it in the workshop" opens.
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
 
@@ -148,7 +151,7 @@ Geometry is in millimetres and torque in N·m. Heights count from the underside 
 - The wheels inside of parts look for a free place, but nothing makes way for them, and they need no bridge: their pins end in the nearest plate, if there is one. Without room they are left out. The part works as before, its panel says so and offers to make room.
 - The rotor winds as much as it would on an average wrist. On the screen it swings more than that, so its reversing wheels are livelier than the slow wheels after them. The clicks inside of the reversing wheels are not drawn.
 - One side of the differential before a power reserve hand turns against the winding. The wheel that turns it round is not drawn.
-- The sliding pinion of a crown is pulled out with the stem. In a real watch a lever and a yoke, which are not drawn, push it the other way. Setting the hands never stops the balance, and the seconds hand goes on as it was.
+- The sliding pinion of a crown is pulled out with the stem. In a real watch a lever and a yoke, which are not drawn, push it the other way. Setting the hands never stops the balance, and the seconds hand goes on as it was. Only "Set them to the time now" moves it too: it is pressed onto its arbor, and pushed around there.
 - A chronograph, an alarm, striking works, a repeater and a perpetual calendar take no torque from the movement. The springs that drive hammers and repeaters are counted as always wound, and most of them are not drawn.
 - Striking takes as long as it does in life, however fast the playback is. When there is no time for all blows, they come faster and some are not heard, but the count stays right. Two blows closer together than 0.06 seconds are heard as one.
 - An alarm rings twice a day, because a dial with 12 hours cannot tell morning from evening. A count wheel counts on by itself, so it can get out of step with the hands, as a real one does. A button brings it back.

@@ -103,3 +103,42 @@ export function alarmClock(): Maker {
   m.set(m.tool('alarm', 0, 0), { 'Goes off at, hour': 10, 'Goes off at, minute': 30 });
   return m;
 }
+
+export function secondsClock(): Maker {
+  const m = new Maker('clock', 'Wall clock with a seconds hand', 4);
+  m.chapter('The back plate', 'A clock stands between two plates. This is the one behind the wheels.');
+  m.round(100, 'Back plate');
+  m.chapter(
+    'The seconds in the middle',
+    'A thin rod in the centre will carry the seconds hand. Its wheel of 60 teeth goes round once a minute and lets the escapement go.',
+  );
+  const wheel = m.gear({ teeth: 60, module: 0.9 }, 0, 0, ['Seconds wheel', 'Seconds arbor']);
+  const rod = m.arborOf(wheel);
+  const last = m.beside(wheel, 90, { teeth: 30 }, ['Escape pinion', 'Escape arbor']);
+  m.set(m.tool('escapement', ...m.at(last)), { 'Pendulum length': 248.13 });
+  m.chapter(
+    'From minutes to seconds',
+    'A pipe goes around the rod and turns once an hour. Two pairs of wheels make the rod exactly 60 times faster.',
+  );
+  m.free();
+  m.gear({ teeth: 11, module: 1, ...THICK }, 0, 0, 'Seconds pinion');
+  const third = m.gear({ teeth: 66, module: 1 }, 33, -19, ['Third wheel', 'Third arbor']);
+  m.direct(third, 330);
+  const pipe = m.arbor(0, 0, 'Minute pipe');
+  m.set(pipe, { Diameter: 4, 'Held by': 'sleeve' });
+  m.gearOn(pipe, { teeth: 100, module: 0.7 }, 'Centre wheel');
+  m.gear({ teeth: 10, module: 0.7, ...THICK }, ...m.at(third), 'Third pinion');
+  m.chapter('The power', 'A falling weight turns the great wheel, and that one turns the pipe.');
+  const centre = m.gearOn(pipe, { teeth: 12, module: 1, ...THICK }, 'Centre pinion');
+  const great = m.beside(centre, 205, { teeth: 96 }, ['Great wheel', 'Great arbor']);
+  m.tool('weight', ...m.at(great));
+  m.chapter('The front plate', 'It holds the other end of every arbor.');
+  m.round(100, 'Front plate');
+  m.chapter(
+    'Three hands and a dial',
+    'The minute hand goes on the pipe, the hour hand on a wider pipe around it, and the seconds hand on the rod inside.',
+  );
+  m.on('hands', pipe);
+  m.on('seconds', rod);
+  return m;
+}

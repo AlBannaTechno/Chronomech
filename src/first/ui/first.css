@@ -1,0 +1,1039 @@
+/* The look of the first five machines, as it was in the days when they were made. It is only used inside the
+   root that `Show` makes, so that nothing here reaches the workshop, and nothing from there gets in. */
+.first {
+  --paper: #ede5da;
+  --ink: #2e2620;
+  /* At least 4.5:1 on every part of the backdrop, its darkest corner included. */
+  --quiet: #55483d;
+  --line: #cfc0ac;
+  --petrol: #0f7a83;
+  --sienna: #b0472a;
+  --card: #fbf7f0;
+  --hover: #f3ebdf;
+  --chosen: #ebe0d1;
+  --bronze: #8a6426;
+  --edge: 16px;
+  /* Five sizes and two weights, no others. Jost sets names and large numbers;
+     Hanken Grotesk, with its taller lowercase, sets everything small. */
+  --display: "Jost Variable", "Jost", "Futura", sans-serif;
+  --text: "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
+  --small: 400 13px / 18px var(--text);
+  --body: 400 15px / 20px var(--text);
+  --strong: 500 15px / 20px var(--text);
+  --title: 500 20px / 24px var(--display);
+  --name: 500 28px / 32px var(--display);
+  --figure: 400 52px / 56px var(--display);
+  font: var(--body);
+  font-variant-numeric: tabular-nums;
+}
+* {
+  box-sizing: border-box;
+}
+h2,
+h3,
+p,
+dl,
+dd,
+ol,
+figure {
+  margin: 0;
+  padding: 0;
+}
+ol {
+  list-style: none;
+}
+small {
+  font: var(--small);
+  color: var(--quiet);
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled {
+  color: #8d7f71;
+  cursor: default;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+h3 {
+  font: var(--strong);
+}
+.link {
+  flex: none;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--ink);
+}
+[hidden] {
+  display: none;
+}
+:focus-visible {
+  outline: 2px solid var(--petrol);
+  outline-offset: 2px;
+}
+.sr {
+  position: absolute;
+  clip-path: inset(50%);
+}
+/* Cards lie on the scene, like labels beside an exhibit. */
+.card {
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow:
+    0 1px 2px rgb(80 58 38 / 0.1),
+    0 10px 32px rgb(80 58 38 / 0.12);
+}
+.icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.first {
+  position: relative;
+  height: 100dvh;
+  min-height: 600px;
+  display: grid;
+  grid-template:
+    "left rail view right" auto
+    "left rail clear right" minmax(0, 1fr)
+    "foot foot foot foot" auto / 264px 68px minmax(0, 1fr) 300px;
+  gap: 14px;
+  padding: var(--edge);
+  overflow: hidden;
+}
+/* The scene fills the window. The clear area tells it where the panels leave room. */
+.stage {
+  position: absolute;
+  inset: 0;
+}
+.stage canvas,
+.markers {
+  position: absolute;
+  inset: 0;
+}
+.stage canvas {
+  touch-action: none;
+  animation: appear 0.6s ease-out;
+}
+.clear {
+  grid-area: clear;
+  pointer-events: none;
+}
+.stage-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  max-width: 44ch;
+  margin: auto;
+  text-align: center;
+  color: var(--quiet);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.markers {
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.markers button {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.markers [hidden] {
+  display: none;
+}
+.markers button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.markers span {
+  width: 14px;
+  height: 14px;
+  margin: 7px;
+  border: 2px solid #fffaf2;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(46 38 32 / 0.55);
+  transition: scale 0.15s;
+}
+.markers button:hover,
+.markers [aria-pressed="true"] {
+  z-index: 1;
+}
+.markers button:hover span,
+.markers [aria-pressed="true"] span {
+  scale: 1.3;
+}
+.markers b {
+  padding: 3px 12px;
+  font: var(--strong);
+  color: var(--ink);
+  background: var(--card);
+  border-radius: 13px;
+  box-shadow: 0 2px 8px rgb(80 58 38 / 0.18);
+}
+.left {
+  grid-area: left;
+  z-index: 2;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-height: 0;
+  padding: 18px 16px 12px;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.top .choice {
+  flex: 1 1 100%;
+}
+.tabs .round {
+  align-self: center;
+  min-height: 0;
+  margin: 0 -8px 0 auto;
+  border: 0;
+}
+.tabs {
+  display: flex;
+  gap: 18px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  min-height: 34px;
+  margin-bottom: -1px;
+  color: var(--quiet);
+  border-bottom: 2px solid transparent;
+}
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs [aria-expanded="true"] {
+  font: var(--strong);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.parts {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 -10px;
+}
+.round .icon {
+  width: 18px;
+  height: 18px;
+}
+.round:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+/* The way back looks the same wherever it is. */
+.back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px 0 8px;
+  font: var(--strong);
+  background: var(--chosen);
+  border-radius: 17px;
+}
+.back:hover {
+  background: #d8c8b2;
+}
+.back .icon {
+  width: 18px;
+  height: 18px;
+}
+.inspector > .back {
+  margin: -4px 0 12px -4px;
+}
+.leave {
+  position: absolute;
+  top: var(--edge);
+  left: 50%;
+  z-index: 3;
+  padding: 5px;
+  border-radius: 22px;
+  transform: translateX(-50%);
+}
+.parts > p {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 10px 4px;
+  font: var(--small);
+  color: var(--quiet);
+}
+.parts button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  text-align: left;
+  border-radius: 10px;
+}
+.parts i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.parts .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parts .count {
+  margin-left: auto;
+  color: var(--quiet);
+}
+.parts button:hover,
+.parts [data-hovered="true"] {
+  background: var(--hover);
+}
+.parts [aria-pressed="true"] {
+  font: var(--strong);
+  background: var(--chosen);
+}
+.rail {
+  grid-area: rail;
+  z-index: 3;
+  align-self: start;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+}
+.rail button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 0 5px;
+  font: var(--small);
+  color: var(--quiet);
+  border-radius: 12px;
+}
+.rail button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.rail [aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--chosen);
+}
+.tool {
+  position: relative;
+}
+.flyout {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 14px);
+  width: 260px;
+  padding: 12px 18px 10px;
+}
+.viewbar {
+  grid-area: view;
+  z-index: 2;
+  justify-self: center;
+  display: flex;
+  padding: 4px;
+}
+.viewbar button {
+  min-height: 34px;
+  padding: 0 16px;
+  color: var(--quiet);
+  border-radius: 14px;
+}
+.viewbar button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.inspector {
+  grid-area: right;
+  z-index: 2;
+  align-self: start;
+  max-height: 100%;
+  padding: 18px 20px 20px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.inspector header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+}
+.inspector h2 {
+  font: var(--name);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.round {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 -8px 0 0;
+  color: var(--quiet);
+  border-radius: 50%;
+}
+.about {
+  margin-top: 8px;
+  line-height: 22px;
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+.about + dl {
+  margin-top: 16px;
+}
+.main {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font: var(--strong);
+  color: var(--card);
+  background: var(--ink);
+  border-radius: 22px;
+}
+.main:hover {
+  background: #4a3d33;
+}
+.inspector > .main {
+  width: 100%;
+  margin-top: 16px;
+  padding-right: 10px;
+}
+.second {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  font: var(--strong);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+.second:hover {
+  background: var(--hover);
+}
+.second .icon {
+  width: 18px;
+  height: 18px;
+}
+.inspector > h3 {
+  margin: 18px 0 4px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 8px;
+  margin-top: 18px;
+}
+.inspector .facts div {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 0 8px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+}
+.facts .icon {
+  grid-row: 1 / 3;
+  color: var(--bronze);
+}
+.facts dt {
+  font: var(--small);
+}
+.facts dd {
+  display: block;
+  text-align: left;
+}
+.meter {
+  padding: 6px 0 10px;
+}
+.meter p {
+  display: flex;
+  justify-content: space-between;
+  color: var(--quiet);
+}
+.meter b {
+  font: var(--strong);
+  color: var(--ink);
+}
+.meter i {
+  display: block;
+  height: 6px;
+  margin-top: 8px;
+  background: linear-gradient(90deg, var(--bronze) calc(var(--share) * 100%), var(--line) 0);
+  border-radius: 3px;
+}
+.tour header {
+  align-items: center;
+  color: var(--quiet);
+}
+.tour h2 {
+  margin-top: 4px;
+}
+.steps {
+  display: flex;
+  gap: 5px;
+  margin: 20px 0 16px;
+}
+.steps i {
+  flex: 1;
+  height: 4px;
+  background: var(--line);
+  border-radius: 2px;
+}
+.steps [data-done="true"] {
+  background: var(--bronze);
+}
+.again {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+}
+.turnpage {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+}
+.turnpage button:first-child {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+.turnpage button:first-child:enabled:hover {
+  background: var(--hover);
+}
+.figure[hidden] {
+  display: none;
+}
+.figure {
+  margin: 14px 0 12px;
+  font: var(--figure);
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.02em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.figure span {
+  white-space: nowrap;
+  font: var(--body);
+  letter-spacing: 0;
+  color: var(--quiet);
+}
+dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+dl div:last-child {
+  border-bottom: 1px solid var(--line);
+}
+dt {
+  color: var(--quiet);
+}
+/* Units get a column of their own, so the numbers above each other end on one line. */
+dd {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto 28px;
+  gap: 5px;
+  align-items: baseline;
+  text-align: right;
+  font: var(--strong);
+}
+dd[data-plain="true"] {
+  display: block;
+}
+dd small {
+  text-align: left;
+}
+.curve {
+  margin: 6px 0 14px;
+}
+.curve svg {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  overflow: visible;
+}
+.curve text {
+  font: var(--small);
+  fill: var(--quiet);
+}
+.curve .name {
+  fill: var(--ink);
+}
+.curve .grid {
+  stroke: var(--line);
+}
+.curve .motor,
+.curve .load {
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.curve .motor {
+  stroke: var(--petrol);
+}
+.curve .load {
+  stroke: var(--sienna);
+}
+.curve circle {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.curve p {
+  margin-top: 4px;
+  font: var(--small);
+  color: var(--quiet);
+}
+footer {
+  grid-area: foot;
+  z-index: 2;
+  padding: 14px 22px 16px;
+}
+.band ol {
+  display: grid;
+  grid-template-columns: repeat(var(--count), 1fr);
+}
+.band li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: start;
+  gap: 0 18px;
+  padding-right: 12px;
+}
+.band h3 {
+  width: 100%;
+  font: var(--body);
+  color: var(--quiet);
+}
+.band h3 span {
+  margin-left: 10px;
+}
+.band p {
+  font: var(--title);
+  font-weight: 400;
+}
+.band > div {
+  height: 14px;
+  margin-top: 8px;
+  clip-path: var(--shape);
+  background: var(--scale);
+}
+.dock {
+  display: flex;
+  gap: 16px 36px;
+  align-items: end;
+  margin-top: 14px;
+}
+.dock > .slider {
+  flex: 1 1 180px;
+  max-width: 340px;
+}
+.dock > .choice {
+  margin-left: auto;
+}
+.dock > .choice ~ .choice {
+  margin-left: 0;
+}
+.run {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.run p {
+  width: 96px;
+  color: var(--quiet);
+}
+.run [data-alert="true"] {
+  color: var(--sienna);
+  font: var(--strong);
+}
+.play {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: var(--card);
+  background: var(--ink);
+  border-radius: 50%;
+}
+.play:hover {
+  background: #4a3d33;
+}
+.wind b {
+  margin-left: 6px;
+  font: var(--strong);
+}
+.wind p {
+  font: var(--strong);
+}
+.wind div {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.wind button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  white-space: nowrap;
+  background: var(--chosen);
+  border-radius: 15px;
+}
+.wind button:hover {
+  background: #d8c8b2;
+}
+.wind .icon {
+  width: 18px;
+  height: 18px;
+}
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+}
+.slider label,
+.slider output {
+  font: var(--strong);
+}
+.slider input {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  cursor: pointer;
+  background: none;
+}
+/* The handle moves within the track, so the fill has to stop at its centre and not at the share. */
+.slider input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+.slider input::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+.slider {
+  --stop-to: calc(11px + (100% - 22px) * var(--to));
+  --track: linear-gradient(
+    90deg,
+    var(--line) var(--from),
+    var(--ink) var(--from) var(--stop-to),
+    var(--line) var(--stop-to)
+  );
+}
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  background: var(--card);
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(60 42 28 / 0.35);
+  transition: border-width 0.12s;
+}
+.slider input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  background: var(--card);
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+}
+.slider input:hover::-webkit-slider-thumb {
+  border-width: 7px;
+}
+.slider input:active::-webkit-slider-thumb {
+  border-width: 5px;
+}
+.choice legend {
+  padding: 0 0 4px;
+  font: var(--strong);
+}
+.choice > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(54px, 1fr);
+  padding: 3px;
+  background: var(--chosen);
+  border-radius: 17px;
+}
+.choice label {
+  position: relative;
+}
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choice span {
+  display: block;
+  padding: 4px 8px;
+  text-align: center;
+  color: var(--quiet);
+  border-radius: 14px;
+}
+.choice label:hover span {
+  color: var(--ink);
+}
+.choice :checked + span {
+  font: var(--strong);
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(80 58 38 / 0.2);
+}
+.choice :focus-visible + span {
+  outline: 2px solid var(--petrol);
+}
+/* Full view: only the tools stay. */
+.first[data-wide="true"] :is(.left, .viewbar, .inspector, footer) {
+  display: none;
+}
+.first[data-wide="true"] {
+  grid-template: "rail clear" minmax(0, 1fr) / 68px minmax(0, 1fr);
+}
+@media (max-height: 820px) {
+  .rail button {
+    padding: 4px 0 3px;
+  }
+  .parts button {
+    min-height: 30px;
+  }
+  .curve p {
+    display: none;
+  }
+  dl div {
+    padding: 4px 0;
+  }
+}
+@media (max-width: 1099px) {
+  .first {
+    --edge: 12px;
+  }
+  .first {
+    grid-template:
+      "left view" 90px
+      "rail clear" minmax(0, 1fr)
+      "foot foot" auto / 68px minmax(0, 1fr);
+    gap: 10px;
+  }
+  /* An open panel takes the place of the tools, not of the model. */
+  .first[data-panel="true"] {
+    grid-template:
+      "left view" 44px
+      "left clear" minmax(0, 1fr)
+      "foot foot" auto / 264px minmax(0, 1fr);
+  }
+  .first[data-panel="true"] .rail {
+    display: none;
+  }
+  .first[data-panel="false"] .left {
+    height: max-content;
+    max-height: none;
+  }
+  .left {
+    justify-self: start;
+    z-index: 4;
+    width: 264px;
+  }
+  .viewbar {
+    justify-self: end;
+    align-self: start;
+  }
+  .left .tabs {
+    margin-top: 6px;
+    border-bottom-color: transparent;
+  }
+  .top {
+    flex-wrap: nowrap;
+  }
+  .top .choice {
+    flex: 1;
+  }
+  .left {
+    padding-top: 12px;
+  }
+  /* Next to the model there is only room for what can be done with it. */
+  .first[data-detail="false"] .inspector {
+    align-self: end;
+  }
+  .first[data-detail="false"] .inspector > :not(.main, .second, .link) {
+    display: none;
+  }
+  .inspector {
+    grid-area: clear;
+    justify-self: end;
+    width: 280px;
+  }
+  .rail {
+    align-self: start;
+    justify-self: start;
+  }
+  .rail button {
+    width: 40px;
+    padding: 5px 0;
+    /* The name stays for screen readers, and as a tooltip. */
+    font-size: 0;
+    line-height: 0;
+  }
+  .run p:not([data-alert="true"]) {
+    display: none;
+  }
+  .dock {
+    flex-wrap: wrap;
+    gap: 12px 22px;
+  }
+  .dock > .slider {
+    flex-basis: 140px;
+  }
+  .dock > .choice {
+    margin-left: 0;
+  }
+  .band li {
+    gap: 0 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage canvas {
+    animation: none;
+  }
+}
+.top h1 {
+  margin: 0;
+  font: var(--title);
+  color: var(--quiet);
+}
+.top select {
+  flex: 1 1 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  font: var(--body);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.top select:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+@media (max-width: 1099px) {
+  .top h1 {
+    display: none;
+  }
+}
+/* What turns while the model is set up is the same as in `index.html`, which does not reach in here. */
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--quiet);
+  pointer-events: none;
+  animation: appear 0.25s 0.2s both;
+}
+.cogs {
+  display: flex;
+}
+.cogs svg {
+  width: 46px;
+  height: 46px;
+  fill: none;
+  animation: cog 7s linear infinite;
+}
+.cogs svg + svg {
+  margin-left: -13.5px;
+  animation-direction: reverse;
+}
+.cogs circle:first-child {
+  stroke: var(--sienna);
+  stroke-width: 4.4;
+  stroke-dasharray: 4.3 2.6115;
+}
+.cogs circle:last-child {
+  stroke: var(--petrol);
+  stroke-width: 2.4;
+}
+.cogs svg + svg circle:first-child {
+  stroke: var(--bronze);
+}
+@keyframes cog {
+  to {
+    transform: rotate(360deg);
+  }
+}

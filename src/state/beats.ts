@@ -224,6 +224,14 @@ function sayValue(design: Design, { id, label, value }: Extract<Act, { do: 'type
       .fields?.(part as never, design)
       .find((f) => f.label === label);
   if (field?.type === 'choice') return field.options.find((o) => o.value === value)?.label ?? String(value);
+  if (label === 'Held by') {
+    const on = design.arbors.find((a) => a.id === id)?.on;
+    return value === 'sleeve' && on
+      ? `${nameOf(design, on)}, as a sleeve`
+      : value === 'post'
+        ? 'a fixed post'
+        : 'two plates';
+  }
   if (label === 'Stands') return value === 'lying' ? 'lying flat' : 'upright';
   if (typeof value === 'string')
     return value in MATERIALS ? MATERIALS[value as keyof typeof MATERIALS].name : value;
