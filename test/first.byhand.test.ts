@@ -99,7 +99,7 @@ describe('by hand', () => {
     const third = h.beside(wheel, 60.4, { teeth: 8, ...thick });
     const thirdWheel = h.gear({ teeth: 80, module: 0.7 }, ...h.at(third));
     const last = h.beside(thirdWheel, 131.9, { teeth: 8, ...thick });
-    h.tool('escapement', ...h.at(last));
+    h.set(h.tool('escapement', ...h.at(last)), 'Pendulum length', 248.4);
     h.set(h.tool('weight', ...h.at(great)), 'Mass', 0.7);
     h.round(110);
     h.selected = undefined;
@@ -109,7 +109,7 @@ describe('by hand', () => {
 
   it('the reduction gearbox', () => {
     const h = new Hand('machine', 2, 5);
-    h.rect(520, 300, 120, -10);
+    h.rect(610, 300, 145, -10);
     const one = h.gear({ teeth: 34, module: 1, width: 14, material: 'steel' }, 0, 0);
     const two = h.beside(one, 330, { teeth: 136, width: 12, material: 'titanium' });
     const three = h.gear({ teeth: 30, module: 1.5, width: 18, material: 'steel' }, ...h.at(two));
@@ -117,7 +117,7 @@ describe('by hand', () => {
     h.gear({ teeth: 40, module: 1.5, width: 20, material: 'steel' }, ...h.at(four));
     // Where its middle goes, as a click at the rim of the pinion is over the second wheel.
     const six = h.gear({ teeth: 150, module: 1.5, width: 18, material: 'bronze' }, 299.7, -26.7);
-    h.rect(520, 300, 120, -10);
+    h.rect(610, 300, 145, -10);
     h.selected = undefined;
     const motor = h.tool('motor', 0, 0);
     h.set(motor, 'Torque when held still', 1.2);
@@ -165,7 +165,7 @@ describe.each(['pocket', 'wrist', 'wall'])('the %s clock', (id) => {
     const escapement = find(design, 'escapement');
     if (!escapement) throw new Error('No escapement');
     for (const h of design.parts.filter((p): p is HandPart => p.kind === 'hand'))
-      expect(Math.abs(gainOf(design, train, h) as number)).toBeLessThan(60);
+      expect(Math.abs(gainOf(design, train, h) as number)).toBeLessThan(15);
     const regulator = new Regulator(train, escapement, storesOf(train, escapement.arborId));
     for (let t = 0; t < 30; t += 1 / 60) regulator.step(1 / 60);
     expect(regulator.read().running).toBe(true);

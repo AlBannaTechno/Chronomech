@@ -109,7 +109,8 @@ export function pendulumClock(): Design {
   const thirdWheel = d.on(third.arbor, 'Third wheel', 80, 0.7);
   const last = d.beside(thirdWheel.id, 131.9, 'Escape pinion', 8);
   d.name(last.arbor, 'Escape arbor');
-  d.take(addEscapement(d.design, last.arbor));
+  const e = d.take(addEscapement(d.design, last.arbor));
+  d.design = updatePart(d.design, e, { pendulum: 248.4 });
   const weight = d.take(addWeight(d.design, great.arbor));
   d.design = updatePart(d.design, weight, { mass: 0.7 });
   d.take(addPlate(d.design, { type: 'round', radius: 110 }, { x: 0, y: 0 }), 'Front plate');
@@ -120,7 +121,7 @@ export function pendulumClock(): Design {
 /** Three pairs of gears, 60 to 1. */
 export function reductionGearbox(): Design {
   const d = new Drawing('machine', 'Reduction gearbox');
-  d.take(addPlate(d.design, { type: 'rect', width: 520, height: 300 }, { x: 120, y: -10 }), 'Back plate');
+  d.take(addPlate(d.design, { type: 'rect', width: 610, height: 300 }, { x: 145, y: -10 }), 'Back plate');
   const input = d.arbor(0, 0, 'Motor shaft');
   const g1 = d.on(input, 'Motor pinion', 34, 1, { width: 14, material: 'steel' });
   const g2 = d.beside(g1.id, 330, 'First wheel', 136, { width: 12, material: 'titanium' });
@@ -131,7 +132,7 @@ export function reductionGearbox(): Design {
   const g5 = d.on(g4.arbor, 'Third pinion', 40, 1.5, { width: 20, material: 'steel' });
   const g6 = d.beside(g5.id, 340, 'Output wheel', 150, { width: 18, material: 'bronze' });
   d.name(g6.arbor, 'Output shaft');
-  d.take(addPlate(d.design, { type: 'rect', width: 520, height: 300 }, { x: 120, y: -10 }), 'Front plate');
+  d.take(addPlate(d.design, { type: 'rect', width: 610, height: 300 }, { x: 145, y: -10 }), 'Front plate');
   const motor = d.take(addMotor(d.design, input));
   d.design = updatePart(d.design, motor, { torque: 1.2 });
   d.design = updatePart(d.design, motor, { rpm: 6000 });

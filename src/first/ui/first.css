@@ -904,7 +904,11 @@ footer {
   .left {
     padding-top: 12px;
   }
+  /* Next to the model there is only room for what can be done with it. */
   .first[data-detail="false"] .inspector {
+    align-self: end;
+  }
+  .first[data-detail="false"] .inspector > :not(.main, .link) {
     display: none;
   }
   .inspector {
@@ -966,6 +970,11 @@ footer {
 .top select:hover {
   color: var(--ink);
   background: var(--hover);
+}
+@media (max-width: 1099px) {
+  .top h1 {
+    display: none;
+  }
 }
 /* What turns while the model is set up is the same as in `index.html`, which does not reach in here. */
 .loading {
