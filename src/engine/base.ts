@@ -10,7 +10,7 @@ const tidy = (v: number) => Number(v.toFixed(4)) || 0;
 export const newBase = (design: Design): Base => ({
   name: 'Base',
   material: 'oak',
-  thickness: tidy(KITS[design.kind].bridge.radius * 0.6),
+  thickness: tidy(KITS[design.kind].bridge.radius * 0.45),
 });
 
 /** Stands a design up on a base of its own. */

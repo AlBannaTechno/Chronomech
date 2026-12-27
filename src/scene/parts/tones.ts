@@ -11,7 +11,7 @@ export const IRON = '#8d867e';
 export const OAK = '#a88d6d';
 export const OAK_DARK = '#8c7355';
 /** Sanded and waxed, for a base. */
-export const PALE_OAK = '#d6c7ae';
+export const PALE_OAK = '#d1c7b7';
 export const CLOTH = '#ece2d0';
 export const STONES = '#b5a999';
 export const WATER = '#a6b2ae';
