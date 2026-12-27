@@ -80,7 +80,8 @@ export interface Step {
 
 const teeth = (g: GearPart) =>
   count(g.teeth, g.type === 'worm' ? 'start' : 'tooth').replace('tooths', 'teeth');
-const times = (n: number) => (Math.abs(n - Math.round(n)) < 0.02 ? String(Math.round(n)) : significant(n));
+const times = (n: number) =>
+  String(Math.abs(n - Math.round(n)) < 0.02 ? Math.round(n) : Number(n.toPrecision(3)));
 
 /** What a pair of wheels, a belt or a stage does to the speed. */
 function change(slower: number | null): string {
@@ -121,7 +122,9 @@ export function tourOf(design: Design, train: Train): Step[] {
       const text = `${driver.name} has ${teeth(driver)}, and ${driven.name} has ${teeth(driven)}. ${change(stop.slower)}`;
       add(driven, `${driver.name} turns ${driven.name}`, text);
     } else {
-      const does = meaningOf(design, via.part.id)?.does ?? '';
+      // A stage of planets that makes it faster does the opposite of what is said about it.
+      const usual = via.part.kind !== 'planetary' || (stop.slower ?? 1) >= 1;
+      const does = (usual && meaningOf(design, via.part.id)?.does) || '';
       add(via.part, via.part.name, `${does} ${stop.slower === null ? '' : change(stop.slower)}`.trim());
     }
   }
@@ -129,7 +132,8 @@ export function tourOf(design: Design, train: Train): Step[] {
   const end = last && partsOn(design, last.arbor.id).find((p) => p.kind === 'escapement' || isLoad(p));
   if (end) {
     const { what = '', does = '' } = meaningOf(design, end.id) ?? {};
-    add(end, `It ends here: ${end.name}`, `${what} ${does}`.trim());
+    // What is said about a load is about choosing one.
+    add(end, `It ends here: ${end.name}`, isLoad(end) ? what : `${what} ${does}`.trim());
   }
   const hand = design.parts.find((p) => p.kind === 'hand' && p.shows === 'minute');
   if (hand) add(hand, 'The hands', meaningOf(design, hand.id)?.does ?? '');

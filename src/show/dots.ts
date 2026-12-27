@@ -9,10 +9,14 @@ export interface Dot {
   level: number;
 }
 
+const ON_AXIS = new Set<Part['kind']>([
+  ...(['crank', 'sails', 'turbine', 'lever', 'rotor', 'planet', 'cam', 'slider', 'geneva', 'rack'] as const),
+]);
+
 /**
  * The dot sits on the side that is looked at: near the rim of a wheel, and on the lower half of a pinion, so
  * that two on one arbor stand apart. `front` is 1 when one looks from above, and `turn` the angle of a hand
- * from twelve.
+ * from twelve, or of a pendulum from straight down.
  */
 export function dotOf(design: Design, part: Part, front: 1 | -1, turn = 0): Dot | null {
   const arbor = design.arbors.find((a) => a.id === part.arborId);
@@ -32,7 +36,7 @@ export function dotOf(design: Design, part: Part, front: 1 | -1, turn = 0): Dot 
       return put(part.type === 'internal' || part.teeth >= 40 ? pitch * 0.93 : -pitch * 0.72);
     }
     case 'escapement':
-      return beatDot(part, arbor, front);
+      return beatDot(part, arbor, front, turn);
     case 'hand': {
       const way = part.faces === 'up' ? 1 : -1;
       return put(part.length * 0.72 * Math.cos(turn), way * part.length * 0.72 * Math.sin(turn));
@@ -42,6 +46,8 @@ export function dotOf(design: Design, part: Part, front: 1 | -1, turn = 0): Dot 
     case 'planetary':
       return put(wide * 0.9);
   }
+  // What is not round, or is mostly air, has it on its axis.
+  if (ON_AXIS.has(part.kind)) return put(0);
   if (isLoad(part)) return put(-wide * 0.5, -wide * 0.5);
   // A part between two arbors has its dot between those.
   const other = linksOf(part)
@@ -53,10 +59,12 @@ export function dotOf(design: Design, part: Part, front: 1 | -1, turn = 0): Dot 
 }
 
 /** On the balance, or on the bob of the pendulum. */
-function beatDot(e: EscapementPart, arbor: Arbor, front: 1 | -1): Dot {
+function beatDot(e: EscapementPart, arbor: Arbor, front: 1 | -1, turn: number): Dot {
   const { lever, balance } = escapementPoints(e);
-  if (e.type === 'deadbeat')
-    return { at: [arbor.x + lever.x, arbor.y + lever.y - e.pendulum, e.at], level: e.at };
+  if (e.type === 'deadbeat') {
+    const [x, y] = [arbor.x + lever.x, arbor.y + lever.y];
+    return { at: [x + Math.sin(turn) * e.pendulum, y - Math.cos(turn) * e.pendulum, e.at], level: e.at };
+  }
   const middle = e.fixedTeeth ? { x: 0, y: 0 } : balance;
   const level = e.balanceAt ?? e.at;
   const y = arbor.y + middle.y + e.balanceRadius * 0.86;

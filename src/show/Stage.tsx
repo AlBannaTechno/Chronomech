@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Design, Part } from '../engine/design';
 import { partsInOrder } from '../engine/spine';
-import { targetOf } from '../first/ui/Own';
 import { enter } from '../scene/stage';
 import type { Viewport } from '../scene/Viewport';
 import { analyse } from '../state/analysis';
@@ -118,9 +117,11 @@ function placer(viewport: Viewport, design: Design, holder: () => HTMLElement | 
   let known = new Map<string, Dot | null>();
   let shown = new Set<string>();
   const find = (part: Part, front: 1 | -1) => {
-    // Hands go round, and everything else has its dot in one place.
+    // Hands go round, a pendulum swings, and everything else has its dot in one place.
     if (part.kind === 'hand')
       return dotOf(design, part, front, simulation.hand(part.shows, part.arborId, part.faces));
+    if (part.kind === 'escapement' && part.type === 'deadbeat')
+      return dotOf(design, part, front, simulation.action(part).balance);
     const dot = known.get(part.id) ?? dotOf(design, part, front);
     known.set(part.id, dot);
     return dot;
@@ -150,6 +151,3 @@ function placer(viewport: Viewport, design: Design, holder: () => HTMLElement | 
     for (const { id, at } of spots) if (shown.has(id)) at.style.visibility = '';
   };
 }
-
-/** Whether something was pressed on the model, and not on a panel. */
-export const onStage = (e: Event) => targetOf(e)?.closest('.stage') !== null;

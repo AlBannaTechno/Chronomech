@@ -32,3 +32,27 @@ dd[data-plain="true"] {
     padding-right: 4px;
   }
 }
+@media (max-width: 1099px) {
+  .first[data-detail="false"] .inspector > header:not(.main, .second) {
+    display: block;
+  }
+  /* All controls of a clock on one line. */
+  .dock {
+    column-gap: 16px;
+  }
+  .dock > .slider {
+    flex-basis: 100px;
+  }
+  .choice > div {
+    grid-auto-columns: minmax(46px, 1fr);
+  }
+  .choice span {
+    padding: 4px 5px;
+  }
+}
+/* Times and forces are too long for one line, so all of them take two. */
+@media (max-width: 1099px) {
+  .band[data-timed="true"] p {
+    flex-basis: 100%;
+  }
+}

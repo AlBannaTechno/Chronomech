@@ -203,7 +203,12 @@ main[data-graphs="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
   width: 190px;
+  min-width: 78px;
   font: var(--strong);
+}
+/* Where it gets tight, the name gives way, and never the buttons at the end. */
+.bar > :not(.naming) {
+  flex-shrink: 0;
 }
 input.naming:not(:hover, :focus) {
   border-color: transparent;
@@ -2333,7 +2338,7 @@ main[data-properties="away"] {
     display: none;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1160px) {
   .ribbon .quiet-names button {
     min-width: 34px;
   }
@@ -2514,7 +2519,7 @@ kbd {
   background: none;
   cursor: default;
 }
-@media (max-width: 1380px) {
+@media (max-width: 1460px) {
   .bar .finder-field {
     width: 160px;
   }
@@ -2537,10 +2542,9 @@ kbd {
   }
 }
 
-/* A tablet held upright. The bar takes two lines, so that nothing in it is out of reach. */
-@media (max-width: 960px) {
+/* A small tablet, or one held upright. The bar takes two lines, so that nothing in it is out of reach. */
+@media (max-width: 1160px) {
   main {
-    min-width: 740px;
     grid-template-rows: auto auto minmax(0, 1fr);
   }
   main[data-graphs="true"] {
@@ -2567,6 +2571,11 @@ kbd {
   }
   .bar .segments button {
     padding: 0 12px;
+  }
+}
+@media (max-width: 960px) {
+  main {
+    min-width: 740px;
   }
 }
 /* A finger needs more room than a pointer. */

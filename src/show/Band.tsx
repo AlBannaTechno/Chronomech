@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { sourceOf } from '../engine/design';
 import { periodOf } from '../engine/regulator';
 import { levelsOf, type Stop, shortened, spineOf } from '../engine/spine';
 import { analyse } from '../state/analysis';
@@ -39,7 +40,12 @@ export function Band() {
     '--count': stops.length,
   } as CSSProperties;
   return (
-    <section className="band" style={style} aria-label="Speed and force from the first to the last part">
+    <section
+      className="band"
+      data-timed={timed(design)}
+      style={style}
+      aria-label="Speed and force from the first to the last part"
+    >
       <ol>
         {stops.map((s, i) => (
           <Column
@@ -61,7 +67,8 @@ function Column({ stop, place }: { stop: Stop; place: 'first' | 'last' | 'betwee
   const period = periodOf(design, train, stop.body);
   // Wheels of a clock turn so slowly that the time for one turn says more than a speed.
   const [time, unit] = briefly(period ?? 0);
-  const [force, size] = torque(Math.abs(r?.torque ?? 0));
+  const held = Math.abs(r?.torque ?? 0);
+  const [force, size] = torque(held);
   return (
     <li>
       <h3>
@@ -73,13 +80,19 @@ function Column({ stop, place }: { stop: Stop; place: 'first' | 'last' | 'betwee
           <small>1 turn in</small> {time} <small>{unit}</small>
         </p>
       ) : (
+        // Turned by hand it has no speed of its own.
+        sourceOf(design) && (
+          <p>
+            {significant(Math.abs(r?.rpm ?? 0))} <small>rpm</small>
+          </p>
+        )
+      )}
+      {/* A train that works for nothing has only a trace of friction. */}
+      {held > 1e-9 && (
         <p>
-          {significant(Math.abs(r?.rpm ?? 0))} <small>rpm</small>
+          {force} <small>{size}</small>
         </p>
       )}
-      <p>
-        {force} <small>{size}</small>
-      </p>
     </li>
   );
 }

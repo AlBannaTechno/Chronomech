@@ -14,6 +14,7 @@ import {
   nameOf,
   type Part,
   type Plate,
+  sourceOf,
 } from '../engine/design';
 import { specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns } from '../engine/regulator';
@@ -179,7 +180,7 @@ function MachineFacts({ design }: { design: Design }) {
         </p>
       )}
       {motor && motors.length === 1 && <MotorCurve motor={motor} />}
-      {driven && (
+      {driven && (taken !== null || given > 1e-6) && (
         <dl>
           <Row name="Power in" value={significant(given)} unit="W" />
           {taken !== null && (
@@ -206,6 +207,7 @@ function Turning({ design, body }: { design: Design; body: string }) {
   const [time, unit] = briefly(period ?? 0);
   const [force, size] = torque(Math.abs(r?.torque ?? 0));
   if (levelsOf(design, train)(body) === null) return <Row name="Speed" value="Stands still" />;
+  if (!sourceOf(design)) return <Row name="Speed" value="Turned by hand" />;
   return (
     <>
       {period ? (
