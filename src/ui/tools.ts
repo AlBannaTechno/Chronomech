@@ -1,5 +1,6 @@
 import {
   BASE,
+  CASE,
   type Design,
   GEAR_TYPES,
   type GearType,
@@ -90,6 +91,13 @@ export const TOOLS: ToolEntry[] = [
     },
   },
   {
+    ...{ tool: 'case', label: 'Case', icon: 'case', shelf: 'Frame', kinds: ['watch'] },
+    ...{
+      text: 'A ring around the movement, for the pocket or the wrist. One click puts it there',
+      words: 'watch housing shell body lugs strap crown bow bezel pocket wrist ring',
+    },
+  },
+  {
     ...{ tool: 'bridge', label: 'Bridge', icon: 'bridge', shelf: 'Frame', usual: TIMED },
     ...{ text: 'Holds the upper ends of arbors (B)', words: 'cock support bearing holder arm' },
   },
@@ -154,10 +162,11 @@ export function findTools(tools: ToolEntry[], query: string): ToolEntry[] {
 /** The tool that made something, by its key, so that it can be explained. */
 export function madeBy(design: Design, id: string): string | undefined {
   if (id === BASE) return 'base';
+  if (id === CASE) return 'case';
   const plate = design.plates.find((p) => p.id === id);
   if (plate) {
-    if (isOpen(plate)) return 'frame';
     if (plate.role === 'dial') return 'hands';
+    if (plate.role === 'plate' && isOpen(plate)) return 'frame';
     return { round: 'plate', rect: 'rect', bridge: 'bridge' }[plate.shape.type];
   }
   if (design.arbors.some((a) => a.id === id)) return 'arbor';

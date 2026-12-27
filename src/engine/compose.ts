@@ -1,9 +1,11 @@
 import { withoutBase } from './base';
+import { withoutCase } from './case';
 import { type Contact, centreDistance, contactsOf, threadSlant, tolerance, unlike } from './contact';
 import {
   type Arbor,
   arborOf,
   BASE,
+  CASE,
   coneAngle,
   type Design,
   type EscapementPart,
@@ -44,7 +46,7 @@ import {
   top,
 } from './frame';
 import { PINION, pitchRadius, rootRadius, STANDARD_PRESSURE_ANGLE } from './gear';
-import { isOpen, postRadius, postsOf } from './openframe';
+import { armOf, dialFeet, isOpen, openingOf, postRadius, postsOf, SCALE } from './openframe';
 import { plateDistance, plateReach } from './outline';
 import { inLineWithIt, linksOf, PARTS, relinked, specOf } from './parts';
 import { bulk, sizeOf, tidy } from './parts/size';
@@ -377,7 +379,7 @@ export function addPlate(
     const made = put(free ? design : lift(design, plate.thickness));
     // The hands of a watch go to the other side of its plate, once there is one.
     const minute = design.parts.find((p) => p.kind === 'hand' && p.shows === 'minute' && p.faces === 'up');
-    if (design.kind === 'watch' && minute)
+    if (design.kind === 'watch' && minute && design.face !== 'over')
       return { ...made, design: addMotionWork(made.design, minute.arborId).design };
     return { ...made, design: settleOutside(made.design) };
   }
@@ -441,7 +443,7 @@ export function frontOf(design: Design): { side: 'up' | 'down'; start: number } 
   const { gap } = KITS[design.kind];
   const plate = mainPlate(design);
   const discs = discsOf(design);
-  if (design.kind === 'watch' && plate) {
+  if (design.kind === 'watch' && plate && design.face !== 'over') {
     const low = Math.min(plate.z, ...discs.filter((d) => d.high <= plate.z).map((d) => d.low));
     return { side: 'down', start: low - gap };
   }
@@ -604,6 +606,36 @@ export function removeFoot(design: Design, plateId: string, index: number): Desi
   );
 }
 
+/** A bridge for a single arbor needs one foot when it is a slim arm, and a second one when it is solid. */
+export function slimmed(design: Design, plateId: string, slim: boolean): Design {
+  const plate = design.plates.find((p) => p.id === plateId);
+  const points = plate ? bridgePoints(design, plate) : [];
+  const [held, feet] = [points.filter((p) => p.staff), points.filter((p) => !p.staff)];
+  const [arbor] = held;
+  if (!plate || !arbor || held.length > 1) return design;
+  const swap = (next: Plate) => ({
+    ...design,
+    plates: design.plates.map((p) => (p === plate ? next : p)),
+  });
+  const { shape } = plate;
+  if (shape.type !== 'bridge') return design;
+  const [near, ...others] = feet.sort((a, b) => apart(a, arbor) - apart(b, arbor));
+  if (slim)
+    return near && others.length > 0
+      ? swap({
+          ...plate,
+          shape: { ...shape, points: shape.points.filter((_, i) => i === arbor.index || i === near.index) },
+          solid: shape.points,
+        })
+      : design;
+  const { solid, ...rest } = plate;
+  // Somebody may have moved it since. Then a new foot is found for it.
+  if (solid && shape.points.every((p) => solid.some((q) => apart(p, q) < 1e-6)))
+    return swap({ ...rest, shape: { ...shape, points: solid } });
+  const plain = solid ? swap(rest) : design;
+  return feet.length === 1 ? addFoot(plain, plateId) : plain;
+}
+
 /** One more foot, where there is room at the edge of the main plate. */
 export function addFoot(design: Design, plateId: string): Design {
   const plate = design.plates.find((p) => p.id === plateId);
@@ -638,6 +670,8 @@ export function platesMeet(a: Plate, b: Plate): boolean {
 /** Where a bridge or plate stands on the plate below: its points that hold no arbor. */
 export interface Pillar extends Point {
   plateId: string;
+  /** The plate it stands on. */
+  on: string;
   from: number;
   to: number;
   /** Radius. */
@@ -647,7 +681,7 @@ export interface Pillar extends Point {
 export function pillarsOf(design: Design): Pillar[] {
   const staffs = staffsOf(design);
   const base = mainPlate(design);
-  return design.plates.flatMap((p) => {
+  const under = design.plates.flatMap((p): Pillar[] => {
     if (!base || p.id === base.id || p.role === 'dial' || p.z < top(base)) return [];
     const spots: Point[] =
       p.shape.type === 'bridge'
@@ -658,8 +692,9 @@ export function pillarsOf(design: Design): Pillar[] {
     const r = postRadius(design, p);
     return spots
       .filter((q) => staffs.every((s) => apart(s, q) > s.diameter) && plateDistance(base, q) < 0)
-      .map((q) => ({ ...q, plateId: p.id, from: top(base), to: p.z, r }));
+      .map((q) => ({ ...q, plateId: p.id, on: base.id, from: top(base), to: p.z, r }));
   });
+  return [...under, ...dialFeet(design)];
 }
 
 /** Where the pillars of a solid plate stand. */
@@ -1413,6 +1448,16 @@ export function linkedTo(design: Design, arborId: string): Set<string> {
   return found;
 }
 
+/** Height for something bulky on the back of a watch whose dial lies over the wheels. */
+export function behind(design: Design, spot: Point, radius: number, half: number): number {
+  const { gap } = KITS[design.kind];
+  const floor = mainPlate(design)?.z ?? 0;
+  const lows = discsOf(design)
+    .filter((d) => d.high <= floor + 1e-6 && apart(d, spot) < d.radius + radius)
+    .map((d) => d.low);
+  return tidy(Math.min(floor, ...lows) - gap - half);
+}
+
 /** Height for something bulky: outside the plates, on the end of the arbor that no other one is in line with. */
 export function outside(design: Design, arbor: Arbor, radius: number, half: number): number {
   const { gap } = KITS[design.kind];
@@ -1755,11 +1800,53 @@ export function addHand(design: Design, arborId: string, shows: HandPart['shows'
   const reach = dialRadius(design);
   const room = (reach - off) * long;
   // Its ring of marks leaves the middle free for the other hands.
-  const small = Math.max(off - 0.17 * reach, 0.25 * reach) / 1.16;
+  const small = Math.min(
+    Math.max(off - 0.17 * reach, 0.25 * reach) / SCALE.outer,
+    dial && isOpen(dial) ? smallHand(design, dial, off) : Number.POSITIVE_INFINITY,
+  );
   return addPart(base, label, arborId, {
     ...{ kind: 'hand', shows, faces: side, length: tidy(off > 0.1 * reach ? Math.min(room, small) : room) },
     at: tidy(side === 'down' ? face - step : face + step),
   });
+}
+
+/** Length of a hand off the middle whose own scale stays within the opening of a dial. */
+const smallHand = (design: Design, dial: Plate, off: number) =>
+  Math.max((openingOf(design, dial) - off) * 0.55, armOf(design, dial) * 0.5) / SCALE.outer;
+
+/** Hands off the middle become shorter, where the ring of an open dial leaves them less room. */
+export function fitHands(design: Design): Design {
+  const dial = design.plates.find((p) => p.role === 'dial');
+  if (!dial || !isOpen(dial)) return design;
+  const parts = design.parts.map((p) => {
+    const off = p.kind === 'hand' ? apart(dial, arborOf(design, p.arborId)) : 0;
+    if (p.kind !== 'hand' || off < 1e-3) return p;
+    return { ...p, length: tidy(Math.min(p.length, smallHand(design, dial, off))) };
+  });
+  return { ...design, parts };
+}
+
+/** Puts the dial and the hands of a watch over its wheels, or back behind the main plate. */
+export function faceAs(design: Design, face: 'over' | 'behind'): Design {
+  if ((design.face ?? 'behind') === face) return design;
+  const { face: _face, ...rest } = design;
+  // A rotor swings on the other side, so it makes room first and comes back last.
+  const rotor = design.parts.find((p) => p.kind === 'rotor');
+  let next = without(face === 'over' ? { ...rest, face } : rest, (p) => p.id === rotor?.id);
+  const minute = design.parts.find((p) => p.kind === 'hand' && p.shows === 'minute');
+  const others = design.parts.filter((p) => p.kind === 'hand' && p.id !== minute?.id);
+  if (minute) next = addMotionWork(next, minute.arborId).design;
+  else
+    for (const h of others) {
+      if (h.kind !== 'hand') continue;
+      next = addHand(next, h.arborId, h.shows).design;
+    }
+  const again = rotor && PARTS.rotor.add?.(next, rotor.arborId);
+  if (rotor && again) {
+    const { id: _id, at: _at, arborId: _arborId, ...same } = rotor;
+    next = updatePart(again.design, again.id, same);
+  }
+  return settleOutside(next);
 }
 
 /**
@@ -1776,6 +1863,7 @@ export function addMotionWork(design: Design, arborId: string): Made {
   // Wheels, hands and dial from an earlier time make way.
   const old = motionWorkOf(design);
   const seconds = design.parts.find((p) => p.kind === 'hand' && p.shows === 'second');
+  const was = design.plates.find((p) => p.role === 'dial');
   // What hangs behind the dial is moved by the hour pipe, so it comes back once that is there again.
   const shown = design.parts.filter((p) => p.kind !== 'hand' && 'faces' in p && old.arbors.has(p.arborId));
   const kept = without(design, (p) => p.kind === 'hand' || old.parts.has(p.id) || shown.includes(p));
@@ -1803,11 +1891,17 @@ export function addMotionWork(design: Design, arborId: string): Made {
     const plate = mainPlate(next);
     // Beside the centre, away from arbors that come through on this side.
     const others = staffsOf(next).filter((s) => s.id !== arborId);
+    // Over the wheels it stands on a bridge, or where nothing turns under it.
+    const over = next.face === 'over' ? solidPlates(next).filter((p) => p.id !== plate?.id) : [];
+    const turns = next.face === 'over' ? discsOf(next) : [];
+    const blocked = (p: Point) =>
+      !over.some((q) => plateDistance(q, p) < 0) && turns.some((d) => apart(d, p) < d.radius + kit.arbor);
     let best = { angle: 0, room: Number.NEGATIVE_INFINITY };
     for (let angle = 0; angle < 360; angle += 15) {
       const p = polar(centre, module * 20, angle);
       const room = Math.min(...others.map((s) => apart(s, p)), plate ? -plateDistance(plate, p) : 1e3);
-      if (room > best.room + 1e-6) best = { angle, room };
+      const free = room - (blocked(p) ? 1e3 : 0);
+      if (free > best.room + 1e-6) best = { angle, room: free };
     }
     return polar(centre, module * 20, best.angle);
   })();
@@ -1826,7 +1920,13 @@ export function addMotionWork(design: Design, arborId: string): Made {
   wheel(32, thin, second, 'Hour wheel', pipe.id);
   const plate = mainPlate(design);
   const radius = plate ? plateReach(plate) * 0.98 : kit.plate.radius;
-  next = addPlate(next, { type: 'round', radius: tidy(radius) }, centre, 'dial').design;
+  const dial = addPlate(next, { type: 'round', radius: tidy(radius) }, centre, 'dial');
+  next = dial.design;
+  if (was) {
+    const { name, material, open, arm, marks } = was;
+    const own = { name, material, ...(open && { open }), ...(arm && { arm }), ...(marks && { marks }) };
+    next = updatePlate(next, dial.id, own);
+  }
   next = addHand(next, pipe.id, 'hour').design;
   next = addHand(next, arborId, 'minute').design;
   if (seconds) next = addHand(next, seconds.arborId, 'second').design;
@@ -2534,12 +2634,14 @@ export function rename(design: Design, id: string, name: string): Design {
     parts: change(design.parts),
     groups: change(design.groups),
     ...(id === BASE && design.base ? { base: { ...design.base, name } } : {}),
+    ...(id === CASE && design.case ? { case: { ...design.case, name } } : {}),
   };
 }
 
 export function remove(all: Design, ids: string[]): Design {
   const gone = new Set(ids);
-  const design = gone.has(BASE) ? withoutBase(all) : all;
+  const rest = gone.has(BASE) ? withoutBase(all) : all;
+  const design = gone.has(CASE) ? withoutCase(rest) : rest;
   for (const g of design.groups) if (gone.has(g.id)) for (const m of g.members) gone.add(m);
   for (const a of design.arbors) if (a.on && gone.has(a.on)) gone.add(a.id);
   // An arbor that came with a part goes with it, unless somebody gave it a name.

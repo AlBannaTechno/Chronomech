@@ -1,8 +1,9 @@
 import { memo } from 'react';
 import { standOf, wholeBounds } from '../engine/base';
+import { caseOf, hasCrown } from '../engine/case';
 import { arborOf, type Design, type Part, reach } from '../engine/design';
 import { mainPlate, rangeOf, top } from '../engine/frame';
-import { BaseInk, LyingInk, PartInk, PlateInk } from './ink';
+import { BaseInk, CaseInk, LyingInk, PartInk, PlateInk } from './ink';
 import { drawingOf } from './parts';
 import { FILL } from './parts/paint';
 
@@ -12,7 +13,7 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
     (p) => (p.kind === 'sails' || p.kind === 'waterwheel') && arborOf(design, p.arborId).lying,
   );
   if (mill) return <Front design={design} part={mill} />;
-  const stand = standOf(design);
+  const [stand, shell] = [standOf(design), caseOf(design)];
   const b = wholeBounds(design) ?? { left: -1, right: 1, bottom: -1, top: 1 };
   const [w, h] = [b.right - b.left, b.top - b.bottom];
   const plates = design.plates.filter((p) => p.role === 'plate').sort((p, q) => top(p) - top(q));
@@ -23,6 +24,11 @@ export const Sketch = memo(function Sketch({ design }: { design: Design }) {
         {stand && (
           <g className="plate" fillOpacity={0.6}>
             <BaseInk stand={stand} />
+          </g>
+        )}
+        {shell && (
+          <g className="plate" fillOpacity={0.6}>
+            <CaseInk shell={shell} crowned={hasCrown(design)} />
           </g>
         )}
         {plates.slice(0, 1).map((p) => (

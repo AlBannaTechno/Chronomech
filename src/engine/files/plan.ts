@@ -1,4 +1,5 @@
-import { type Stand, standOf } from '../base';
+import { boardOutline, type Stand, standOf } from '../base';
+import { caseOf, hasCrown, type Shell, shapesOf } from '../case';
 import { lyingSpan } from '../compose';
 import {
   coneAngle,
@@ -38,11 +39,13 @@ export interface Pen {
   scale?: number;
 }
 
-const TINT = { plate: '#f7f2e8', gear: '#ffffff', steel: '#f1efeb', dial: '#fdfaf5' };
+const TINT = { plate: '#f7f2e8', gear: '#ffffff', steel: '#f1efeb', dial: '#fdfaf5', wood: '#eee3d5' };
 
 /** Holes for the arbors that turn in a plate, counted from the plate's own x and y. */
 export function holesOf(plate: Plate, staffs: Staff[]): { x: number; y: number; r: number }[] {
   const holes: { x: number; y: number; r: number }[] = [];
+  // The hands of an open dial turn in its opening.
+  if (plate.role === 'dial' && plate.open) return holes;
   // A pipe is not held by the plate, but it needs room to pass.
   const inside = staffs.filter(
     (s) =>
@@ -104,7 +107,10 @@ export function plateMarks(
 }
 
 /** The base of a design that stands, seen from the front: legs, feet and the slab. */
-function baseMarks({ left, right, bottom, top, legs, leg, foot }: Stand, { weight, filled }: Pen): Mark[] {
+function baseMarks(
+  { left, right, bottom, top, legs, leg, foot, board }: Stand,
+  { weight, filled }: Pen,
+): Mark[] {
   const rect = (x0: number, y0: number, x1: number, y1: number, tint: string): Mark => ({
     ...{ type: 'path', layer: 'PLATES', weight, fill: filled ? tint : undefined },
     loops: [
@@ -116,7 +122,12 @@ function baseMarks({ left, right, bottom, top, legs, leg, foot }: Stand, { weigh
       ],
     ],
   });
+  const behind = (b: NonNullable<Stand['board']>): Mark => ({
+    ...{ type: 'path', layer: 'PLATES', weight, fill: filled ? TINT.wood : undefined },
+    loops: [boardOutline(b, top)],
+  });
   return [
+    ...(board ? [behind(board)] : []),
     ...legs.flatMap((l) => [
       rect(l.x - leg, top + foot.height, l.x + leg, l.y, TINT.steel),
       rect(l.x - foot.radius, top, l.x + foot.radius, top + foot.height, TINT.steel),
@@ -124,6 +135,13 @@ function baseMarks({ left, right, bottom, top, legs, leg, foot }: Stand, { weigh
     rect(left, bottom, right, top, TINT.plate),
   ];
 }
+
+/** The case of a watch: its ring, the crown, and what holds the chain or the strap. */
+const caseMarks = (shell: Shell, crowned: boolean, { weight, filled }: Pen): Mark[] =>
+  shapesOf(shell, crowned).map(({ what, loops }) => ({
+    ...{ type: 'path', layer: 'PLATES', loops, weight },
+    fill: filled ? (what === 'strap' ? TINT.wood : TINT.plate) : undefined,
+  }));
 
 /** One gear seen along its arbor, with its spokes, its bore and its pitch circle. */
 export function gearMarks(gear: GearPart, bore: number, at: Point, turn: number, pen: Pen): Mark[] {
@@ -220,6 +238,8 @@ export function planMarks(design: Design, train: Train, pen: Pen, flipped = fals
   }
   const stand = standOf(design);
   if (stand) items.push({ z: Number.NEGATIVE_INFINITY, marks: baseMarks(stand, pen) });
+  const shell = caseOf(design);
+  if (shell) items.push({ z: Number.NEGATIVE_INFINITY, marks: caseMarks(shell, hasCrown(design), pen) });
   const crosses = staffs
     .filter((s, i) => staffs.findIndex((o) => Math.hypot(o.x - s.x, o.y - s.y) < 1e-6) === i)
     .map((s) => cross(s, Math.max(s.diameter, (weight * 14) / (pen.scale ?? 1)), weight * 0.7));

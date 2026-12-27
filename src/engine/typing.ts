@@ -1,11 +1,14 @@
 import { standOf, updateBase } from './base';
 import { opened } from './build';
+import { caseAs, caseOf, updateCase } from './case';
 import { layArbor, stretchTo, updateArbor, updatePart, updatePlate } from './compose';
 import {
   type Arbor,
   arborOf,
   BASE,
   type Base,
+  CASE,
+  type CaseStyle,
   type Design,
   type GearPart,
   isGear,
@@ -15,7 +18,7 @@ import {
   sameSpot,
 } from './design';
 import { lyingSpan } from './frame';
-import { armOf, isOpen } from './openframe';
+import { armOf, isOpen, marksOf } from './openframe';
 import { fillIn, specOf } from './parts';
 import type { Act } from './steps';
 import { grounded } from './support';
@@ -33,9 +36,10 @@ const unknown = (label: string): never => {
   throw new Error(`No line "${label}"`);
 };
 
-/** Types something into a line of the panel of a part, an arbor, a plate or the base. */
+/** Types something into a line of the panel of a part, an arbor, a plate, the base or the case. */
 export function typeIn(design: Design, id: string, label: string, value: Value): Design {
   if (id === BASE) return typeInBase(design, label, value);
+  if (id === CASE) return typeInCase(design, label, value);
   const arbor = design.arbors.find((a) => a.id === id);
   if (arbor) return typeInArbor(design, arbor, label, value);
   const plate = design.plates.find((p) => p.id === id);
@@ -84,9 +88,12 @@ function typeInArbor(design: Design, arbor: Arbor, label: string, value: Value):
 
 /** The lines in the panel of a base. */
 function typeInBase(design: Design, label: string, value: Value): Design {
+  if (label === 'Slab') return updateBase(design, { round: value === 'round' });
+  if (label === 'Carried by') return updateBase(design, { board: value === 'board' });
   const keys: Record<string, keyof Base> = {
     ...{
       Width: 'width',
+      Diameter: 'width',
       Depth: 'depth',
       Thickness: 'thickness',
       'Gap to the machine': 'air',
@@ -95,6 +102,14 @@ function typeInBase(design: Design, label: string, value: Value): Design {
   };
   const key = keys[label];
   return key ? updateBase(design, { [key]: value }) : unknown(label);
+}
+
+/** The lines in the panel of a case. */
+function typeInCase(design: Design, label: string, value: Value): Design {
+  if (label === 'Made for') return caseAs(design, value as CaseStyle);
+  if (label === 'Thickness') return updateCase(design, { wall: Number(value) });
+  if (label === 'Material') return updateCase(design, { material: value as Base['material'] });
+  return unknown(label);
 }
 
 /** The lines in the panel of a plate. */
@@ -113,6 +128,9 @@ function inPlate({ shape, open }: Plate, label: string, value: Value): Partial<P
       return shape.type === 'rect' ? { shape: { ...shape, height: size } } : unknown(label);
     case 'Thickness':
       return { thickness: size };
+    case 'Hours':
+      return { marks: value as NonNullable<Plate['marks']> };
+    case 'Width of the ring':
     case 'Width of the bars':
       return open ? { arm: size } : unknown(label);
     case 'X':
@@ -149,11 +167,22 @@ function linesOf(design: Design, id: string): [label: string, value: Value | und
     if (!stand) return [];
     const { base, left, right, back, front, air } = stand;
     return [
-      ['Width', base.width ?? right - left],
-      ['Depth', base.depth ?? front - back],
+      ['Slab', base.round ? 'round' : 'square'],
+      ['Carried by', base.board ? 'board' : 'legs'],
+      [base.round ? 'Diameter' : 'Width', base.width ?? right - left],
+      ['Depth', base.round ? undefined : (base.depth ?? front - back)],
       ['Gap to the machine', air],
       ['Thickness', base.thickness],
       ['Material', base.material],
+    ];
+  }
+  const shell = id === CASE ? caseOf(design) : null;
+  if (shell) {
+    const { style, material } = shell.case;
+    return [
+      ['Made for', style],
+      ['Thickness', shell.case.wall ?? shell.outer - shell.inner],
+      ['Material', material],
     ];
   }
   const arbor = design.arbors.find((a) => a.id === id);
@@ -174,12 +203,14 @@ function linesOf(design: Design, id: string): [label: string, value: Value | und
   const plate = design.plates.find((p) => p.id === id);
   if (plate) {
     const { shape, thickness, material } = plate;
+    const ring = plate.role === 'dial';
     return [
       ['Built as', isOpen(plate) ? 'frame' : 'plates'],
       ['Diameter', shape.type === 'round' ? shape.radius * 2 : undefined],
       ['Width', shape.type === 'rect' ? shape.width : undefined],
       ['Height', shape.type === 'rect' ? shape.height : undefined],
-      ['Width of the bars', isOpen(plate) ? armOf(design, plate) : undefined],
+      [ring ? 'Width of the ring' : 'Width of the bars', isOpen(plate) ? armOf(design, plate) : undefined],
+      ['Hours', ring ? marksOf(design, plate) : undefined],
       ['Thickness', thickness],
       ['Material', material],
     ];
@@ -199,8 +230,8 @@ function linesOf(design: Design, id: string): [label: string, value: Value | und
   return [...own, place];
 }
 
-const said = ({ arbors, parts, plates, base, pose }: Design) =>
-  JSON.stringify([arbors, parts, plates, base, pose]);
+const said = ({ arbors, parts, plates, base, pose, face, case: around }: Design) =>
+  JSON.stringify([arbors, parts, plates, base, pose, face, around]);
 
 /** The line that turns one version into the next when it is typed there. Null when no single one does. */
 export function typedBetween(before: Design, after: Design, id: string): Extract<Act, { do: 'type' }> | null {

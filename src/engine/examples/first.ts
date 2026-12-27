@@ -1,4 +1,5 @@
-import { type Held, seatAs } from '../build';
+import { buildAs, type Held, opened, seatAs } from '../build';
+import { caseAs } from '../case';
 import {
   addBrake,
   addEscapement,
@@ -9,11 +10,13 @@ import {
   addPlate,
   addSpring,
   addWeight,
+  faceAs,
   updateArbor,
   updatePart,
   updatePlate,
 } from '../compose';
-import type { Design, Plate } from '../design';
+import type { CaseStyle, Design, Plate } from '../design';
+import { mainPlate } from '../frame';
 import { Drawing } from './drawing';
 
 /**
@@ -21,9 +24,25 @@ import { Drawing } from './drawing';
  * models in `src/first`, at their real size and with heights at which everything fits. There they are to be looked at, and here to be changed.
  */
 
+/** Which of the two ways a watch or clock is built in: as on its card, or closed, with solid plates. */
+type Way = Held;
+const named = (name: string, way: Way) => (way === 'frame' ? name : `${name} with plates`);
+
+/** Slim bridges, and a dial that is only a ring and lies over the wheels. */
+function opens(d: Drawing) {
+  d.design = buildAs(d.design, 'frame');
+  d.design = faceAs(d.design, 'over');
+}
+function ringed(d: Drawing) {
+  const dial = d.design.plates.find((p) => p.role === 'dial');
+  if (dial) d.design = opened(d.design, dial.id, true);
+  return dial?.id ?? '';
+}
+const cased = (design: Design, style: CaseStyle) => seatAs(caseAs(design, style), 'base');
+
 /** A pocket watch of 38 mm with small seconds at six. */
-export function pocketWatch(): Design {
-  const d = new Drawing('watch', 'Vintage pocket watch');
+export function pocketWatch(way: Way = 'frame'): Design {
+  const d = new Drawing('watch', named('Vintage pocket watch', way));
   d.take(addPlate(d.design, { type: 'round', radius: 19 }, { x: 0, y: 0 }));
   const centre = d.arbor(0, 0, 'Centre arbor');
   const pinion = d.on(centre, 'Centre pinion', 10, 0.2);
@@ -51,14 +70,24 @@ export function pocketWatch(): Design {
   d.bridge('Escape bridge', [last.arbor]);
   d.bridge('Lever bridge', [d.staff('Lever')]);
   d.bridge('Balance cock', [d.staff('Balance')]);
+  if (way === 'frame') {
+    opens(d);
+    // Its main plate is solid, and only what lies over the wheels is slim.
+    const plate = mainPlate(d.design)?.id ?? '';
+    d.design = updatePlate(opened(d.design, plate, false), plate, { material: 'nickel' });
+  }
   d.take(addMotionWork(d.design, centre));
+  if (way === 'frame') {
+    const dial = ringed(d);
+    d.design = updatePlate(d.design, dial, { marks: 'roman' });
+  }
   d.take(addHand(d.design, fourth.arbor, 'second'));
-  return d.design;
+  return way === 'frame' ? cased(d.design, 'pocket') : d.design;
 }
 
 /** An automatic wristwatch. The seconds hand sits in the middle, on an arbor inside the one of the minutes. */
-export function automaticWristwatch(): Design {
-  const d = new Drawing('watch', 'Automatic wristwatch');
+export function automaticWristwatch(way: Way = 'frame'): Design {
+  const d = new Drawing('watch', named('Automatic wristwatch', way));
   d.take(addPlate(d.design, { type: 'round', radius: 19 }, { x: 0, y: 0 }));
   const fourth = d.arbor(0, 0, 'Fourth arbor');
   const centre = d.arbor(0, 0, 'Centre arbor');
@@ -91,15 +120,17 @@ export function automaticWristwatch(): Design {
   d.bridge('Escape bridge', [last.arbor]);
   d.bridge('Lever bridge', [d.staff('Lever')]);
   d.bridge('Balance cock', [d.staff('Balance')]);
+  if (way === 'frame') opens(d);
   d.take(addMotionWork(d.design, centre));
+  if (way === 'frame') ringed(d);
   d.take(addHand(d.design, fourth, 'second'));
   d.part('rotor', fourth);
-  return d.design;
+  return way === 'frame' ? cased(d.design, 'wrist') : d.design;
 }
 
 /** A clock for the wall, with a pendulum of 25 cm that ticks twice a second. */
-export function pendulumClock(): Design {
-  const d = new Drawing('clock', 'Pendulum wall clock');
+export function pendulumClock(way: Way = 'frame'): Design {
+  const d = new Drawing('clock', named('Pendulum wall clock', way));
   d.take(addPlate(d.design, { type: 'round', radius: 110 }, { x: 0, y: 0 }), 'Back plate');
   const centre = d.arbor(0, 0, 'Centre arbor');
   const pinion = d.on(centre, 'Centre pinion', 8, 1);
@@ -116,8 +147,18 @@ export function pendulumClock(): Design {
   const weight = d.take(addWeight(d.design, great.arbor));
   d.design = updatePart(d.design, weight, { mass: 0.7 });
   d.take(addPlate(d.design, { type: 'round', radius: 110 }, { x: 0, y: 0 }), 'Front plate');
+  if (way === 'frame') {
+    d.design = buildAs(d.design, 'frame');
+    for (const { id } of d.design.plates)
+      d.design = updatePlate(d.design, id, {
+        material: 'steel',
+        ...(id === mainPlate(d.design)?.id ? {} : { arm: 6 }),
+      });
+  }
   d.take(addMotionWork(d.design, centre));
-  return d.design;
+  if (way === 'plates') return d.design;
+  ringed(d);
+  return seatAs(d.design, 'base');
 }
 
 /** Bars as slim as in the 3D view. Those at the back carry the legs too and keep their usual width. */

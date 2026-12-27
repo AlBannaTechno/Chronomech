@@ -36,8 +36,8 @@ export const TERMS: Term[] = [
   ),
   term(
     'Base',
-    'The slab on the table that a standing machine is fixed to, with one or two legs between them.',
-    ['Gap to the machine'],
+    'The slab on the table that a standing machine is fixed to. One or two legs carry the machine, or a board behind it when a pendulum has to swing.',
+    ['Gap to the machine', 'Slab', 'Carried by'],
     'stand foot plinth legs',
   ),
   term(
@@ -78,6 +78,12 @@ export const TERMS: Term[] = [
     'planetary epicyclic cage arm',
   ),
   term(
+    'Case',
+    'The metal ring that a watch sits in, with a crown on its edge. One for the pocket has a loop for a chain. One for the wrist has four lugs that hold a strap.',
+    ['Made for', 'Diameter outside', 'Height of the case'],
+    'housing shell lugs strap bow bezel wristwatch pocket',
+  ),
+  term(
     'Click and ratchet',
     'A wheel with slanted teeth and a small catch. It turns one way and is held the other way, so that a wound spring stays wound.',
     ['Teeth of the ratchet'],
@@ -100,6 +106,12 @@ export const TERMS: Term[] = [
     'The part of its way that the piston gets fresh steam. After that, the steam in the cylinder goes on pushing as it spreads. Shorter saves steam, longer gives more push.',
     ['Steam comes in for'],
     'steam engine valve expansion',
+  ),
+  term(
+    'Dial',
+    'The face of a watch or clock, with marks for the hours. It can be a closed disc, or an open ring that shows the wheels behind it. In a watch it is usually behind the plate, and here it can also go over the wheels.',
+    ['Width of the ring', 'Hours'],
+    'face numerals bars roman skeleton ring',
   ),
   term(
     'Direction',

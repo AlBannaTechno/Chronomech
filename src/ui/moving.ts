@@ -1,4 +1,5 @@
 import { standOf } from '../engine/base';
+import { caseOf } from '../engine/case';
 import {
   arborSpot,
   type Grip,
@@ -10,7 +11,7 @@ import {
   updatePart,
   updatePlate,
 } from '../engine/compose';
-import { BASE, type Design, KITS, nameOf, type Part, type Point } from '../engine/design';
+import { BASE, CASE, type Design, KITS, nameOf, type Part, type Point } from '../engine/design';
 import { type Staff, top } from '../engine/frame';
 import type { Vec3 } from '../engine/space';
 import { grounded } from '../engine/support';
@@ -122,6 +123,10 @@ export function leadOf(design: Design, selection: string[]): string | undefined 
 
 /** The point at which something is held in the 3D view: its middle, on the side that is seen. */
 export function holdOf(design: Design, staffs: Staff[], id: string, flipped: boolean): Vec3 | null {
+  if (id === CASE) {
+    const shell = caseOf(design);
+    return shell && [shell.x, shell.y - (shell.inner + shell.outer) / 2, shell.middle];
+  }
   if (id === BASE) {
     const stand = standOf(design);
     return (

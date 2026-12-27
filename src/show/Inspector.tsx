@@ -55,9 +55,11 @@ export function Inspector() {
       ) : plate ? (
         <PlateFacts plate={plate} />
       ) : (
-        <dl>
-          <Turning design={design} body={id} />
-        </dl>
+        design.arbors.some((a) => a.id === id) && (
+          <dl>
+            <Turning design={design} body={id} />
+          </dl>
+        )
       )}
     </aside>
   );

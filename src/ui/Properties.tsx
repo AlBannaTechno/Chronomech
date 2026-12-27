@@ -1,6 +1,20 @@
 import type { ReactNode } from 'react';
-import { standOf, updateBase } from '../engine/base';
-import { buildAs, HELD, type Held, heldBy, opened, SEATS, type Seat, seatAs, seatOf } from '../engine/build';
+import { pendulumOf, standOf, updateBase } from '../engine/base';
+import {
+  BUILT,
+  buildAs,
+  FACES,
+  HELD,
+  type Held,
+  heldBy,
+  noFace,
+  opened,
+  SEATS,
+  type Seat,
+  seatAs,
+  seatOf,
+} from '../engine/build';
+import { CASES, caseAs, caseOf, hasCrown, updateCase } from '../engine/case';
 import {
   addArbor,
   addFoot,
@@ -13,6 +27,7 @@ import {
   defaultMaterial,
   defaultWidth,
   duplicate,
+  faceAs,
   gearSettings,
   group,
   layArbor,
@@ -38,6 +53,8 @@ import {
   BASE,
   type Base,
   bodyOf,
+  CASE,
+  type Case,
   type Design,
   type EnginePart,
   type EscapementPart,
@@ -60,7 +77,7 @@ import {
 } from '../engine/design';
 import { lyingSpan, mainPlate } from '../engine/frame';
 import { pitchRadius, rootRadius } from '../engine/gear';
-import { armOf, isOpen } from '../engine/openframe';
+import { armOf, isOpen, marksOf } from '../engine/openframe';
 import { linksOf, specOf } from '../engine/parts';
 import { gainOf, periodOf, storesOf, storeTurns, tooFar, usualSwing } from '../engine/regulator';
 import { driverOf } from '../engine/train';
@@ -95,6 +112,8 @@ export function Properties() {
     if (id === undefined) return <Overview design={design} />;
     if (id === BASE && design.base && selection.length === 1)
       return <BasePanel design={design} base={design.base} />;
+    if (id === CASE && design.case && selection.length === 1)
+      return <CasePanel design={design} around={design.case} />;
     if (selection.length > 1) return <Several design={design} ids={selection} />;
     const held = design.groups.find((g) => g.id === id);
     if (held) return <GroupPanel design={design} id={id} />;
@@ -245,32 +264,58 @@ function Overview({ design }: { design: Design }) {
 
 /** What holds the design, and how it sits. Both can be changed at any time, and everything stays in its place. */
 function Built({ design }: { design: Design }) {
-  const { edit } = useStore();
-  const [held, seat] = [heldBy(design), seatOf(design)];
+  const { edit, set } = useStore();
+  const face = design.face ?? 'behind';
   return (
     <Block title="How it is built">
-      <fieldset className="built">
-        <legend>Held by</legend>
-        <span className="segments">
-          {(Object.keys(HELD) as Held[]).map((h) => (
-            <button key={h} type="button" aria-pressed={held === h} onClick={() => edit(buildAs(design, h))}>
-              {HELD[h]}
-            </button>
-          ))}
-        </span>
-      </fieldset>
-      <fieldset className="built">
-        <legend>How it sits</legend>
-        <span className="segments">
-          {(Object.keys(SEATS) as Seat[]).map((s) => (
-            <button key={s} type="button" aria-pressed={seat === s} onClick={() => edit(seatAs(design, s))}>
-              {SEATS[s]}
-            </button>
-          ))}
-        </span>
-      </fieldset>
+      <Segments
+        {...{ label: 'Held by', names: HELD, now: heldBy(design) }}
+        onPick={(held: Held) => edit(buildAs(design, held))}
+      />
+      {design.kind === 'watch' && (
+        <>
+          <Segments
+            {...{ label: 'Dial', names: FACES, now: face }}
+            onPick={(side: keyof typeof FACES) => {
+              const why = side === face ? null : noFace(design);
+              if (why) set({ notice: why });
+              else edit(faceAs(design, side));
+            }}
+          />
+          <Segments
+            {...{ label: 'Case', names: CASES, now: design.case?.style ?? 'none' }}
+            onPick={(style: keyof typeof CASES) => edit(caseAs(design, style))}
+          />
+        </>
+      )}
+      <Segments
+        {...{ label: 'How it sits', names: SEATS, now: seatOf(design) }}
+        onPick={(seat: Seat) => edit(seatAs(design, seat))}
+      />
       <p className="none">Change it at any time. The gears stay where they are.</p>
     </Block>
+  );
+}
+
+/** A few buttons in a row, of which one is on. */
+function Segments<T extends string>(props: {
+  label: string;
+  names: Record<T, string>;
+  now: T | null;
+  onPick: (value: T) => void;
+}) {
+  const { label, names, now, onPick } = props;
+  return (
+    <fieldset className="built">
+      <legend>{label}</legend>
+      <span className="segments">
+        {(Object.keys(names) as T[]).map((value) => (
+          <button key={value} type="button" aria-pressed={now === value} onClick={() => onPick(value)}>
+            {names[value]}
+          </button>
+        ))}
+      </span>
+    </fieldset>
   );
 }
 
@@ -465,30 +510,49 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
   const { shape } = plate;
   const mm = { unit: 'mm', step: kit.grid / 5 };
   const least = kit.step * 5;
-  const open = isOpen(plate);
+  const [open, ring] = [isOpen(plate), plate.role === 'dial'];
   const housed = isMachine(design) && mainPlate(design)?.id === plate.id && !open;
   return (
     <>
       <Head
         {...{ design, id: plate.id }}
-        kind={open ? 'Open frame' : { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[plate.role]}
+        kind={
+          plate.role === 'dial'
+            ? 'Dial'
+            : plate.role === 'bridge'
+              ? open
+                ? 'Slim bridge'
+                : 'Bridge'
+              : open
+                ? 'Open frame'
+                : 'Plate'
+        }
       />
       <Issues design={design} ids={[plate.id]} />
       <Block title="Shape">
-        {plate.role === 'plate' && (
+        <SelectField
+          label="Built as"
+          value={open ? 'frame' : 'plates'}
+          options={(['plates', 'frame'] as const).map((value) => ({
+            value,
+            label: BUILT[plate.role][value],
+          }))}
+          onChange={(as) => edit(opened(design, plate.id, as === 'frame'))}
+        />
+        {ring && (
           <SelectField
-            label="Built as"
-            value={open ? 'frame' : 'plates'}
+            label="Hours"
+            value={marksOf(design, plate)}
             options={[
-              { value: 'plates', label: 'Solid plate' },
-              { value: 'frame', label: 'Open frame' },
+              { value: 'bars', label: 'Bars' },
+              { value: 'roman', label: 'Roman numerals' },
             ]}
-            onChange={(as) => edit(opened(design, plate.id, as === 'frame'))}
+            onChange={(marks) => change({ marks })}
           />
         )}
         {open && (
           <NumberField
-            label="Width of the bars"
+            label={ring ? 'Width of the ring' : 'Width of the bars'}
             value={armOf(design, plate)}
             min={least}
             {...mm}
@@ -522,7 +586,7 @@ function PlatePanel({ design, plate }: { design: Design; plate: Plate }) {
             />
           </>
         )}
-        {shape.type === 'bridge' && (
+        {shape.type === 'bridge' && !open && (
           <NumberField
             label="Arm width"
             value={shape.radius * 2}
@@ -577,6 +641,7 @@ function BasePanel({ design, base }: { design: Design; base: Base }) {
   const stand = standOf(design);
   const change = (patch: Partial<Base>) => edit(updateBase(design, patch));
   const mm = { unit: 'mm', step: kit.grid / 5, min: kit.step * 5 };
+  const swings = pendulumOf(design) !== undefined;
   const { width: _width, depth: _depth, air: _air, ...usual } = base;
   const own = Object.keys(usual).length < Object.keys(base).length;
   const round = (v: number) => Number(v.toFixed(2));
@@ -585,20 +650,42 @@ function BasePanel({ design, base }: { design: Design; base: Base }) {
       <Head {...{ design, id: BASE, kind: 'Base' }} />
       <Issues design={design} ids={[BASE]} />
       <Block title="Shape">
+        <SelectField
+          label="Slab"
+          value={base.round ? 'round' : 'square'}
+          options={[
+            { value: 'square', label: 'With corners' },
+            { value: 'round', label: 'Round' },
+          ]}
+          onChange={(slab) => change({ round: slab === 'round' })}
+        />
+        {swings && (
+          <SelectField
+            label="Carried by"
+            value={base.board ? 'board' : 'legs'}
+            options={[
+              { value: 'board', label: 'A board behind it' },
+              { value: 'legs', label: 'Legs' },
+            ]}
+            onChange={(by) => change({ board: by === 'board' })}
+          />
+        )}
         {stand && (
           <>
             <NumberField
-              label="Width"
+              label={base.round ? 'Diameter' : 'Width'}
               value={round(stand.right - stand.left)}
               {...mm}
               onChange={(width) => change({ width })}
             />
-            <NumberField
-              label="Depth"
-              value={round(stand.front - stand.back)}
-              {...mm}
-              onChange={(depth) => change({ depth })}
-            />
+            {!base.round && (
+              <NumberField
+                label="Depth"
+                value={round(stand.front - stand.back)}
+                {...mm}
+                onChange={(depth) => change({ depth })}
+              />
+            )}
             <NumberField
               label="Gap to the machine"
               value={round(stand.air)}
@@ -629,6 +716,64 @@ function BasePanel({ design, base }: { design: Design; base: Base }) {
       )}
       <Block title="Actions">
         <Act icon="bin" label="Take the base away" onClick={() => edit(remove(design, [BASE]), [])} />
+      </Block>
+    </>
+  );
+}
+
+/** The case around a watch. How large it is follows from the movement in it. */
+function CasePanel({ design, around }: { design: Design; around: Case }) {
+  const { edit } = useStore();
+  const kit = KITS[design.kind];
+  const shell = caseOf(design);
+  const { wall: _wall, ...usual } = around;
+  const round = (v: number) => Number(v.toFixed(2));
+  return (
+    <>
+      <Head {...{ design, id: CASE, kind: 'Case' }} />
+      <Issues design={design} ids={[CASE]} />
+      <Block title="Shape">
+        <SelectField
+          label="Made for"
+          value={around.style}
+          options={[
+            { value: 'pocket', label: 'The pocket' },
+            { value: 'wrist', label: 'The wrist' },
+          ]}
+          onChange={(style) => edit(caseAs(design, style))}
+        />
+        {shell && (
+          <>
+            <NumberField
+              {...{ label: 'Thickness', unit: 'mm', step: kit.grid / 5, min: kit.step * 5 }}
+              value={round(shell.outer - shell.inner)}
+              onChange={(wall) => edit(updateCase(design, { wall }))}
+            />
+            <Fact label="Diameter outside">{millimetres(shell.outer * 2)}</Fact>
+            <Fact label="Height of the case">{millimetres(shell.high - shell.low)}</Fact>
+          </>
+        )}
+        <SelectField
+          label="Material"
+          value={around.material}
+          options={materials}
+          onChange={(material) => edit(updateCase(design, { material }))}
+        />
+      </Block>
+      {around.wall === undefined ? (
+        <p className="none">It is as large as the movement in it, and grows with it.</p>
+      ) : (
+        <button type="button" className="link" onClick={() => edit({ ...design, case: usual })}>
+          Back to the usual thickness
+        </button>
+      )}
+      {!hasCrown(design) && (
+        <p className="none">
+          Its crown is only for show. Add a Winding crown to the mainspring to have one that winds the watch.
+        </p>
+      )}
+      <Block title="Actions">
+        <Act icon="bin" label="Take the case away" onClick={() => edit(remove(design, [CASE]), [])} />
       </Block>
     </>
   );

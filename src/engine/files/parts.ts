@@ -1,7 +1,9 @@
-import { standOf } from '../base';
+import { boardOutline, standOf } from '../base';
+import { caseOf, shapesOf } from '../case';
 import { lyingSpan } from '../compose';
 import {
   BASE,
+  CASE,
   type Design,
   GEAR_TYPES,
   type GearPart,
@@ -15,7 +17,7 @@ import {
 } from '../design';
 import { escapeWheelOutline } from '../escapement';
 import { boreOf } from '../face';
-import { type Staff, staffsOf } from '../frame';
+import { mainPlate, type Staff, staffsOf } from '../frame';
 import { pitchRadius, STANDARD_PRESSURE_ANGLE } from '../gear';
 import { innerTrains } from '../inner';
 import { isOpen, outlineOf } from '../openframe';
@@ -67,6 +69,7 @@ export function partsList(design: Design): Row[] {
   const staffs = staffsOf(design);
   const items: Item[] = [
     ...design.plates.map((p) => plateItem(design, p, staffs)),
+    ...caseItems(design),
     ...baseItems(design),
     ...design.arbors.map((a): Item => {
       const staff = staffs.find((s) => s.id === a.id);
@@ -117,25 +120,67 @@ function plateItem(design: Design, p: Plate, staffs: Staff[]): Item {
         : `${plain(shape.radius * 2)} wide × ${plain(p.thickness)}`;
   return {
     ...{ id: p.id, key: p.id, name: p.name, size },
-    what: isOpen(p) ? 'Open frame' : { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[p.role],
+    what: isOpen(p)
+      ? { plate: 'Open frame', bridge: 'Slim bridge', dial: 'Ring dial' }[p.role]
+      : { plate: 'Plate', bridge: 'Bridge', dial: 'Dial' }[p.role],
     material: MATERIALS[p.material].name,
     mass: grams(area * p.thickness, MATERIALS[p.material].density),
   };
 }
 
-/** The slab of the base, and the legs that stand on it. */
+/** The case of a watch, as the one ring that it is turned from, and its strap. */
+function caseItems(design: Design): Item[] {
+  const shell = caseOf(design);
+  if (!shell) return [];
+  const { inner, outer, low, high } = shell;
+  const { name, density } = MATERIALS[shell.case.material];
+  const straps = shapesOf(shell, true).filter((s) => s.what === 'strap');
+  return [
+    {
+      ...{ id: CASE, key: CASE, name: shell.case.name, what: 'Watch case', material: name },
+      size: `Ø ${plain(outer * 2)} / ${plain(inner * 2)} × ${plain(high - low)}`,
+      mass: grams(Math.PI * (outer ** 2 - inner ** 2) * (high - low), density),
+    },
+    ...straps.map(
+      ({ loops }): Item => ({
+        ...{ id: CASE, name: 'Strap', what: 'Half of the strap', material: 'Leather' },
+        size: `${plain(2 * Math.max(...loops.flat().map(([x]) => x - shell.x)))} wide`,
+        mass: null,
+      }),
+    ),
+  ];
+}
+
+/** The slab of the base, and the legs or the board that stand on it. */
 function baseItems(design: Design): Item[] {
   const stand = standOf(design);
   if (!stand) return [];
-  const { base, left, right, bottom, top, back, front, legs, leg, foot } = stand;
+  const { base, left, right, bottom, top, back, front, legs, leg, foot, board } = stand;
   const [w, d, h] = [right - left, front - back, top - bottom];
   const { name, density } = MATERIALS[base.material];
   return [
     {
       ...{ id: BASE, key: BASE, name: base.name, what: 'Base', material: name },
-      size: `${plain(w)} × ${plain(d)} × ${plain(h)}`,
-      mass: grams(w * d * h, density),
+      size: base.round ? `Ø ${plain(w)} × ${plain(h)}` : `${plain(w)} × ${plain(d)} × ${plain(h)}`,
+      mass: grams((base.round ? Math.PI * (w / 2) ** 2 : w * d) * h, density),
     },
+    ...(board
+      ? [
+          {
+            ...{ id: BASE, name: 'Board', what: 'Board of the base', material: MATERIALS.oak.name },
+            size: `${plain(board.right - board.left)} × ${plain(board.top - top)} × ${plain(board.front - board.back)}`,
+            mass: grams(areaOf(boardOutline(board, top)) * (board.front - board.back), MATERIALS.oak.density),
+          },
+          ...board.posts.map((): Item => {
+            const long = (mainPlate(design)?.z ?? 0) - board.front;
+            return {
+              ...{ id: BASE, name: 'Post', what: 'Post on the board', material: steel.name },
+              size: `Ø ${plain(board.post * 2)} × ${plain(long)}`,
+              mass: grams(Math.PI * board.post ** 2 * long, steel.density),
+            };
+          }),
+        ]
+      : []),
     ...legs.map(
       (l): Item => ({
         ...{ id: BASE, name: 'Leg', what: 'Leg of the base', material: steel.name },

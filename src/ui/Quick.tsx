@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'reac
 import { create } from 'zustand';
 import { standOf, updateBase } from '../engine/base';
 import { opened } from '../engine/build';
+import { caseAs, caseOf, updateCase } from '../engine/case';
 import {
   duplicate,
   group,
@@ -13,10 +14,22 @@ import {
   updatePart,
   updatePlate,
 } from '../engine/compose';
-import { BASE, type Design, isGear, isMachine, KITS, nameOf, type Part, type Point } from '../engine/design';
+import {
+  BASE,
+  CASE,
+  type Case,
+  type Design,
+  isGear,
+  isMachine,
+  KITS,
+  nameOf,
+  type Part,
+  type Plate,
+  type Point,
+} from '../engine/design';
 import { mainPlate } from '../engine/frame';
 import type { Amount, Handle } from '../engine/handles';
-import { isOpen } from '../engine/openframe';
+import { isOpen, marksOf } from '../engine/openframe';
 import { specOf } from '../engine/parts';
 import type { Change, Field } from '../engine/parts/types';
 import { useStore } from '../state/store';
@@ -157,14 +170,59 @@ function BaseKeys({ design }: { design: Design }) {
   const stand = standOf(design);
   if (!stand) return null;
   const { grid } = KITS[design.kind];
+  const { round = false } = stand.base;
   return (
-    <Stepper
-      amount={{ label: 'Gap to the machine', value: stand.air, unit: 'mm', min: 0 }}
-      by={grid}
-      to={(v) => edit(updateBase(design, { air: v }), [BASE])}
-    />
+    <>
+      <Stepper
+        amount={{ label: 'Gap to the machine', value: stand.air, unit: 'mm', min: 0 }}
+        by={grid}
+        to={(v) => edit(updateBase(design, { air: v }), [BASE])}
+      />
+      <button
+        type="button"
+        aria-pressed={round}
+        title="A round slab instead of one with corners"
+        onClick={() => edit(updateBase(design, { round: !round }), [BASE])}
+      >
+        Round
+      </button>
+    </>
   );
 }
+
+function CaseKeys({ design, around }: { design: Design; around: Case }) {
+  const { edit } = useStore();
+  const shell = caseOf(design);
+  const wrist = around.style === 'wrist';
+  return (
+    <>
+      {shell && (
+        <Stepper
+          amount={{ label: 'Thickness', value: shell.outer - shell.inner, unit: 'mm', min: 0.1 }}
+          by={KITS[design.kind].grid / 5}
+          to={(wall) => edit(updateCase(design, { wall: Number(wall.toFixed(3)) }), [CASE])}
+        />
+      )}
+      <button
+        type="button"
+        title={wrist ? 'A crown and a bow at the top, for a chain' : 'Lugs and a strap, for the wrist'}
+        onClick={() => edit(caseAs(design, wrist ? 'pocket' : 'wrist'), [CASE])}
+      >
+        {wrist ? 'For the pocket' : 'For the wrist'}
+      </button>
+    </>
+  );
+}
+
+/** Turns a plate, a bridge or a dial into its open form and back. */
+const OPEN: Record<Plate['role'], { label: string; title: string }> = {
+  plate: {
+    label: 'Open frame',
+    title: 'Bars from one bearing to the next instead of a solid plate. It holds the same arbors',
+  },
+  bridge: { label: 'Slim arms', title: 'A slim arm to each bearing, so that the wheels below are seen' },
+  dial: { label: 'Open ring', title: 'Only a ring with the hours, so that the wheels behind it are seen' },
+};
 
 /** The actions for what is selected, the few that are used most. The panel has all the rest. */
 export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (() => void) | null }) {
@@ -210,18 +268,30 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
         </>
       );
     if (id === BASE) return <BaseKeys design={design} />;
-    if (plate?.role !== 'plate') return null;
+    if (id === CASE && design.case) return <CaseKeys design={design} around={design.case} />;
+    if (!plate) return null;
+    const roman = marksOf(design, plate) === 'roman';
     const housed = isMachine(design) && mainPlate(design) === plate && !plate.open;
     return (
       <>
         <button
           type="button"
           aria-pressed={isOpen(plate)}
-          title="Bars from one bearing to the next instead of a solid plate. It holds the same arbors"
+          title={OPEN[plate.role].title}
           onClick={() => edit(opened(design, id, !plate.open), [id])}
         >
-          Open frame
+          {OPEN[plate.role].label}
         </button>
+        {plate.role === 'dial' && (
+          <button
+            type="button"
+            aria-pressed={roman}
+            title="Roman numerals instead of bars"
+            onClick={() => edit(updatePlate(design, id, { marks: roman ? 'bars' : 'roman' }), [id])}
+          >
+            Numerals
+          </button>
+        )}
         {housed && (
           <button
             type="button"
@@ -250,7 +320,7 @@ export function QuickBar({ children, onAdd }: { children?: ReactNode; onAdd: (()
           onClick={() => edit(lock.flipped())}
         />
       )}
-      {id !== BASE && (
+      {id !== BASE && id !== CASE && (
         <Key
           icon="copy"
           title="Duplicate (Ctrl D)"

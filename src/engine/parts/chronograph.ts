@@ -1,4 +1,4 @@
-import { addPart, freeHeight } from '../compose';
+import { addPart, freeHeight, frontOf } from '../compose';
 import { arborOf, type Design, KITS, sameSpot } from '../design';
 import { floorOf, mainPlate, staffsOf } from '../frame';
 import type { Vec2 } from '../gear';
@@ -448,7 +448,7 @@ export const chronograph: SpecOf<'chronograph'> = {
   },
   add: (design, arborId) => {
     const base = { ...design, parts: design.parts.filter((p) => p.kind !== 'chronograph') };
-    const faces = design.kind === 'watch' ? ('down' as const) : ('up' as const);
+    const faces = frontOf(base).side;
     const { plate } = faceOfDial(base, faces);
     const size = plate ? plateReach(plate) : KITS[design.kind].plate.radius;
     const width = design.kind === 'watch' ? 0.16 : 1.6;

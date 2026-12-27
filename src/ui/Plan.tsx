@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { isOnStand, standOf, wholeBounds } from '../engine/base';
+import { caseOf, hasCrown, isOnCase } from '../engine/case';
 import {
   addBridge,
   arborAt,
@@ -20,6 +21,7 @@ import {
 import {
   type Arbor,
   BASE,
+  CASE,
   type Design,
   type GearPart,
   halfHeight,
@@ -48,7 +50,7 @@ import { Advice } from './Advice';
 import { Dimension, millimetres } from './Dimension';
 import { useGrips } from './Grips';
 import { Icon } from './Icon';
-import { BaseInk, GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
+import { BaseInk, CaseInk, GearInk, LyingInk, PartInk, PlateInk, path, pose } from './ink';
 import { rightClick } from './Menu';
 import {
   gridStep,
@@ -225,7 +227,7 @@ export function Plan({ children }: { children?: ReactNode }) {
     return design.hidden.includes(id) || (owner !== undefined && design.hidden.includes(owner));
   };
   const base = mainPlate(design);
-  const stand = standOf(design);
+  const [stand, shell] = [standOf(design), caseOf(design)];
 
   /** What lies under a point: arbors first, then gears from the top down, then plates. */
   const under = (p: Point): string[] => {
@@ -249,6 +251,7 @@ export function Plan({ children }: { children?: ReactNode }) {
       ...discs.map((d) => d.partId),
       ...lying.map((a) => a.id),
       ...plates.sort((a, b) => (flipped ? a.q.z - b.q.z : b.q.z - a.q.z)).map(({ q }) => q.id),
+      ...(shell && !hidden(CASE) && isOnCase(shell, p, near) ? [CASE] : []),
       ...(stand && !hidden(BASE) && isOnStand(stand, p, near) ? [BASE] : []),
     ].filter((id, i, all) => all.indexOf(id) === i);
   };
@@ -508,6 +511,11 @@ export function Plan({ children }: { children?: ReactNode }) {
               <BaseInk stand={stand} />
             </g>
           )}
+          {shell && !hidden(CASE) && (
+            <g className={`plate ${state(CASE)}`} fillOpacity={0.75}>
+              <CaseInk shell={shell} crowned={hasCrown(design)} />
+            </g>
+          )}
           {items.map(({ id, plate, part, inner, layer }) => {
             if (hidden(id)) return null;
             if (inner)
@@ -727,12 +735,22 @@ export const STOP: Partial<Record<Tool, string>> = {
   measure: 'measuring',
   ...{ plate: 'drawing', rect: 'drawing', frame: 'drawing' },
 };
-/** The base by its name, and the place for that. */
-function slabOf(design: Design) {
-  const stand = standOf(design);
-  if (!stand) return [];
-  const { base, left, right, bottom, top } = stand;
-  return [{ id: BASE, name: base.name, x: (left + right) / 2, y: (bottom + top) / 2 }];
+/** The base and the case by their names, and the places for these. */
+function aroundIt(design: Design) {
+  const [stand, shell] = [standOf(design), caseOf(design)];
+  return [
+    ...(stand
+      ? [
+          {
+            ...{ id: BASE, name: stand.base.name },
+            ...{ x: (stand.left + stand.right) / 2, y: (stand.bottom + stand.top) / 2 },
+          },
+        ]
+      : []),
+    ...(shell
+      ? [{ id: CASE, name: shell.case.name, x: shell.x, y: shell.y - (shell.inner + shell.outer) / 2 }]
+      : []),
+  ];
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -1083,7 +1101,7 @@ function Labels(props: {
           </text>
         );
       })}
-      {[...design.plates, ...slabOf(design)].map((q) => {
+      {[...design.plates, ...aroundIt(design)].map((q) => {
         if (!(chosen.has(q.id) || hovered === q.id) || hidden(q.id)) return null;
         const p = pane.project(q);
         return (

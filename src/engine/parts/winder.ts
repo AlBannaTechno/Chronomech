@@ -20,22 +20,28 @@ const MODULES = [0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.14, 0.16]
   .flatMap((a, _, all) => all.map((b) => [a, b] as const))
   .sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
 
-/** The ratchet of the crown, which the rotor turns as well. Without a crown it brings its own. */
+/**
+ * The ratchet of the crown, which the rotor turns as well. Without a crown on its side of the plate it brings its
+ * own.
+ */
 const crownOf = (design: Design, barrelId: string) =>
-  design.parts.find((p) => p.kind === 'crown' && p.arborId === barrelId);
+  design.face === 'over' ? undefined : design.parts.find((p) => p.kind === 'crown' && p.arborId === barrelId);
 
 export function winderTrain(p: RotorPart, design: Design, room: Room): InnerTrain | null {
   const spring = find(design, 'spring');
   const home = arborOf(design, p.arborId);
   const barrel = spring && arborOf(design, spring.arborId);
-  if (!spring || !barrel || home.lying || barrel.lying || p.at < spring.at) return null;
+  if (!spring || !barrel || home.lying || barrel.lying) return null;
+  // From the barrel to the rotor. With the dial over the wheels, the rotor is under the main plate.
+  const up = p.at < spring.at ? -1 : 1;
+  if (up < 0 !== (design.face === 'over')) return null;
   const crown = crownOf(design, barrel.id);
   const ratchet =
     crown?.kind === 'crown'
       ? { teeth: crown.teeth, module: (2 * crown.radius) / crown.teeth, at: crown.at, width: crown.width }
       : ownRatchet();
-  const roof = p.at - p.width / 2 - room.air;
-  if (!ratchet || ratchet.at > roof) return null;
+  const roof = p.at - up * (p.width / 2 + room.air);
+  if (!ratchet || up * (roof - ratchet.at) < 0) return null;
   const mates = crown ? [crown.id] : [];
   const spot = ({ x, y }: Point) => ({ x, y });
   const [centre, end] = [spot(home), spot(barrel)];
@@ -66,20 +72,23 @@ export function winderTrain(p: RotorPart, design: Design, room: Room): InnerTrai
         for (const two of crossings(one, apart, middle, second)) {
           if (away(two, centre) < first + fine * 4 || !room.inside(two, apart / 2)) continue;
           // As close below the rotor as it can be, with the slow pair above or below the fast one.
-          for (let top = roof - WIDTH / 2; top - step > ratchet.at; top -= step / 2)
+          for (let top = roof - (up * WIDTH) / 2; up * (top - ratchet.at) > step; top -= (up * step) / 2)
             for (const [fast, slow] of [
-              [top, top - step],
-              [top - step, top],
+              [top, top - up * step],
+              [top - up * step, top],
             ] as const) {
               // The pinions stand between the reversing wheels and are as thick as the reduction wheel.
               const reduction = disc(middle, WINDER.reduction, coarse, slow);
-              if (reduction.low < ratchet.at + ratchet.width / 2 + room.air) continue;
+              if (up * (slow - ratchet.at) < (WIDTH + ratchet.width) / 2 + room.air) continue;
               const all = [
                 ...[one, two].map((q) => disc(q, WINDER.reverser, fine, fast)),
                 disc(centre, WINDER.rotor, fine, fast),
                 reduction,
               ];
-              const shaft = { ...middle, radius: PIN, low: low.high, high: reduction.low };
+              const shaft = {
+                ...{ ...middle, radius: PIN },
+                ...{ low: up > 0 ? low.high : reduction.high, high: up > 0 ? reduction.low : low.low },
+              };
               if (all.every((r) => room.free(r)) && room.clear(shaft, mates))
                 return build(fine, coarse, { one, two, middle }, fast, slow);
             }
@@ -89,16 +98,18 @@ export function winderTrain(p: RotorPart, design: Design, room: Room): InnerTrai
   }
   return null;
 
-  /** Just above the barrel, or above the bridge that holds it. */
+  /** Next to the barrel, or beyond the bridge or the plate that holds it. */
   function ownRatchet() {
     if (!spring || !barrel) return null;
     const own = { teeth: WINDER.ratchet, module: 0.1, width: 0.3 };
     const radius = cogRadius(own);
-    for (let low = spring.at + spring.height / 2 + room.air; low < p.at - p.width; low += room.air) {
-      const r = { x: barrel.x, y: barrel.y, radius, low, high: low + own.width };
-      if (room.free(r)) return { ...own, at: low + own.width / 2 };
+    const half = own.width / 2;
+    for (let near = spring.at + up * (spring.height / 2 + room.air); ; near += up * room.air) {
+      if (up * (p.at - near) <= p.width) return null;
+      const at = near + up * half;
+      if (room.free({ x: barrel.x, y: barrel.y, radius, low: at - half, high: at + half }))
+        return { ...own, at };
     }
-    return null;
   }
 
   function build(

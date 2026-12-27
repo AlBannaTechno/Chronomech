@@ -1,8 +1,10 @@
-import { buildAs, HELD, type Held, SEATS, type Seat, seatAs } from '../build';
+import { buildAs, FACES, HELD, type Held, SEATS, type Seat, seatAs } from '../build';
+import { CASES, caseAs } from '../case';
 import {
   addBridge,
   defaultMaterial,
   defaultWidth,
+  faceAs,
   type GearSettings,
   gearSettings,
   type Made,
@@ -304,6 +306,15 @@ export class Maker {
     this.free();
     this.edit(buildAs(this.design, held), { do: 'press', label: HELD[held] });
   }
+  /** The buttons for a watch: the side that its dial is on, and its case. */
+  face(face: keyof typeof FACES) {
+    this.free();
+    this.edit(faceAs(this.design, face), { do: 'press', label: FACES[face] });
+  }
+  case(style: keyof typeof CASES) {
+    this.free();
+    this.edit(caseAs(this.design, style), { do: 'press', label: CASES[style] });
+  }
   delete(id: string) {
     this.edit(remove(this.design, [id]), { do: 'delete', id });
     this.selected = undefined;
@@ -335,6 +346,12 @@ export class Maker {
     const part = this.design.parts.find((p) => p.id === id);
     if (!part) throw new Error(`No part "${id}"`);
     return part;
+  }
+  /** The dial, which comes with the hands. */
+  dial(): string {
+    const dial = this.design.plates.find((p) => p.role === 'dial');
+    if (!dial) throw new Error('There is no dial yet');
+    return dial.id;
   }
   /** The arbor that a part is on, or one that came with it, such as the output of a clutch. */
   arborOf(id: string, key = 'arborId') {

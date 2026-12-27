@@ -1,5 +1,6 @@
 import { Group } from 'three/webgpu';
 import type { HandPart } from '../../engine/design';
+import { isOpen, SCALE } from '../../engine/openframe';
 import { offCentre } from '../../engine/parts/hand';
 import { simulation } from '../../state/simulation';
 import { needle, smallRing } from '../dial';
@@ -19,7 +20,12 @@ export const hand: Builder<HandPart> = (p, { k, piece, arbor, model, lift, tick,
   piece.group.add(pointer);
   const dial = design.plates.find((q) => q.role === 'dial');
   if (dial && offCentre(design, p)) {
-    const ring = smallRing(l * 1.16, p.shows === 'day' ? 24 : 60, p.shows === 'day' ? 6 : 15);
+    const ring = smallRing(
+      l * SCALE.outer,
+      p.shows === 'day' ? 24 : 60,
+      p.shows === 'day' ? 6 : 15,
+      isOpen(dial) ? l * SCALE.inner : undefined,
+    );
     ring.position.z = -Math.abs(p.at - (p.faces === 'down' ? dial.z : dial.z + dial.thickness)) * k + 0.18;
     piece.group.add(ring);
   }

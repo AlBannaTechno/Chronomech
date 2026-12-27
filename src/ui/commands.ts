@@ -1,8 +1,9 @@
-import { buildAs, heldBy, seatAs, seatOf } from '../engine/build';
-import { duplicate, group, remove, updatePlate } from '../engine/compose';
+import { buildAs, heldBy, noFace, opened, seatAs, seatOf } from '../engine/build';
+import { duplicate, faceAs, group, remove, updatePlate } from '../engine/compose';
 import { isMachine } from '../engine/design';
 import { mainPlate } from '../engine/frame';
 import { sized } from '../engine/handles';
+import { isOpen } from '../engine/openframe';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
@@ -161,6 +162,35 @@ export function commands(): Command[] {
           words: 'skeleton bars open plate frame switch change see through view',
           run: () => edit(buildAs(design, held), []),
         },
+    ),
+    ...(['behind', 'over'] as const).map(
+      (face) =>
+        base !== undefined &&
+        design.kind === 'watch' &&
+        (design.face ?? 'behind') !== face && {
+          ...{ label: face === 'over' ? 'Put the dial over the wheels' : 'Put the dial behind the plate' },
+          ...{ icon: 'hands' as const, words: 'face hands side front back turn over skeleton swap' },
+          text:
+            face === 'over'
+              ? 'The wheels are then seen through or beside the dial'
+              : 'The usual place, with the wheels on the back',
+          run: () => {
+            const why = noFace(design);
+            if (why) set({ notice: why });
+            else edit(faceAs(design, face), []);
+          },
+        },
+    ),
+    ...design.plates.flatMap((p) =>
+      p.role === 'dial'
+        ? [
+            {
+              ...{ label: isOpen(p) ? 'Close the dial' : 'Open the dial to a ring' },
+              ...{ icon: 'hands' as const, words: 'face skeleton see through ring open closed disc' },
+              run: () => edit(opened(design, p.id, !isOpen(p)), [p.id]),
+            },
+          ]
+        : [],
     ),
     ...(['flat', 'upright', 'base'] as const).map(
       (seat) =>

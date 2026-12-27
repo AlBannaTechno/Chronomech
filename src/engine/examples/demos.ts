@@ -1,5 +1,6 @@
 import { withBase } from '../base';
 import { buildAs } from '../build';
+import { caseAs } from '../case';
 import { addHand, addMotionWork, addPlate, updatePart } from '../compose';
 import type { Design, Kind, Part } from '../design';
 import { cutGears } from '../orrery';
@@ -149,6 +150,10 @@ const DEMOS: Record<string, () => Demo> = {
   base: () => {
     const { design, ...rest } = plates('rect');
     return { ...rest, design: withBase(buildAs(design, 'frame')) };
+  },
+  case: () => {
+    const { design, ...rest } = plates('round', true);
+    return { ...rest, design: caseAs(design, 'pocket') };
   },
   bridge: () => plates('round', true),
   arbor: () => {

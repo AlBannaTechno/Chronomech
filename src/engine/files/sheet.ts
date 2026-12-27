@@ -320,7 +320,7 @@ function viewsOf(
     ),
   );
   const seen = {
-    watch: ['bridge side', 'dial side'],
+    watch: design.face === 'over' ? ['dial side', 'back'] : ['bridge side', 'dial side'],
     clock: ['front', 'back'],
     machine: ['above', 'below'],
     large: ['above', 'below'],

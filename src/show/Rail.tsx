@@ -10,8 +10,9 @@ import { type Angle, useStore } from '../state/store';
 import { fixed } from '../ui/format';
 import { timed } from './story';
 
-/** Whether bridges, a second plate or walls stand in front of the wheels. */
-const covered = (design: Design) => design.plates.length > 1 || wallsOf(design) !== null;
+/** Whether bridges, a second plate, walls or a case stand in front of the wheels. */
+const covered = (design: Design) =>
+  design.plates.length > 1 || design.case !== undefined || wallsOf(design) !== null;
 
 /** Everything about how the model is shown, in one slim column beside it. */
 export function Rail() {

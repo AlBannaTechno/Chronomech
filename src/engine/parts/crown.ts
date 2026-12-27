@@ -1,3 +1,4 @@
+import { caseOf } from '../case';
 import { addPart, outside, pillarsOf } from '../compose';
 import { arborOf, type Design, find, KITS, type Point, partsOn, spanOn } from '../design';
 import { discsOf, floorOf, mainPlate, overlap, solidPlates, staffsOf, top } from '../frame';
@@ -91,10 +92,10 @@ export const crown: SpecOf<'crown'> = {
     const arbor = arborOf(design, p.arborId);
     const { crown: knob, drop } = crownWorks(p);
     const off = polar(p.length, p.direction);
+    const spot = { x: arbor.x + off.x, y: arbor.y + off.y };
     const inside =
-      plate &&
-      p.at - drop - knob < top(plate) &&
-      plateDistance(plate, { x: arbor.x + off.x, y: arbor.y + off.y }) < knob;
+      inCase(design, spot, knob * 0.9) ||
+      (plate && p.at - drop - knob < top(plate) && plateDistance(plate, spot) < knob);
     return inside ? { ...p, length: lengthFor(design, arbor, p.direction, p) } : p;
   },
   single: true,
@@ -224,7 +225,26 @@ const without = (design: Design, id: string): Design => ({
 const NEW = { kind: 'crown', id: '', name: '' } as const;
 type Trial = Pick<CrownPart, 'radius' | 'teeth' | 'pinion' | 'width' | 'at'>;
 
-/** Until the crown is just outside the main plate. */
+/** Whether a crown at some place would be inside the case, or in the metal of it. */
+function inCase(design: Design, p: Point, knob: number): boolean {
+  const shell = caseOf(design);
+  return shell !== null && Math.hypot(p.x - shell.x, p.y - shell.y) < shell.outer + knob;
+}
+
+/** The same design with its crown just outside of the plate and the case, as they are now. */
+export const crownOutside = (design: Design): Design =>
+  design.parts.some((p) => p.kind === 'crown')
+    ? {
+        ...design,
+        parts: design.parts.map((p) =>
+          p.kind === 'crown'
+            ? { ...p, length: lengthFor(design, arborOf(design, p.arborId), p.direction, p) }
+            : p,
+        ),
+      }
+    : design;
+
+/** Until the crown is just outside the main plate, and the case where there is one. */
 function lengthFor(design: Design, arbor: Point, direction: number, p: Trial): number {
   const { crown: knob, meet, drop } = crownWorks(p);
   const plate = mainPlate(design);
@@ -236,7 +256,8 @@ function lengthFor(design: Design, arbor: Point, direction: number, p: Trial): n
   const step = knob / 8;
   const out = (l: number) => {
     const q = polar(l, direction);
-    return !plate || plateDistance(plate, { x: arbor.x + q.x, y: arbor.y + q.y }) > clear;
+    const spot = { x: arbor.x + q.x, y: arbor.y + q.y };
+    return (!plate || plateDistance(plate, spot) > clear) && !inCase(design, spot, knob);
   };
   let l = meet + knob * 2;
   while (l < far && !out(l)) l += step;

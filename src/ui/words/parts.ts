@@ -34,9 +34,14 @@ export const MEANINGS: Record<string, Meaning> = {
     seen: 'Skeleton clocks, where you look right through the movement',
   },
   base: {
-    what: 'A slab on the table with one or two legs that carry the machine.',
+    what: 'A slab on the table with one or two legs that carry the machine. A clock with a pendulum gets a board behind it instead, as if it hung on a wall.',
     does: 'It stands a design up, so that you see it from the front. It is as large as the machine needs, until you type a size of your own.',
     seen: 'The wooden foot under a model or a trophy',
+  },
+  case: {
+    what: 'The ring of metal that a watch sits in. One for the pocket has a loop at the top for a chain, one for the wrist has four lugs that hold a strap.',
+    does: 'It holds the movement and the dial, and keeps them safe. It is always as large as the movement in it. It turns nothing, so the watch runs the same without it.',
+    seen: 'What you hold in your hand when you pick up a watch',
   },
   bridge: {
     what: 'A narrow strip that stands on the plate and reaches over the wheels.',

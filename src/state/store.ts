@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { noBase, seatAs } from '../engine/build';
+import { caseAs } from '../engine/case';
 import { type GearSettings, gearSettings } from '../engine/compose';
 import {
   BASE,
+  CASE,
   type Design,
   emptyDesign,
   type GearType,
@@ -102,6 +104,7 @@ const paceFor = (design: Design) =>
 
 const has = (d: Design, id: string) =>
   (id === BASE && d.base !== undefined) ||
+  (id === CASE && d.case !== undefined) ||
   [d.plates, d.arbors, d.parts, d.groups].some((list) => list.some((p) => p.id === id));
 const stored = loadCurrent();
 
@@ -207,6 +210,7 @@ export const useStore = create<State>()((set) => {
     pick: (tool, type) => {
       // There is only one place for a base, so it goes there at once.
       if (tool === 'base' && !useStore.getState().playing) return putBase();
+      if (tool === 'case' && !useStore.getState().playing) return putCase();
       set((s) =>
         s.playing
           ? { notice: WHILE_PLAYING }
@@ -320,6 +324,16 @@ function putBase() {
   set({ tool: 'select' });
   if (design.base && design.pose === 'upright') return set({ selection: [BASE] });
   edit(seatAs(design, 'base'), [BASE]);
+}
+
+/** The tool for a case: puts one around the movement, and selects it. */
+function putCase() {
+  const { design, edit, set } = useStore.getState();
+  if (!mainPlate(design))
+    return set({ tool: 'select', notice: 'Draw a plate or a frame first. The case goes around it.' });
+  set({ tool: 'select' });
+  if (design.case) return set({ selection: [CASE] });
+  edit(caseAs(design, 'pocket'), [CASE]);
 }
 
 /** Moves the 3D view until what is selected is in its middle. */

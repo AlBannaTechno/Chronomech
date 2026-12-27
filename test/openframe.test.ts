@@ -109,7 +109,8 @@ describe('a base', () => {
     const box = boundsOf(stood);
     if (!stand || !box) throw new Error('No base');
     expect(stand.top).toBeLessThan(box.bottom);
-    expect(stand.legs.length).toBeGreaterThan(0);
+    // Behind a pendulum it is a board that carries the clock.
+    expect(stand.legs.length > 0 || stand.board !== undefined).toBe(true);
     for (const l of stand.legs) expect(l.y).toBeGreaterThan(stand.top);
     expect(tips(stood)).toBe(false);
     expect(wholeBounds(stood)?.bottom).toBeCloseTo(stand.bottom);

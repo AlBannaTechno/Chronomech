@@ -38,6 +38,7 @@ import { Section } from './Section';
 import { Side, useFolded } from './Side';
 import { Splitter } from './Splitter';
 import { Start } from './Start';
+import { sidesOf } from './sides';
 import { Table } from './Table';
 import { Tour } from './Tour';
 import { Tree } from './Tree';
@@ -401,12 +402,7 @@ function Run() {
 /** Settings of the plan itself. */
 function Sheet() {
   const { design, flipped, cover, set } = useStore();
-  const sides = {
-    watch: ['Bridge side', 'Dial side'],
-    clock: ['Front', 'Back'],
-    machine: ['From above', 'From below'],
-    large: ['From above', 'From below'],
-  }[design.kind];
+  const sides = sidesOf(design);
   return (
     <div className="pane-tools">
       <button type="button" aria-pressed={!flipped} onClick={() => set({ flipped: false })}>

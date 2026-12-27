@@ -1,11 +1,14 @@
-import { cornersOf, pillarsOf } from './compose';
+import { boardPosts } from './base';
+import { caseOf } from './case';
+import { cornersOf, type Pillar, pillarsOf } from './compose';
 import { type Design, KITS, type PlanetaryPart, type Plate, type Point, reach, sameSpot } from './design';
-import { blocksOf, discsOf, mainPlate, staffsOf, top } from './frame';
+import { blocksOf, discsOf, mainPlate, solidPlates, staffsOf, top } from './frame';
 import type { Vec2 } from './gear';
 import { innerOf } from './inner';
 import { type Bit, distanceTo, merged } from './merge';
-import { plateDistance, plateOutline, windowsOf } from './outline';
+import { circle, plateDistance, plateOutline, plateReach, windowsOf } from './outline';
 import { specOf } from './parts';
+import { offCentre } from './parts/hand';
 import { escapementPoints } from './regulator';
 import { solidsOf } from './solids';
 import { along, axisOf } from './space';
@@ -13,20 +16,25 @@ import { along, axisOf } from './space';
 /**
  * A plate that is built as an open frame: bars run from one bearing to the next, and to the posts. It holds the
  * same arbors as a solid plate of the same shape, so one can be turned into the other at any time. Nobody draws
- * the bars. They follow from what the frame has to hold.
+ * the bars. They follow from what the frame has to hold. A bridge is turned into slim arms in the same way, and
+ * a dial into a ring.
  */
-export const isOpen = (plate: Plate) => plate.open === true && plate.role === 'plate';
+export const isOpen = (plate: Plate) => plate.open === true;
 
-/** Width of its bars, mm. One that lies on top carries less, and hides less when it is slim. */
+/** Width of its bars, or of the ring of a dial, mm. */
 export function armOf(design: Design, plate: Plate): number {
-  return plate.arm ?? usualArm(design, plate.id === mainPlate(design)?.id);
+  const tidy = (v: number) => Number(v.toPrecision(2));
+  if (plate.arm !== undefined) return plate.arm;
+  if (plate.role === 'dial') return tidy(plateReach(plate) * 0.18);
+  if (plate.shape.type === 'bridge') return tidy(plate.shape.radius * 0.6);
+  // One that lies on top carries less, and hides less when it is slim.
+  const main = plate.id === mainPlate(design)?.id;
+  return tidy(KITS[design.kind].bridge.radius * (main ? 0.6 : 0.34));
 }
-export const usualArm = (design: Design, main: boolean) =>
-  Number((KITS[design.kind].bridge.radius * (main ? 0.6 : 0.34)).toPrecision(2));
 
 /** Radius of the posts that carry a plate, mm. */
 export const postRadius = (design: Design, plate: Plate) =>
-  KITS[design.kind].bridge.radius * (isOpen(plate) ? 0.16 : 0.5);
+  KITS[design.kind].bridge.radius * (!isOpen(plate) ? 0.5 : plate.role === 'bridge' ? 0.28 : 0.16);
 
 export interface Outline {
   /** Counted from the plate's own x and y. */
@@ -39,6 +47,72 @@ export function outlineOf(design: Design, plate: Plate): Outline {
   return isOpen(plate)
     ? barsOf(design, plate)
     : { outer: plateOutline(plate), holes: windowsOf(design, plate) };
+}
+
+// ---------------------------------------------------------------- dials
+
+/** How a dial shows the hours. */
+export const marksOf = (design: Design, dial: Plate) =>
+  dial.marks ?? (design.kind === 'watch' ? 'bars' : 'roman');
+
+/** The opening of a dial, mm. Zero for one that is closed. */
+export const openingOf = (design: Design, dial: Plate) =>
+  isOpen(dial) ? Math.max(0, plateReach(dial) - armOf(design, dial)) : 0;
+
+/** Room that the scale of a small hand takes, as a share of its length, and where the middle of it is left open. */
+export const SCALE = { outer: 1.16, inner: 0.62 };
+
+/** Rings of their own that small hands have in the opening of a dial, each with a strut to the large ring. */
+function smallRings(design: Design, dial: Plate): Bit[] {
+  const [reach, arm] = [plateReach(dial), armOf(design, dial)];
+  return design.parts.flatMap((p): Bit[] => {
+    const arbor = design.arbors.find((a) => a.id === p.arborId);
+    if (p.kind !== 'hand' || !arbor || !offCentre(design, p)) return [];
+    const at = { x: arbor.x - dial.x, y: arbor.y - dial.y };
+    const off = Math.hypot(at.x, at.y);
+    const [r, inner] = [p.length * SCALE.outer * 1.02, p.length * SCALE.inner * 0.98];
+    const out = (d: number) => ({ x: (at.x / off) * d, y: (at.y / off) * d });
+    const from = out(off + (r + inner) / 2);
+    return [
+      { type: 'ring', at, r, inner },
+      { type: 'bar', a: from, b: out(reach - arm / 2), r: (r - inner) * 0.3 },
+    ];
+  });
+}
+
+/** Thin feet under an open dial, down to the plate behind it. In a case it needs none, because that holds it. */
+export function dialFeet(design: Design): Pillar[] {
+  return design.plates.flatMap((dial) => {
+    if (dial.role !== 'dial' || !isOpen(dial) || caseOf(design)?.holds === dial.id) return [];
+    const r = KITS[design.kind].bridge.radius * 0.14;
+    const middle = plateReach(dial) - armOf(design, dial) / 2;
+    const under = solidPlates(design)
+      .filter((p) => p.role === 'plate')
+      .sort((a, b) => Math.abs(a.z - dial.z) - Math.abs(b.z - dial.z));
+    const discs = discsOf(design);
+    const foot = (degrees: number): Pillar | null => {
+      const a = (degrees * Math.PI) / 180;
+      // As far out as the plate goes, but still under the ring.
+      for (const out of [middle, middle - armOf(design, dial) * 0.3]) {
+        const at = { x: dial.x + out * Math.cos(a), y: dial.y + out * Math.sin(a) };
+        const plate = under.find((p) => plateDistance(p, at) < -r);
+        if (!plate) continue;
+        const [from, to] = plate.z < dial.z ? [top(plate), dial.z] : [top(dial), plate.z];
+        const hit = discs.some(
+          (d) => d.high > from && d.low < to && Math.hypot(d.x - at.x, d.y - at.y) < d.radius + r,
+        );
+        if (!hit) return { ...at, plateId: dial.id, on: plate.id, from, to, r };
+      }
+      return null;
+    };
+    return [90, 210, 330].flatMap((way) => {
+      for (const turn of [15, -15, 0, 30, -30, 45, -45, 55, -55]) {
+        const found = foot(way + turn);
+        if (found) return [found];
+      }
+      return [];
+    });
+  });
 }
 
 // ---------------------------------------------------------------- posts
@@ -117,7 +191,7 @@ function findPosts(design: Design, plate: Plate): Point[] {
 
 /** Wheels that a post runs into, because there was no clear spot for it within the frame. */
 export function postClashes(design: Design): { id: string; plateId: string }[] {
-  const open = new Set(design.plates.filter(isOpen).map((p) => p.id));
+  const open = new Set(design.plates.filter((p) => p.role === 'plate' && isOpen(p)).map((p) => p.id));
   if (open.size === 0) return [];
   const discs = discsOf(design);
   return pillarsOf(design)
@@ -273,11 +347,19 @@ const nearest = (to: Point, all: Point[], count: number) =>
 /** The bars that a frame is made of, before they are joined into one piece. Counted from the plate's own spot. */
 function bitsOf(design: Design, plate: Plate): Bit[] {
   const arm = armOf(design, plate);
+  if (plate.role === 'dial') {
+    const r = plateReach(plate);
+    return [{ type: 'ring', at: { x: 0, y: 0 }, r, inner: r - arm }, ...smallRings(design, plate)];
+  }
   const [half, slim] = [arm / 2, arm * 0.31];
   const holds = holdsOf(design, plate);
   const main = plate.id === mainPlate(design)?.id;
-  const feet = pillarsOf(design)
-    .filter((p) => p.plateId === plate.id || main)
+  // In a case it needs an edge all round, to sit in it.
+  const cased = main ? caseOf(design) : null;
+  const feet = [
+    ...pillarsOf(design).filter((p) => p.plateId === plate.id || p.on === plate.id),
+    ...(main ? boardPosts(design).map((p) => ({ ...p, r: 0 })) : []),
+  ]
     .map((p) => ({ x: p.x, y: p.y, r: Math.max(p.r * 1.7, arm * 0.62) }))
     .filter((p) => plateDistance(plate, p) < 0);
   const hoops = hoopsOf(design).filter((h) => h.plateId === plate.id);
@@ -288,6 +370,12 @@ function bitsOf(design: Design, plate: Plate): Bit[] {
   });
   const bar = (a: Point, b: Point, r: number) => bits.push({ type: 'bar', a: from(a), b: from(b), r });
 
+  if (plate.role === 'bridge') {
+    for (const [a, b] of shortest(holds)) bar(a, b, half);
+    for (const p of feet) for (const to of nearest(p, holds, 1)) bar(p, to, half);
+    for (const p of [...holds, ...feet]) bits.push({ type: 'disc', at: from(p), r: p.r });
+    return bits;
+  }
   // With next to nothing to hold it is a rim, as large as it was drawn.
   const [lone] = holds;
   if (holds.length === 0 || (holds.length === 1 && feet.length < 2 && hoops.length === 0)) {
@@ -314,6 +402,16 @@ function bitsOf(design: Design, plate: Plate): Bit[] {
   } else {
     for (const [a, b] of shortest(holds)) bar(a, b, half);
     for (const p of feet) for (const to of nearest(p, holds, 2)) bar(p, to, slim);
+    if (cased) {
+      const rim = plateOutline(plate).map(([x, y]): Vec2 => {
+        const long = Math.hypot(x, y) || 1;
+        return [x * (1 - half / long), y * (1 - half / long)];
+      });
+      bits.push({ type: 'band', loop: rim, r: half });
+      const edge = rim.map(([x, y]) => ({ x: x + plate.x, y: y + plate.y }));
+      for (const p of holds.filter((h) => plateDistance(plate, h) > -plateReach(plate) * 0.75))
+        bar(p, nearest(p, edge, 1)[0] as Point, slim);
+    }
   }
   for (const h of hoops) {
     bits.push({ type: 'ring', at: from(h), r: h.radius, inner: h.inner });
@@ -335,7 +433,12 @@ function barsOf(design: Design, plate: Plate): Outline {
   if (known) return known;
   const bits = bitsOf(design, plate);
   const key = JSON.stringify(bits);
-  const made = shapes.get(key) ?? merged(bits, armOf(design, plate) * 0.7);
+  const [only] = bits.length === 1 ? bits : [];
+  const made =
+    shapes.get(key) ??
+    (only?.type === 'ring'
+      ? { outer: circle(only.r, 200), holes: [circle(only.inner, 200)] }
+      : merged(bits, armOf(design, plate) * (plate.role === 'dial' ? 0.2 : 0.7)));
   shapes.delete(key);
   shapes.set(key, made);
   for (const old of shapes.keys()) {
