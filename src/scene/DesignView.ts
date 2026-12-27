@@ -45,7 +45,7 @@ import type { Analysis } from '../state/analysis';
 import { simulation } from '../state/simulation';
 import type { Cover } from '../state/store';
 import { buildCaseInto } from './case';
-import { hourMarks, hourRing } from './dial';
+import { hourMarks, hourRing, seeThrough } from './dial';
 import { toneOf } from './gears';
 import { bearing, rod, screwHead, socketHead } from './hardware';
 import { coming, ghost, glass, metal, through } from './materials';
@@ -303,6 +303,8 @@ export class DesignView {
       ring.receiveShadow = true;
       ring.position.z = faces === 'down' ? -0.1 : thick + 0.1;
       piece.group.add(ring);
+      // An open dial hides nothing.
+      if (opening === 0) piece.group.userData.print = ring;
       if (bars) {
         const small = this.design.parts.flatMap((p) => {
           const arbor = this.design.arbors.find((a) => a.id === p.arborId);
@@ -1168,7 +1170,11 @@ export class DesignView {
       const aside = focus !== null && !focus.ids.has(plate.id) && (covers || focus.behind);
       if (xray) piece.setClear(glass, true);
       else piece.setClear((state.cover === 'clear' && covers) || aside ? ghost : null);
-      piece.group.visible = !(state.cover === 'hidden' && covers) && !state.hidden.includes(plate.id);
+      const { print } = piece.group.userData;
+      if (print instanceof Mesh) seeThrough(print, !piece.solid);
+      // On show, a watch must not float over its stand without its case.
+      const away = state.cover === 'hidden' && covers && !(state.xray !== undefined && plate.id === CASE);
+      piece.group.visible = !away && !state.hidden.includes(plate.id);
     }
     if (xray || this.xrayed) {
       this.xrayed = xray;

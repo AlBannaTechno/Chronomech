@@ -1,5 +1,6 @@
 import { type Arbor, type Design, type EscapementPart, isLoad, type Part } from '../engine/design';
 import { linksOf, specOf } from '../engine/parts';
+import { anchorEnds, bobDepth } from '../engine/pendulum';
 import { escapementPoints } from '../engine/regulator';
 import { add, along, axisOf, type Vec3 } from '../engine/space';
 
@@ -36,7 +37,7 @@ export function dotOf(design: Design, part: Part, front: 1 | -1, turn = 0): Dot 
       return put(part.type === 'internal' || part.teeth >= 40 ? pitch * 0.93 : -pitch * 0.72);
     }
     case 'escapement':
-      return beatDot(part, arbor, front, turn);
+      return beatDot(design, part, arbor, front, turn);
     case 'hand': {
       const way = part.faces === 'up' ? 1 : -1;
       return put(part.length * 0.72 * Math.cos(turn), way * part.length * 0.72 * Math.sin(turn));
@@ -59,11 +60,14 @@ export function dotOf(design: Design, part: Part, front: 1 | -1, turn = 0): Dot 
 }
 
 /** On the balance, or on the bob of the pendulum. */
-function beatDot(e: EscapementPart, arbor: Arbor, front: 1 | -1, turn: number): Dot {
+function beatDot(design: Design, e: EscapementPart, arbor: Arbor, front: 1 | -1, turn: number): Dot {
   const { lever, balance } = escapementPoints(e);
   if (e.type === 'deadbeat') {
     const [x, y] = [arbor.x + lever.x, arbor.y + lever.y];
-    return { at: [x + Math.sin(turn) * e.pendulum, y - Math.cos(turn) * e.pendulum, e.at], level: e.at };
+    // The bob hangs behind the back plate.
+    const level = anchorEnds(design, e).back ?? e.at;
+    const z = level + front * bobDepth(e);
+    return { at: [x + Math.sin(turn) * e.pendulum, y - Math.cos(turn) * e.pendulum, z], level };
   }
   const middle = e.fixedTeeth ? { x: 0, y: 0 } : balance;
   const level = e.balanceAt ?? e.at;

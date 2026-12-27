@@ -127,9 +127,15 @@ The list of all tools, the search, undo, files, the parts list, DXF and STL then
 
 `src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`src/engine/examples/builds/`, checked by `test/builds.test.ts`), and that build is what "See it built" plays.
 
-`src/first/` keeps the first five machines (pocket watch, wristwatch, wall clock, reduction gearbox and planetary gearhead) in the full 3D view that they were made with: cases, dials, stands, x-ray, section, layers and a guided tour. It has its own small engine, scene and panels, is loaded only when one of the five is opened, and lives inside a root of its own (`ui/Own.tsx`), so that its styles and those of the workshop never meet. `src/engine/examples/first.ts` draws the same five as designs, which is what "Change it in the workshop" opens. The gearbox and the gearhead stand there in the same open frame on a base. Both also stay in the gallery with plates. The two watches and the wall clock have no open dial and no case in the workshop yet, so they look different there.
+`src/first/` keeps the first five machines (pocket watch, wristwatch, wall clock, reduction gearbox and planetary gearhead) in the full 3D view that they were made with: cases, dials, stands, x-ray, section, layers and a guided tour. It has its own small engine, scene and panels, is loaded only when one of the five is opened, and lives inside a root of its own (`ui/Own.tsx`), so that its styles and those of the workshop never meet. `src/engine/examples/first.ts` draws the same five as designs, which is what "Change it in the workshop" opens. The gearbox and the gearhead stand there in the same open frame on a base. Both also stay in the gallery with plates. The two watches have their open dials and cases there, and the wall clock its open dial and its board.
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
+
+### The full 3D page of any design
+
+The button "Full 3D" shows the design that is open in the whole window, with the tools of the first five machines. It is `src/show/`, loaded when it is first opened. It takes the styles and small controls of `src/first/`, but shows the model of the workshop: `scene/stage.ts` moves the one `Viewport` there and back, so nothing is built twice and the picture is always the design as it is now. `state/show.ts` opens and closes it, and gives the workshop back its selection, view and speed. Nothing there changes the design. What is tried out, such as less power or more load, is a `Trial` (`engine/trial.ts`) that only the simulation knows.
+
+`engine/spine.ts` finds the way of the power from what drives to what is driven, for the band, the colours and the order of the parts. `show/story.ts` writes the text and the tour from the design itself. A new kind of part works there without anything else. Only a part that is mostly air may want its dot in another place, in `show/dots.ts`. `test/show.test.ts` goes through every example.
 
 ### Building and playing an example
 

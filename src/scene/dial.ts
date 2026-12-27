@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  type Material,
   Mesh,
   MeshStandardNodeMaterial,
   Path,
@@ -59,6 +60,21 @@ function printed(inner: number, outer: number, pixels: number, draw: Draw, shape
   const mesh = new Mesh(shape ?? new RingGeometry(inner, outer, 128, 1), material);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+const faints = new WeakMap<Material, Material>();
+
+/** Lets one look through what is printed, or not any more. The print stays there faintly. */
+export function seeThrough(mesh: Mesh, on: boolean) {
+  const own: Material = mesh.userData.print ?? mesh.material;
+  mesh.userData.print = own;
+  let faint = faints.get(own);
+  if (on && !faint && own instanceof MeshStandardNodeMaterial) {
+    faint = new MeshStandardNodeMaterial({ map: own.map, roughness: 0.55, metalness: 0 });
+    Object.assign(faint, { transparent: true, opacity: 0.2, depthWrite: false });
+    faints.set(own, faint);
+  }
+  mesh.material = on && faint ? faint : own;
 }
 
 function ticks(g: CanvasRenderingContext2D, count: number, from: number, to: number, width: number) {
