@@ -107,10 +107,12 @@ class Stopped extends Error {}
 /** Waits as long as it takes at the speed that is chosen, also when that changes on the way. */
 async function rest(own: number, ms: number) {
   for (let left = ms; left > 0; ) {
-    const slice = Math.min(left, 60 * now().speed);
-    await new Promise((done) => globalThis.setTimeout(done, slice / now().speed));
+    const { speed } = now();
+    const start = Date.now();
+    await new Promise((done) => globalThis.setTimeout(done, Math.min(left / speed, 60)));
     if (own !== run) throw new Stopped();
-    left -= slice;
+    // A slow computer shows fewer pictures, but does not take longer.
+    left -= Math.max(1, Date.now() - start) * speed;
   }
 }
 

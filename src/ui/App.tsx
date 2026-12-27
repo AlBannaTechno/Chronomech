@@ -7,6 +7,7 @@ import { analyse } from '../state/analysis';
 import { connect, lasting, onStorage } from '../state/designs';
 import { show, useFiles } from '../state/files';
 import { type Sizes, usePanels } from '../state/panels';
+import { play } from '../state/player';
 import { useReadings } from '../state/readings';
 import { useShared } from '../state/share';
 import { simulation } from '../state/simulation';
@@ -210,7 +211,7 @@ const shares = (sizes: Sizes) =>
   Object.fromEntries(Object.entries(sizes).map(([edge, share]) => [`--${edge}`, share])) as CSSProperties;
 
 function Header() {
-  const { design, past, future, view, set, edit, undo, redo } = useStore();
+  const { design, past, future, playing, view, set, edit, undo, redo } = useStore();
   const saved = useSyncExternalStore(onStorage, lasting);
   const shared = useShared((s) => s.design === design);
   const untouched = past.length + future.length + design.plates.length + design.arbors.length === 0;
@@ -266,6 +267,16 @@ function Header() {
         onClick={redo}
       >
         <Icon name="redo" />
+      </button>
+      <button
+        type="button"
+        className="round"
+        disabled={playing || past.length + future.length === 0}
+        title="Play how it was built, from the empty sheet on"
+        aria-label="Play how it was built"
+        onClick={() => play()}
+      >
+        <Icon name="film" />
       </button>
       <Finding />
       <div className="segments views-tabs">

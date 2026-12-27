@@ -29,6 +29,9 @@ A design tool for gearboxes, watch movements, clocks and large machines that run
 
 Every change can be undone and is saved at once, in the browser. Published as an artifact on claude.ai, where a page has no storage, it keeps them privately for each person instead (`src/state/remote.ts`). An example is copied with its first change. The steps of a design are kept beside it (`src/state/steps.ts`) and named by comparing versions (`src/engine/changes.ts`), so the history is still there on the next visit.
 
+- **Every step is kept**: there is no limit to the history of a design. What is changed after going back does not throw the later steps away, they stay in the list. Copies and saved files take the history along. It is stored in the browser's database (`src/state/shelf.ts`), apart from the designs, because it can grow large.
+- **Playing**: any design can be played from its first step, with a hand that shows each click, tool and number, at half to eight times the speed, and from any step on. Every example opens with the steps that it was built with, and "See it built" on the start page plays them, one or all.
+
 The toolbar shows the usual parts. The rest is one click away under More parts, and `/` or Ctrl K finds any part, command or named thing by plain words. Speed, torque and power show as graphs on request.
 
 Escape goes back one step at a time: tool, selection, single view. Home is always at the top left, and the Back button of the browser does the same (`src/ui/navigate.ts`).
@@ -120,6 +123,13 @@ The list of all tools, the search, undo, files, the parts list, DXF and STL then
 `src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`test/*byhand.test.ts`, with the tools in `test/hand.ts`).
 
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
+
+### Building and playing an example
+
+- `src/engine/hand.ts` says what a click with a tool does. The app and the builds of the examples both use it, so a build cannot do anything that a person could not.
+- `src/engine/examples/maker.ts` (`Maker`) builds an example: clicks at whole pixels, a grid that snaps, one line of a panel at a time, and only values that the panel offers. It keeps every version with what was done for it (`steps.ts`). `chapter(title, text)` says what the next steps are about.
+- A new example needs its build in `src/engine/examples/builds/`, given to `example(...)` in `examples/index.ts`. `test/builds.test.ts` then checks that it begins with an empty sheet and ends as the example.
+- `src/state/beats.ts` puts steps together to what somebody does in one go, and says it in words. For designs of one's own, where only the versions are known, it works out what was done. `src/state/player.ts` plays the beats, `src/ui/Player.tsx` shows the bar and the hand, and `src/ui/find.ts` finds what the hand goes to.
 
 ## Limits of the model
 

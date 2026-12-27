@@ -163,11 +163,8 @@ body:has(.player) :is(main, main.viewer) {
 }
 
 /* Meanwhile nothing else can be changed, and what only invites to do so is out of the way. */
-body:has(.player) :is(.ribbon, .properties, .tree, .bar .naming, .run) {
+body:has(.player) :is(.bar .round, .ribbon, .properties, .tree .row, .bar .naming, .run) {
   pointer-events: none;
-}
-body:has(.player) .tree:has(.history) {
-  pointer-events: auto;
 }
 body:has(.player) :is(.advice .round, .stop, .first, .put-away, .enlarge) {
   visibility: hidden;

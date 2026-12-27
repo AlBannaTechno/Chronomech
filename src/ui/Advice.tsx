@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Advice as Said } from '../engine/join';
 import { analyse } from '../state/analysis';
 import { usePanels } from '../state/panels';
+import { usePlayer } from '../state/player';
 import { type Tool, useStore } from '../state/store';
 import { Icon } from './Icon';
 import { put } from './place';
@@ -30,7 +31,9 @@ export function Fix({ fix }: { fix: NonNullable<Said['fix']> }) {
 
 /** Says at the drawing why something does not turn, or what makes it turn, until everything does. */
 export function Advice() {
-  const { design, draft, tool, running, set } = useStore();
+  const { design, draft, tool, running, playing, set } = useStore();
+  // While a design is played, it is only there for the steps that press its button.
+  const pressed = usePlayer((s) => s.going && s.beats[s.at]?.motions.some((m) => m.to === 'button'));
   const { tour } = usePanels();
   const [hushed, setHushed] = useState<string | null>(null);
   const advice = analyse(design).advice();
@@ -43,7 +46,7 @@ export function Advice() {
     if (!advice && running) needy.current = undefined;
   }, [advice, design.id, running]);
 
-  if (draft || tour !== null || BUSY.includes(tool)) return null;
+  if (draft || tour !== null || BUSY.includes(tool) || (playing && !pressed)) return null;
   if (!advice)
     return joined && design.parts.length > 0 ? (
       <section className="advice" role="status">

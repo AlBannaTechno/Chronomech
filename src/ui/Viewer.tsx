@@ -21,7 +21,9 @@ export function useViewer(): boolean {
   const small = useSyncExternalStore(watchSize, () => window.matchMedia(SMALL).matches);
   const tools = useShared((s) => s.tools);
   const empty = useStore((s) => s.design.arbors.length + s.design.plates.length === 0);
-  return small && !tools && !empty;
+  // The hand has no room for the tools there either, so what is built is shown in 3D.
+  const playing = useStore((s) => s.playing);
+  return small && (playing || (!tools && !empty));
 }
 
 /** A design on a phone: the 3D model to look at from all sides and to run. */

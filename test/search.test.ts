@@ -13,6 +13,11 @@ describe('finding a part by plain words', () => {
     expect(found('electric')).toEqual(['Motor']);
   });
 
+  it('puts the one with exactly that name first', () => {
+    for (const kind of ['watch', 'clock', 'machine', 'large'] as const)
+      for (const { label } of toolsFor(kind)) expect(search(toolsFor(kind), label)[0]?.label).toBe(label);
+  });
+
   it('needs every word to fit, and finds words by their start', () => {
     expect(found('sla teeth')).toEqual(['Helical']);
     expect(found('banana')).toEqual([]);

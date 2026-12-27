@@ -5,6 +5,12 @@ import { DRAWINGS as PARTS } from './parts';
 /** Line drawings on a 24 unit grid, all with the same stroke. */
 const DRAWINGS = {
   play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
+  film: (
+    <>
+      <path d="M4.2 9.5A8.3 8.3 0 1 1 3.7 13M3.6 4.8l.6 4.7 4.6-.7" />
+      <path d="M10 8.8v6.4l5.2-3.2z" fill="currentColor" />
+    </>
+  ),
   previous: <path d="M15.5 6 9 12l6.5 6" />,
   next: <path d="M8.5 6 15 12l-6.5 6" />,
   first: <path d="M17.5 6 11 12l6.5 6M6.5 6v12" />,
