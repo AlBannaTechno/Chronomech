@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { updateArbor, updatePlate } from '../src/engine/compose';
+import { setDirection, updateArbor, updatePlate } from '../src/engine/compose';
 import type { Plate } from '../src/engine/design';
 import { mainPlate, staffsOf } from '../src/engine/frame';
 
@@ -139,6 +139,49 @@ describe('the wall clock by hand', () => {
     h.round(90);
     h.tool('escapement', ...h.at(last));
     same(h, 'clock');
+  });
+});
+
+describe('the clock with a seconds hand by hand', () => {
+  const steel = { width: 9, material: 'steel' } as const;
+  /** Everything between the plates. */
+  const works = () => {
+    const h = new Hand('clock', 4, 1);
+    h.round(100);
+    const wheel = h.gear({ teeth: 60, module: 0.9 }, 0, 0);
+    const rod = h.part(wheel).arborId;
+    const last = h.beside(wheel, 90, { teeth: 30 });
+    h.set(h.tool('escapement', ...h.at(last)), 'Pendulum length', 248.13);
+    h.selected = undefined;
+    h.gear({ teeth: 11, module: 1, ...steel }, 0, 0);
+    // Close to the pinion it would rather meet the wheels behind it, so this click is where its middle goes.
+    const third = h.gear({ teeth: 66, module: 1 }, 33, -19);
+    h.design = setDirection(h.design, h.part(third).arborId, 330);
+    // A second arbor in the same place, and in its panel: thicker, and held by the first one as a sleeve.
+    const pipe = h.arbor(0, 0);
+    h.design = updateArbor(h.design, pipe, { inLine: rod });
+    h.design = updateArbor(h.design, pipe, { diameter: 4 });
+    h.design = updateArbor(h.design, pipe, { hold: 'sleeve', on: rod });
+    h.gearOn(pipe, { teeth: 100, module: 0.7 });
+    h.gear({ teeth: 10, module: 0.7, ...steel }, ...h.at(third));
+    const centre = h.gearOn(pipe, { teeth: 12, module: 1, ...steel });
+    const great = h.beside(centre, 205, { teeth: 96 });
+    h.tool('weight', ...h.at(great));
+    return { h, rod, pipe };
+  };
+  it('from the plate up', () => {
+    const { h, rod, pipe } = works();
+    h.round(100);
+    h.on('hands', pipe);
+    h.on('seconds', rod);
+    same(h, 'seconds');
+  });
+  it('with the seconds hand before the others', () => {
+    const { h, rod, pipe } = works();
+    h.round(100);
+    h.on('seconds', rod);
+    h.on('hands', pipe);
+    same(h, 'seconds');
   });
 });
 

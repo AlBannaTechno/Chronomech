@@ -55,7 +55,7 @@ function HandsShow() {
         className="link"
         onClick={() => {
           const now = new Date();
-          simulation.setTime((now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds());
+          simulation.setTime((now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds(), true);
         }}
       >
         Set them to the time now

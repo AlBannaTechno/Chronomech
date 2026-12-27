@@ -52,6 +52,9 @@ export class Simulation {
   /** Seconds that the hands have been set ahead since the start, and those still to come. */
   private setBy = 0;
   private setDue = 0;
+  /** The same for the seconds hand, which is pressed onto its arbor and pushed around there. */
+  private pushedBy = 0;
+  private pushDue = 0;
   /** The crown: how far it has been turned and how far it still has to, in turns, and how far out it is. */
   private stem = 0;
   private stemDue = 0;
@@ -112,10 +115,20 @@ export class Simulation {
     return lead ? SET_AT + goneBy(lead, this.train?.turned(lead.arborId) ?? 0) + this.setBy : null;
   }
 
-  /** Moves the hands to a time of the day, given in seconds, without changing the day. */
-  setTime(seconds: number) {
+  /**
+   * Moves the hands to a time of the day, given in seconds, without changing the day. The seconds hand goes on
+   * as it was, unless the time is meant to the second.
+   */
+  setTime(seconds: number, toTheSecond = false) {
     const now = this.time();
-    if (now !== null) this.setDue = Math.floor(now / DAY) * DAY + seconds - now;
+    if (now === null) return;
+    this.setDue = Math.floor(now / DAY) * DAY + seconds - now;
+    const own = this.design?.parts.find((p) => p.kind === 'hand' && p.shows === 'second');
+    if (!toTheSecond || own?.kind !== 'hand') return;
+    const { second } = HAND_PERIOD;
+    const off = seconds - (this.hand('second', own.arborId, own.faces) / TAU) * second;
+    // The shorter way around.
+    this.pushDue = off - Math.round(off / second) * second;
   }
 
   private give(id: string, turns: number) {
@@ -128,7 +141,7 @@ export class Simulation {
     if (!design) return false;
     const crown = find(design, 'crown');
     const to = crown?.pulled ? 1 : 0;
-    let busy = this.stemDue !== 0 || this.setDue !== 0 || this.out !== to;
+    let busy = this.stemDue !== 0 || this.setDue !== 0 || this.pushDue !== 0 || this.out !== to;
     this.out = Math.abs(to - this.out) < 0.01 ? to : this.out + (to - this.out) * (1 - Math.exp(-dt * 14));
 
     const limit = FINGERS * dt;
@@ -151,6 +164,12 @@ export class Simulation {
       this.setDue = Math.abs(this.setDue) < 1 ? 0 : this.setDue - step;
       this.setBy += step;
       if (crown?.pulled) this.stem += step / 60 / minutesPerTurn(design, crown.id);
+    }
+
+    if (this.pushDue !== 0) {
+      const step = Math.abs(this.pushDue) < 0.01 ? this.pushDue : this.pushDue * (1 - Math.exp(-dt * 7));
+      this.pushDue = Math.abs(this.pushDue) < 0.01 ? 0 : this.pushDue - step;
+      this.pushedBy += step;
     }
 
     for (const [id, r] of this.winding) {
@@ -242,7 +261,7 @@ export class Simulation {
     if (fresh) {
       this.acts.clear();
       this.winding.clear();
-      Object.assign(this, { worn: 0, setBy: 0, setDue: 0, stem: 0, stemDue: 0 });
+      Object.assign(this, { worn: 0, setBy: 0, setDue: 0, pushedBy: 0, pushDue: 0, stem: 0, stemDue: 0 });
       this.out = find(design, 'crown')?.pulled ? 1 : 0;
     }
     const before = this.train;
@@ -416,8 +435,8 @@ export class Simulation {
   /** Angle of a hand from twelve, clockwise as it is read, radians. */
   hand(shows: HandPart['shows'], arborId: string, faces: 'up' | 'down'): number {
     const turned = this.train?.turned(arborId) ?? 0;
-    // The seconds hand sits on the train itself, so it goes on as it was.
-    const set = shows === 'second' ? 0 : (this.setBy / HAND_PERIOD[shows]) * TAU;
+    // The seconds hand sits on the train itself, so the crown leaves it alone.
+    const set = ((shows === 'second' ? this.pushedBy : this.setBy) / HAND_PERIOD[shows]) * TAU;
     const clockwise = turned * (faces === 'up' ? -1 : 1) + set;
     return (((SET_AT % HAND_PERIOD[shows]) / HAND_PERIOD[shows]) * TAU + clockwise) % TAU;
   }

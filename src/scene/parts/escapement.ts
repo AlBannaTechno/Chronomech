@@ -1,10 +1,12 @@
 import { Group, LatheGeometry, Vector2 } from 'three/webgpu';
 import type { EscapementPart, Point } from '../../engine/design';
 import { escapeWheelOutline, palletShapes } from '../../engine/escapement';
+import { mainPlate } from '../../engine/frame';
 import type { Vec2 } from '../../engine/gear';
 import { capsule, circle, spokeWindows } from '../../engine/outline';
 import { meshed } from '../../engine/parts/calendar';
 import { cageShape } from '../../engine/parts/escapement';
+import { anchorEnds, bobDepth } from '../../engine/pendulum';
 import { balanceRim, cageOf, escapementPoints, escapementSpec } from '../../engine/regulator';
 import { simulation } from '../../state/simulation';
 import { rod } from '../hardware';
@@ -15,7 +17,7 @@ import { cog } from './calendar';
 import { BLUED, GARNET, GOLD, STEEL, TAU } from './tones';
 
 export const escapement: Builder<EscapementPart> = (p, bench) => {
-  const { k, piece, arbor, model, lift, tick } = bench;
+  const { design, k, piece, arbor, model, lift, tick } = bench;
   const cage = cageOf(p) && buildCage(p, bench);
   const spec = escapementSpec({ ...p, radius: p.radius * k });
   const { lever: leverAt, balance: balanceAt } = escapementPoints({ ...p, radius: p.radius * k });
@@ -96,13 +98,25 @@ export const escapement: Builder<EscapementPart> = (p, bench) => {
   if (lever) balance(p, bench, swing, home, balanceAt, cage !== null);
   else {
     const l = p.pendulum * k;
-    swing.position.set(leverAt.x, leverAt.y, 0);
-    home.add(swing);
-    const behind = -half - 6;
+    // Behind the back plate it swings past all wheels and arbors. The arbor of the anchor carries it there.
+    const { back, front } = anchorEnds(design, p);
+    const behind = back === null ? -half - 6 : (back - p.at) * k;
+    if (back === null) {
+      swing.position.set(leverAt.x, leverAt.y, 0);
+      home.add(swing);
+    } else {
+      const own = new Group();
+      own.userData.partId = p.id;
+      own.position.set(arbor.x * k, arbor.y * k, 0);
+      swing.position.set(leverAt.x, leverAt.y, -behind);
+      own.add(swing);
+      model.add(own);
+      lift(own, back, mainPlate(design)?.z);
+    }
     piece.add(extrude(capsule(0, 4, 0, -l + 8, 1.5), [], behind - 1, behind + 1, 0.3), STEEL, 0.32, 1, swing);
     const bob: Vec2[] = Array.from({ length: 33 }, (_, i) => {
       const a = (i / 32) * Math.PI;
-      return [p.bob * k * Math.sin(a) ** 0.8, p.bob * k * 0.27 * Math.cos(a)];
+      return [p.bob * k * Math.sin(a) ** 0.8, bobDepth(p) * k * Math.cos(a)];
     });
     const lens = piece.add(
       new LatheGeometry(
@@ -116,7 +130,8 @@ export const escapement: Builder<EscapementPart> = (p, bench) => {
     );
     lens.rotation.x = Math.PI / 2;
     lens.position.set(0, -l, behind);
-    piece.add(rod(2, behind, half + 3, 24), STEEL, 0.32, 1, swing);
+    const staff = rod(2, behind, front === null ? half + 3 : (front - p.at) * k, 24);
+    piece.add(staff, STEEL, 0.32, 1, home).position.set(leverAt.x, leverAt.y, 0);
   }
   tick(() => {
     const action = simulation.action(p);
