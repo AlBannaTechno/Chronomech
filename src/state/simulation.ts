@@ -71,6 +71,8 @@ export class Simulation {
   held = false;
   /** Whether the drawings have not seen yet where it was moved to. */
   private unseen = false;
+  /** Which design was opened last, as the store counts them. */
+  private opening = -1;
 
   /** Calls back after every step, while anything moves. */
   watch(callback: () => void): () => void {
@@ -295,10 +297,11 @@ export class Simulation {
    * than the next picture, and the parts of one design cannot be moved by what another one does.
    */
   catchUp() {
-    const { design, past, future } = useStore.getState();
-    if (design === this.design) return;
+    const { design, opening } = useStore.getState();
+    if (design === this.design && opening === this.opening) return;
     // A design that was just opened starts from the beginning.
-    this.load(design, past.length === 0 && future.length === 0);
+    this.load(design, opening !== this.opening);
+    this.opening = opening;
     this.unseen = true;
   }
 

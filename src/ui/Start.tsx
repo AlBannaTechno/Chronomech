@@ -1,19 +1,18 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Design, KITS, type Kind } from '../engine/design';
-import { EXAMPLES } from '../engine/examples';
+import { EXAMPLES, type Example } from '../engine/examples';
 import { prepare, shown } from '../scene/stage';
 import {
+  copyDesign,
   deleteDesign,
-  freeName,
   lasting,
   loadDesigns,
-  newId,
   onStorage,
   restoreDesign,
-  saveDesign,
   storeCurrent,
 } from '../state/designs';
 import { show } from '../state/files';
+import { openExample, playAll, playExample } from '../state/player';
 import { useStore } from '../state/store';
 import { Blanks } from './Blank';
 import { Wishing } from './Helper';
@@ -34,11 +33,12 @@ export function Start() {
   const { design, opened, open: begin, set } = useStore();
   /** What was just clicked. The workspace takes a moment, so this says first that the click has arrived. */
   const [opening, setOpening] = useState<Design | null>(null);
-  const open = (d: Design) => {
+  const start = (d: Design, how: () => void) => {
     if (opening) return;
     setOpening(d);
-    void shown().then(() => begin(d));
+    void shown().then(how);
   };
+  const open = (d: Design) => start(d, () => begin(d));
   const [designs, setDesigns] = useState(loadDesigns);
   const [deleted, setDeleted] = useState<Design | null>(null);
 
@@ -62,7 +62,7 @@ export function Start() {
     set({ opened: true });
   };
   const copy = (d: Design) => {
-    saveDesign({ ...d, id: newId(), name: freeName(d.name) });
+    copyDesign(d);
     setDesigns(loadDesigns());
   };
 
@@ -146,14 +146,30 @@ export function Start() {
           </p>
         )}
         <h2>Or open a finished example and change it</h2>
-        <Gallery open={open} opening={opening} />
+        <div className="gallery-head">
+          <p>
+            Each one was built from an empty sheet, with the same tools that you have. Press “See it built” to
+            watch every click.
+          </p>
+          <button type="button" className="act" onClick={playAll}>
+            <Icon name="play" /> See all of them built
+          </button>
+        </div>
+        <Gallery start={start} opening={opening} />
       </div>
     </section>
   );
 }
 
 /** The examples by kind. They are drawn a few at a time, so that the page is there at once. */
-function Gallery({ open, opening }: { open: (design: Design) => void; opening: Design | null }) {
+function Gallery({
+  start,
+  opening,
+}: {
+  start: (d: Design, how: () => void) => void;
+  opening: Design | null;
+}) {
+  const open = (e: Example) => start(e.design, () => openExample(e));
   const [ready, setReady] = useState(drawn);
   useEffect(() => {
     if (ready >= EXAMPLES.length) return;
@@ -184,13 +200,21 @@ function Gallery({ open, opening }: { open: (design: Design) => void; opening: D
             <ul className="files">
               {own.map((e) => (
                 <li key={e.id}>
-                  <button type="button" aria-busy={opening === e.design} onClick={() => open(e.design)}>
+                  <button type="button" aria-busy={opening === e.design} onClick={() => open(e)}>
                     <Seen>
                       <Sketch design={e.design} />
                     </Seen>
                     {opening === e.design && <Cogs />}
                     <b>{e.design.name}</b>
                     <small>{e.text}</small>
+                  </button>
+                  <button
+                    type="button"
+                    className="see-built"
+                    aria-label={`See how it is built: ${e.design.name}`}
+                    onClick={() => start(e.design, () => playExample(e))}
+                  >
+                    <Icon name="play" /> See it built
                   </button>
                 </li>
               ))}

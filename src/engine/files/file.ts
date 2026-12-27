@@ -23,11 +23,15 @@ const WHOLE = new Set([
 const FAR = 1e6;
 const MOST = 5000;
 
-/** A design as text. A file is set out to be read, a link is as short as it can be. */
-export function toFile(design: Design, indent = 2): string {
+/**
+ * A design as text. A file is set out to be read, a link is as short as it can be. `steps` is its history, as
+ * text, which goes on a line of its own.
+ */
+export function toFile(design: Design, indent = 2, steps?: string): string {
   const { id: _id, ...rest } = design;
   const text = JSON.stringify({ format: FORMAT, version: VERSION, design: rest }, null, indent);
-  return indent > 0 ? `${text}\n` : text;
+  const whole = steps ? `${text.replace(/\s*\}$/, '')},\n  "steps": ${steps}\n}` : text;
+  return indent > 0 ? `${whole}\n` : whole;
 }
 
 /** A file name that every system accepts. */
@@ -39,7 +43,8 @@ export const fileName = (name: string) =>
     .replace(/^[.\s]+|[.\s]+$/g, '')
     .slice(0, 80) || 'Design';
 
-export type Opened = { design: Design } | { problem: string };
+/** A design from a file, with its history as text where the file has one. */
+export type Opened = { design: Design; steps?: string } | { problem: string };
 
 class Damage extends Error {}
 const fail = (text: string): never => {
@@ -62,10 +67,21 @@ export function fromFile(text: string): Opened {
   if (typeof data.version !== 'number' || data.version > VERSION)
     return { problem: 'This design comes from a newer Chronomech. Reload the page, then open it again.' };
   try {
-    return { design: checked(data.design) };
+    const design = checked(data.design);
+    return isObject(data.steps) ? { design, steps: JSON.stringify(data.steps) } : { design };
   } catch (error) {
     if (error instanceof Damage) return { problem: error.message };
     return { problem: 'This design is damaged and cannot be opened.' };
+  }
+}
+
+/** Whether every number in a version from somewhere else is one that the app can work with. */
+export function isSound(design: Design): boolean {
+  try {
+    checked(design);
+    return true;
+  } catch {
+    return false;
   }
 }
 

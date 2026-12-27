@@ -20,13 +20,13 @@ import {
 import { arborOf, type Design, emptyDesign, isGear, type Kind, type Part } from '../src/engine/design';
 import { EXAMPLES } from '../src/engine/examples';
 import { mainPlate, staffsOf } from '../src/engine/frame';
+import { adderOf, arborFor } from '../src/engine/hand';
 import { fillIn, specOf } from '../src/engine/parts';
 import { reviewOf } from '../src/engine/review';
 import { grounded, withFloor } from '../src/engine/support';
 import { gearTarget, targetsAt } from '../src/engine/target';
 import { Train } from '../src/engine/train';
 import type { Tool } from '../src/state/store';
-import { adderOf, arborFor } from '../src/ui/place';
 
 export const RAD = Math.PI / 180;
 

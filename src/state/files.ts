@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { EXTENSION, fromFile, type Opened } from '../engine/files/file';
+import { EXTENSION, fromFile, isSound, type Opened } from '../engine/files/file';
 import { zipped } from '../engine/files/zip';
 import { freeName, isDesign, newId } from './designs';
+import { likewise, noSteps, unpack } from './steps';
 import { useStore } from './store';
 
 /** Everything that goes in and out of the app as a file. */
@@ -46,8 +47,8 @@ export interface Film {
   take: (canvas: HTMLCanvasElement) => void;
 }
 
-/** Far more than any design needs. */
-const LARGEST = 5e6;
+/** Far more than any design needs, with its whole history. */
+const LARGEST = 5e7;
 
 /** Opens a design from a file, as a new one beside those that are already there. */
 export async function openFile(file: File) {
@@ -68,7 +69,11 @@ export function openText(opened: Opened) {
   if (!isDesign(design)) return tell('This design is damaged and cannot be opened.', true);
   show(null);
   useFiles.setState({ notice: null });
-  useStore.getState().open({ ...design, id: newId(), name: freeName(design.name) });
+  // How it was made comes along, unless something in it is damaged.
+  const { past, future } = unpack(opened.steps ?? null, design);
+  const steps = [...past, ...future].every(isSound) ? { past, future } : noSteps;
+  const own = { ...design, id: newId(), name: freeName(design.name) };
+  useStore.getState().open(likewise(own, design), steps);
 }
 
 /** Asks for a file. The answer comes later, or never. */

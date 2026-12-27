@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { KITS } from '../engine/design';
 import { analyse } from '../state/analysis';
+import { play } from '../state/player';
 import { copyLink, framed, linkTo, useShared } from '../state/share';
 import { useStore } from '../state/store';
 import { Icon } from './Icon';
@@ -26,6 +27,7 @@ export function useViewer(): boolean {
 /** A design on a phone: the 3D model to look at from all sides and to run. */
 export function Viewer({ covered }: { covered: boolean }) {
   const { design, running, cover, set } = useStore();
+  const steps = useStore((s) => s.past.length + s.future.length);
   const { train } = analyse(design);
   const locked = train.conflicts.length > 0;
   const pass = async () => {
@@ -63,6 +65,11 @@ export function Viewer({ covered }: { covered: boolean }) {
           >
             <Icon name="cut" /> See inside
           </button>
+          {steps > 0 && (
+            <button type="button" className="act" onClick={() => play()}>
+              <Icon name="play" /> See it built
+            </button>
+          )}
           <button type="button" className="act" onClick={() => void pass()}>
             <Icon name="copy" /> Share
           </button>

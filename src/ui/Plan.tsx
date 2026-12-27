@@ -36,6 +36,7 @@ import { allDiscs, innerTrains } from '../engine/inner';
 import { plateDistance, roundedHull } from '../engine/outline';
 import type { Target } from '../engine/target';
 import { analyse } from '../state/analysis';
+import { usePlayer } from '../state/player';
 import { press } from '../state/press';
 import { simulation } from '../state/simulation';
 import { type Tool, useShown, useStore } from '../state/store';
@@ -62,6 +63,7 @@ import { niceStep, type Pane, usePane } from './pane';
 import { CogInk } from './parts/inner';
 import { frontOf } from './parts/works';
 import { adderOf, drawnPlate, loadOf, placeAt, seekAt } from './place';
+import { places } from './places';
 import { useHand } from './Quick';
 
 type Gesture =
@@ -122,10 +124,14 @@ export function Plan({ children }: { children?: ReactNode }) {
   const kit = KITS[design.kind];
   const half = kit.extent / 2;
   const blank = { left: -half, right: half, bottom: -half, top: half };
-  const pane = usePane(boundsOf(store.design) ?? blank, flipped, fitted, 44);
+  /** While the steps are played the hand is not one's own, and there is room for all that will come. */
+  const { playing } = store;
+  const { aim, bounds, motion } = usePlayer();
+  const pane = usePane(bounds ?? boundsOf(store.design) ?? blank, flipped, fitted, 44);
   const { eye, project, locate } = pane;
   const analysis = analyse(design);
-  const [at, setAt] = useState<Point | null>(null);
+  const [pointer, setAt] = useState<Point | null>(null);
+  const at = playing ? aim : pointer;
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [bridge, setBridge] = useState<{ staffs: string[]; feet: Point[] }>({ staffs: [], feet: [] });
   const [span, setSpan] = useState<Point[]>([]);
@@ -140,6 +146,16 @@ export function Plan({ children }: { children?: ReactNode }) {
   const grip = gripAt(design, eye.k, snap, free);
 
   const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    places.plan = (p) => {
+      const box = pane.svg.current?.getBoundingClientRect();
+      const { x, y } = project(p);
+      return box && box.width > 0 ? { x: box.left + x, y: box.top + y } : null;
+    };
+    return () => {
+      places.plan = null;
+    };
+  });
   /** Shows where everything is now: painted while it runs, and in the drawing itself while it stands still. */
   const show = useRef(() => {});
   const { size } = pane;
@@ -247,7 +263,9 @@ export function Plan({ children }: { children?: ReactNode }) {
   const feet = bridged ? bridgePoints(design, bridged).filter((f) => !f.staff) : [];
 
   const middle =
-    tool === 'select' ? holdOf(design, analysis.staffs, leadOf(design, selection) ?? '', flipped) : null;
+    tool === 'select' && !playing
+      ? holdOf(design, analysis.staffs, leadOf(design, selection) ?? '', flipped)
+      : null;
   /** Handles for the size and length of what is selected. What it needs to be moved is the thing itself. */
   const sizes = useGrips(
     {
@@ -270,7 +288,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   const down = (e: PointerEvent<SVGSVGElement>) => {
     const p = locate(e);
     useHand.setState({ at: 'plan' });
-    if (e.button === 1 || e.button === 2 || space) {
+    if (e.button === 1 || e.button === 2 || space || playing) {
       e.currentTarget.setPointerCapture(e.pointerId);
       const start = e.button === 2 ? { start: { clientX: e.clientX, clientY: e.clientY } } : {};
       setGesture({ type: 'pan', x: e.clientX, y: e.clientY, ...start });
@@ -302,6 +320,7 @@ export function Plan({ children }: { children?: ReactNode }) {
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const p = locate(e);
     setAt(p);
+    if (playing && gesture?.type !== 'pan') return;
     if (sizes.live.current) return sizes.move(e);
     setFree(e.altKey);
     // A message goes away once the pointer has moved on.
@@ -517,6 +536,7 @@ export function Plan({ children }: { children?: ReactNode }) {
           {ghost && <Ghost design={design} spot={ghost} />}
           {tool === 'bridge' && <BridgeGhost all={analysis.staffs} {...bridge} radius={kit.bridge.radius} />}
           {gesture?.type === 'plate' && <PlateGhost tool={tool} from={gesture.from} to={gesture.to} />}
+          {motion?.to === 'drag' && motion.tool && <PlateDrawn {...motion} tool={motion.tool} />}
         </g>
 
         {analysis.staffs.map((s) => {
@@ -914,6 +934,24 @@ function PlateGhost({ tool, from, to }: { tool: Tool; from: Point; to: Point }) 
       )}
     </g>
   );
+}
+
+/** The plate that the hand of the player draws, for as long as it does so. */
+function PlateDrawn({ tool, from, at }: { tool: Tool; from: Point; at: Point }) {
+  const { pressed, takes, speed } = usePlayer();
+  const [share, setShare] = useState(0);
+  useEffect(() => {
+    if (!pressed) return setShare(0);
+    const start = performance.now();
+    let frame = requestAnimationFrame(function draw(now) {
+      const t = Math.min(1, (now - start) / (takes / speed));
+      setShare(t * t * (3 - 2 * t));
+      if (t < 1) frame = requestAnimationFrame(draw);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pressed, takes, speed]);
+  const to = { x: from.x + (at.x - from.x) * share, y: from.y + (at.y - from.y) * share };
+  return share > 0 ? <PlateGhost tool={tool} from={from} to={to} /> : null;
 }
 
 /** From the first arbor to the second one, while that is still being looked for. */

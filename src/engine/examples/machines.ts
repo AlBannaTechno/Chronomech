@@ -68,7 +68,7 @@ export function pillarDrill(): Design {
   d.take(addPlate(d.design, { type: 'rect', width: 380, height: 180 }, { x: 0, y: 0 }), 'Head plate');
   const motor = d.arbor(-100, 0, 'Motor shaft');
   const spindle = d.arbor(100, 0, 'Spindle');
-  d.join('belt', [motor, spindle], 'Stepped belt', { radius: 24, outRadius: 60, steps: 4 });
+  d.join('belt', [motor, spindle], 'Stepped belt', { radius: 24, outRadius: 60, steps: 4, step: 0 });
   d.take(addPlate(d.design, { type: 'rect', width: 380, height: 180 }, { x: 0, y: 0 }), 'Cover');
   d.part('motor', motor, 'Motor', { torque: 1.5, rpm: 1450 });
   d.part('brake', spindle, 'Drill', { torque: 1 });

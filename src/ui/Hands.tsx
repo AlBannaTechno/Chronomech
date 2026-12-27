@@ -30,6 +30,7 @@ import {
 } from './moving';
 import { Chooser, NEAR, STOP, several, tip } from './Plan';
 import { type Click, type Coming, comingAt, type Found, loadOf, placeAt, seekAt } from './place';
+import { places } from './places';
 import { useHand } from './Quick';
 
 type Spot = { clientX: number; clientY: number };
@@ -69,7 +70,9 @@ interface Aim {
 export function useHands(viewport: Viewport | null) {
   const shown = useShown();
   const store = useStore();
-  const { design, draft, selection, tool, first, flipped, snap, follow, notice, view, set, edit } = store;
+  const { design, draft, selection, first, flipped, snap, follow, notice, playing, view, set, edit } = store;
+  // The hand of the player only works in the plan. Here one can look around meanwhile.
+  const tool = playing ? 'select' : store.tool;
   const [gesture, setGesture] = useState<Gesture | null>(null);
   /** The newest gesture. Pointer events can come faster than React draws. */
   const live = useRef<Gesture | null>(null);
@@ -87,11 +90,25 @@ export function useHands(viewport: Viewport | null) {
 
   const { staffs } = analyse(shown);
   const selecting = tool === 'select';
-  const lead = selecting ? leadOf(design, selection) : undefined;
+  const lead = selecting && !playing ? leadOf(design, selection) : undefined;
   const hold = lead === undefined ? null : holdOf(shown, staffs, lead, flipped);
 
   const box = viewport?.canvas.getBoundingClientRect();
   const local = (e: Spot): Point => ({ x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) });
+
+  useEffect(() => {
+    if (!viewport) return;
+    places.model = (p) => {
+      const { design } = useStore.getState();
+      const base = mainPlate(design);
+      const seen = viewport.project([p.x, p.y, base ? top(base) : 0]);
+      const at = viewport.canvas.getBoundingClientRect();
+      return seen && at.width > 0 ? { x: at.left + seen.x, y: at.top + seen.y } : null;
+    };
+    return () => {
+      places.model = null;
+    };
+  }, [viewport]);
 
   // -------------------------------------------------------------- handles
 

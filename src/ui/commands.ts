@@ -5,6 +5,7 @@ import { sized } from '../engine/handles';
 import { analyse } from '../state/analysis';
 import { show } from '../state/files';
 import { usePanels } from '../state/panels';
+import { play } from '../state/player';
 import { copyLink, base as homeLink } from '../state/share';
 import { centreOnSelection, useStore, type ViewName } from '../state/store';
 import type { IconName } from './Icon';
@@ -51,6 +52,15 @@ export function commands(): Command[] {
       ...{ label: 'History', icon: 'undo', words: 'versions steps back earlier undo list changes log' },
       text: 'Every step you have made in this design, to go back to any of them',
       run: () => panels.set({ history: true }),
+    },
+    s.past.length + s.future.length > 0 && {
+      ...{
+        label: 'Play how it was built',
+        icon: 'play',
+        words: 'replay history steps film watch show learn',
+      },
+      text: 'Every step of this design from the empty sheet on, with a hand that shows each click',
+      run: () => play(),
     },
     {
       ...{ label: 'Drawing sheet', icon: 'file', keys: 'Ctrl P', words: 'pdf print paper a4 a3 engineering' },

@@ -14,33 +14,11 @@ import { type Staff, top } from '../engine/frame';
 import type { Vec3 } from '../engine/space';
 import { grounded } from '../engine/support';
 
+export { gridStep, gripAt, settleAt } from '../engine/hand';
+
 /** The drags that the plan, the section and the 3D view share. Each only knows where its pointer is. */
 
 // ---------------------------------------------------------------- in the plane of the plates
-
-/** How near the pointer has to be to something that attracts it, in pixels. */
-const PULL = 14;
-
-/** The grid that snapping uses: finer when zoomed in. */
-export function gridStep(k: number, base: number): number {
-  let step = base;
-  while (step * k < 7) step *= 2;
-  while (step * k > 60) step /= 5;
-  return step;
-}
-
-/** What attracts a pointer where a millimetre is `k` pixels long. */
-export const gripAt = (design: Design, k: number, snap: boolean, free: boolean): Grip => ({
-  ...{ reach: PULL / k, free },
-  grid: snap ? gridStep(k, KITS[design.kind].grid) : 0,
-});
-
-/** An arbor near the pointer, or else the grid. */
-export function settleAt(staffs: Staff[], p: Point, near: number, grid: number): Point {
-  const staff = staffs.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < near);
-  if (staff) return { x: staff.x, y: staff.y };
-  return grid > 0 ? { x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid } : p;
-}
 
 export interface Moving {
   ids: string[];
