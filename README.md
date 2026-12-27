@@ -119,6 +119,8 @@ The list of all tools, the search, undo, files, the parts list, DXF and STL then
 
 `src/engine/examples/` draws each machine of the gallery with the steps that a person takes. Every one also has a test that builds it from clicks and panel fields alone (`test/*byhand.test.ts`, with the tools in `test/hand.ts`).
 
+`src/first/` keeps the first five machines (pocket watch, wristwatch, wall clock, reduction gearbox and planetary gearhead) in the full 3D view that they were made with: cases, dials, stands, x-ray, section, layers and a guided tour. It has its own small engine, scene and panels, is loaded only when one of the five is opened, and lives inside a root of its own (`ui/Own.tsx`), so that its styles and those of the workshop never meet. `src/engine/examples/first.ts` draws the same five as designs, which is what "Change it in the workshop" opens.
+
 Geometry is in millimetres and torque in N·m. Heights count from the underside of the main plate.
 
 ## Limits of the model

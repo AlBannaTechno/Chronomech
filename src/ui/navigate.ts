@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { hasDesign } from '../engine/files/link';
 import { show, useFiles } from '../state/files';
+import { useFirst } from '../state/first';
 import { addressed, arriving, bare, openAddress } from '../state/share';
 import { useStore } from '../state/store';
 
@@ -21,6 +22,7 @@ export const goHome = () =>
 function depth(): number {
   const { start, view } = useStore.getState();
   const inside = useFiles.getState().window ? 1 : 0;
+  if (useFirst.getState().shown) return 1;
   return (start ? 0 : view === 'all' ? 1 : 2) + inside;
 }
 
@@ -64,7 +66,8 @@ export function useBrowserBack() {
       if (level >= depth()) history.back();
       else {
         const { view, set } = useStore.getState();
-        if (useFiles.getState().window) show(null);
+        if (useFirst.getState().shown) useFirst.setState({ shown: null });
+        else if (useFiles.getState().window) show(null);
         else if (view === 'all') goHome();
         else set({ view: 'all' });
         follow();
@@ -72,7 +75,7 @@ export function useBrowserBack() {
     };
     if (history.state === null) history.replaceState({ level }, '', ...address(''));
     follow();
-    const stops = [useStore.subscribe(follow), useFiles.subscribe(follow)];
+    const stops = [useStore, useFiles, useFirst].map((store) => store.subscribe(follow));
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onHash);
     return () => {

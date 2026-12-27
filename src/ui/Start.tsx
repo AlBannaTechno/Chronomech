@@ -14,6 +14,7 @@ import {
   storeCurrent,
 } from '../state/designs';
 import { show } from '../state/files';
+import { useFirst } from '../state/first';
 import { useStore } from '../state/store';
 import { Blanks } from './Blank';
 import { Wishing } from './Helper';
@@ -145,10 +146,38 @@ export function Start() {
             This browser does not allow saving here. Your designs stay until you close or reload the page.
           </p>
         )}
+        <h2>Or look at the first five machines in full 3D</h2>
+        <First />
         <h2>Or open a finished example and change it</h2>
         <Gallery open={open} opening={opening} />
       </div>
     </section>
+  );
+}
+
+/** Pictures of the first five, taken in their own 3D view. */
+const PICTURES = import.meta.glob<string>('../first/pictures/*.webp', { eager: true, import: 'default' });
+
+/** The machines that Chronomech began with. They open in the 3D view that was made for them. */
+function First() {
+  return (
+    <ul className="files first-five">
+      {EXAMPLES.flatMap(({ first, text }) =>
+        first ? (
+          <li key={first.id}>
+            <button type="button" onClick={() => useFirst.setState({ shown: first.id })}>
+              <span className="sketch">
+                <img src={PICTURES[`../first/pictures/${first.id}.webp`]} alt="" />
+              </span>
+              <b>{first.name}</b>
+              <small>{text}</small>
+            </button>
+          </li>
+        ) : (
+          []
+        ),
+      )}
+    </ul>
   );
 }
 
@@ -177,7 +206,7 @@ function Gallery({ open, opening }: { open: (design: Design) => void; opening: D
   return (
     <div className="examples" aria-busy={ready < EXAMPLES.length}>
       {GROUPS.map(({ kind, name }) => {
-        const own = known.filter((e) => e.design.kind === kind);
+        const own = known.filter((e) => !e.first && e.design.kind === kind);
         return own.length === 0 ? null : (
           <section key={kind} aria-label={name}>
             <h3>{name}</h3>

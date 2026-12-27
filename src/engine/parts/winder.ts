@@ -16,7 +16,7 @@ const BEFORE = (WINDER.reverser / WINDER.rotor) * (WINDER.reduction / WINDER.pin
 const WIDTH = 0.2;
 const PIN = 0.12;
 /** Tooth sizes of the two pairs, small ones first. */
-const MODULES = [0.06, 0.07, 0.08, 0.09, 0.1, 0.12]
+const MODULES = [0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.14, 0.16]
   .flatMap((a, _, all) => all.map((b) => [a, b] as const))
   .sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
 
