@@ -36,7 +36,7 @@ export function pocketWatch(): Maker {
   const third = m.beside(wheel, 228.5, { teeth: 10, ...PINION }, ['Third pinion', 'Third arbor']);
   const thirdWheel = m.gear({ teeth: 75, module: 0.15 }, ...m.at(third), 'Third wheel');
   const fourth = m.beside(thirdWheel, 322.6, { teeth: 10, ...PINION }, ['Fourth pinion', 'Fourth arbor']);
-  const fourthWheel = m.gear({ teeth: 80, module: 0.135 }, ...m.at(fourth), 'Fourth wheel');
+  const fourthWheel = m.gear({ teeth: 80, module: 0.14 }, ...m.at(fourth), 'Fourth wheel');
   m.chapter(
     'The heartbeat',
     'The escapement lets the train go one tooth at a time. The balance swings above the other wheels, where it can be seen.',
@@ -89,12 +89,12 @@ export function automaticWristwatch(): Maker {
   const thirdWheel = m.gear({ teeth: 75, module: 0.18 }, ...m.at(third), 'Third wheel');
   m.set(thirdWheel, { 'Height of its middle': 4.7 });
   m.gearOn(inner, { teeth: 10, module: 0.18, ...PINION }, 'Fourth pinion');
-  m.gearOn(inner, { teeth: 96, module: 0.145 }, 'Fourth wheel');
+  m.gearOn(inner, { teeth: 96, module: 0.14 }, 'Fourth wheel');
   m.chapter(
     'The heartbeat',
     'This escape wheel has 20 teeth, and the balance ticks eight times a second. That makes the seconds hand almost glide.',
   );
-  const last = m.gear({ teeth: 8, module: 0.145, match: false, ...PINION }, 5.6, -5.04, [
+  const last = m.gear({ teeth: 8, module: 0.14, match: false, ...PINION }, 5.41, -4.87, [
     'Escape pinion',
     'Escape arbor',
   ]);

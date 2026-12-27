@@ -15,7 +15,7 @@ import type { Design } from '../design';
 import { Drawing } from './drawing';
 
 /**
- * The first five machines that Chronomech ever had, as designs: the same teeth, tooth sizes and places as the
+ * The first five machines that Chronomech ever had, as designs: the same teeth, places and nearly the same tooth sizes as the
  * models in `src/first`, at their real size and with heights at which everything fits. There they are to be looked at, and here to be changed.
  */
 
@@ -34,7 +34,7 @@ export function pocketWatch(): Design {
   const thirdWheel = d.on(third.arbor, 'Third wheel', 75, 0.15);
   const fourth = d.beside(thirdWheel.id, 322.6, 'Fourth pinion', 10);
   d.name(fourth.arbor, 'Fourth arbor');
-  const fourthWheel = d.on(fourth.arbor, 'Fourth wheel', 80, 0.135);
+  const fourthWheel = d.on(fourth.arbor, 'Fourth wheel', 80, 0.14);
   const last = d.beside(fourthWheel.id, 14, 'Escape pinion', 8);
   d.name(last.arbor, 'Escape arbor');
   const e = d.take(addEscapement(d.design, last.arbor));
@@ -73,7 +73,7 @@ export function automaticWristwatch(): Design {
   // Clear of the end of the hollow arbor, so that the wheel meets the pinion that comes out of it.
   d.at(thirdWheel.id, 4.7);
   d.on(fourth, 'Fourth pinion', 10, 0.18);
-  const fourthWheel = d.on(fourth, 'Fourth wheel', 96, 0.145);
+  const fourthWheel = d.on(fourth, 'Fourth wheel', 96, 0.14);
   const last = d.beside(fourthWheel.id, 318, 'Escape pinion', 8);
   d.name(last.arbor, 'Escape arbor');
   const e = d.take(addEscapement(d.design, last.arbor));
