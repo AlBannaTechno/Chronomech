@@ -30,6 +30,13 @@ const DRAWINGS = {
       <path d="m4 12 8 4 8-4M4 16l8 4 8-4" />
     </>
   ),
+  covers: (
+    <>
+      <circle cx="9" cy="14" r="5.6" />
+      <circle cx="9" cy="14" r="1.2" />
+      <rect x="10.5" y="4" width="9.5" height="12" rx="2" fill="currentColor" fillOpacity=".25" />
+    </>
+  ),
   labels: (
     <>
       <circle cx="7" cy="16.5" r="2.6" fill="currentColor" />

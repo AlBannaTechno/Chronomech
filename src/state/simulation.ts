@@ -10,6 +10,7 @@ import { escapementFor, HAND_PERIOD, Regulator, storesOf, storeTurns } from '../
 import { goneBy, motionWork, settingRates } from '../engine/setting';
 import { supportOf } from '../engine/support';
 import { type Mechanism, Train } from '../engine/train';
+import { AS_DRAWN, type Trial, tried } from '../engine/trial';
 import { awake } from '../scene/awake';
 import { strikeNote, tick } from '../scene/sound';
 import { Acts } from './acts';
@@ -70,6 +71,8 @@ export class Simulation {
     if (this === simulation && !this.held && useStore.getState().sound)
       strikeNote(note, this.design?.kind === 'watch');
   });
+  /** What is tried out while the design is on show: less power, another load, a faster beat. */
+  trial: Trial = AS_DRAWN;
   /** Set while it is moved on by `forward`, and not by the time that passes. */
   held = false;
   /** Whether the drawings have not seen yet where it was moved to. */
@@ -272,6 +275,7 @@ export class Simulation {
     // A train of its own, because running it writes to it.
     const train = new Train(design, this.shows ? undefined : supportOf(design).arbors);
     this.train = train;
+    for (const m of train.mechanisms) m.efforts = m.efforts.map((e) => tried(e, () => this.trial));
     if (before && !fresh) train.adopt(before);
     this.rates = settingRates(design, train);
     const clocks = train.mechanisms.flatMap((mechanism): Clock[] => {
@@ -362,7 +366,7 @@ export class Simulation {
   /** Turns all trains. */
   private drive(train: Train, clocks: Clock[], dt: number, pace: number) {
     for (const c of clocks) {
-      train.turn(c.mechanism, c.regulator.step(dt * pace) * c.mechanism.lead);
+      train.turn(c.mechanism, c.regulator.step(dt * pace * (1 + this.trial.trim / DAY)) * c.mechanism.lead);
       const beat = Math.floor(c.regulator.released + 0.5);
       if (beat !== c.beat && this === simulation && !this.held && useStore.getState().sound && pace <= 1)
         tick(c.deadbeat, beat % 2 === 0);

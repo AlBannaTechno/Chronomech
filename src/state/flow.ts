@@ -18,7 +18,8 @@ export interface Flow {
   steps: string[];
 }
 
-const mix = (a: string, b: string, t: number) => {
+/** A colour between two others, written as `#rrggbb`. */
+export const mix = (a: string, b: string, t: number) => {
   const part = (hex: string, i: number) => Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
   const channel = (i: number) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * t);
   return `#${[0, 1, 2].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`;

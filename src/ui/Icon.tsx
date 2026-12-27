@@ -11,6 +11,7 @@ const DRAWINGS = {
       <path d="M10 8.8v6.4l5.2-3.2z" fill="currentColor" />
     </>
   ),
+  cube: <path d="m12 3.5 7.5 4.25v8.5L12 20.5l-7.5-4.25v-8.5zM4.5 7.75 12 12l7.5-4.25M12 12v8.5" />,
   previous: <path d="M15.5 6 9 12l6.5 6" />,
   next: <path d="M8.5 6 15 12l-6.5 6" />,
   first: <path d="M17.5 6 11 12l6.5 6M6.5 6v12" />,

@@ -1,6 +1,6 @@
 import type { Design } from '../engine/design';
 import { EXAMPLES } from '../engine/examples';
-import type { Viewport } from './Viewport';
+import type { Exhibit, Viewport } from './Viewport';
 
 /**
  * The one 3D view of the app. It takes a while to load and to get its materials ready, so this is done ahead of
@@ -68,6 +68,7 @@ export const shown = () =>
 export function enter(
   host: HTMLElement,
   tell: { ready: (viewport: Viewport) => void; lost: (again: boolean) => void; failed: (e: unknown) => void },
+  exhibit?: Exhibit,
 ): () => void {
   let here: Viewport | null = null;
   let left = false;
@@ -77,7 +78,7 @@ export function enter(
     const viewport = await get();
     if (left) return;
     here = viewport;
-    await viewport.attach(host);
+    await viewport.attach(host, exhibit);
     if (!left) tell.ready(viewport);
   };
   open().catch((error) => !left && tell.failed(error));

@@ -1,6 +1,6 @@
-import { type BufferGeometry, Group, InstancedMesh, Mesh, type Object3D } from 'three/webgpu';
+import { type BufferGeometry, Group, InstancedMesh, type Material, Mesh, type Object3D } from 'three/webgpu';
 import { solid } from './hardware';
-import { type Finish, ghost, type Look, metal, newLook } from './materials';
+import { type Finish, type Look, metal, newLook } from './materials';
 
 /** A selectable part made of several metals. It changes colour, or to outlines, as one. */
 export class Piece {
@@ -60,19 +60,24 @@ export class Piece {
     }
   }
 
-  /** Outlines only, so that what lies behind stays visible. */
-  setClear(clear: boolean) {
+  /** Outlines only, so that what lies behind stays visible, or the metals again. They may keep their shadow. */
+  setClear(outlines: Material | null, shadow = outlines === null) {
     for (const { mesh, material } of this.solids) {
-      mesh.material = clear ? ghost : material;
-      mesh.castShadow = !clear && this.shadow;
+      mesh.material = outlines ?? material;
+      mesh.castShadow = shadow && this.shadow;
     }
   }
 
+  /** Whether it is made of its metals, and not of outlines. */
+  get solid(): boolean {
+    return this.solids.every(({ mesh, material }) => mesh.material === material);
+  }
+
   /** Moves the look a little closer to what it should be. True while it is not there yet. */
-  update(to: { chosen: boolean; hovered: boolean; fault: boolean; painted: boolean }): boolean {
+  update(to: Record<'chosen' | 'hovered' | 'fault' | 'painted' | 'faded', boolean>): boolean {
     const { look } = this;
     let busy = false;
-    for (const key of ['chosen', 'hovered', 'fault', 'painted'] as const) {
+    for (const key of ['chosen', 'hovered', 'fault', 'painted', 'faded'] as const) {
       const left = (to[key] ? 1 : 0) - look[key];
       if (left === 0) continue;
       look[key] = Math.abs(left) < 0.02 ? Number(to[key]) : look[key] + left * 0.3;

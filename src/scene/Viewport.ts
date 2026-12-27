@@ -23,6 +23,7 @@ import { analyse } from '../state/analysis';
 import type { Film } from '../state/files';
 import { type Paint, paintOf } from '../state/flow';
 import { press } from '../state/press';
+import { tintOf, useShow } from '../state/show';
 import { simulation } from '../state/simulation';
 import { type Angle, centreOnSelection, useStore } from '../state/store';
 import { onAwake } from './awake';
@@ -40,26 +41,42 @@ const VIEWS: Record<'flat' | 'upright', Record<Angle, Vector3>> = {
     top: new Vector3(0, 1, 0.0001),
     front: new Vector3(0, 0.06, 1),
     side: new Vector3(1, 0.06, 0),
+    back: new Vector3(0, 0.06, -1),
   },
   upright: {
     free: new Vector3(-0.5, 0.18, 1),
     top: new Vector3(0, 1, 0.0001),
     front: new Vector3(0, 0.02, 1),
     side: new Vector3(1, 0.04, 0),
+    back: new Vector3(0.4, 0.14, -1),
   },
 };
 /** Where something tall is looked at from. */
 const FROM_GROUND = new Vector3(-0.85, 0.3, 0.75);
 const FIELD = 28;
+const stillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const WARM_UP = 3;
 /** Frames that are still drawn after the last change, so that soft shade and damping come to rest. */
 const LINGER = 4;
 /** Room for the buttons over the picture, in pixels: beside it, and above and below it. */
 const MARGIN = { x: 26, y: 50 };
 
+/** On show, the model turns by itself at this speed, where 1 is one turn a minute. A touch lets it rest first. */
+const TURNTABLE = { speed: 0.45, rest: 6 };
+/** Air around the model on show, in pixels. */
+const AIR = { x: 20, y: 14 };
+/** How far apart the levels are when a design comes on show, before they come together. */
+const ENTRANCE = 0.7;
+
 export interface ViewportOptions {
   forceWebGL: boolean;
   onDeviceLost: () => void;
+}
+
+/** A design that is on show has the whole window, and panels lie on top of the picture. */
+export interface Exhibit {
+  /** An element that fills the room between the panels. */
+  clear: HTMLElement;
 }
 
 /** Owns the canvas: shows the design as a solid model and handles the camera. */
@@ -82,6 +99,20 @@ export class Viewport {
   });
   /** Room for the picture, in pixels. To ask the page for it lets it work out all of its drawings first. */
   private room = { width: 0, height: 0 };
+  /** The part of it that is not under a panel, and how much air the model has there. */
+  private zone = { x: 0, y: 0, width: 0, height: 0 };
+  /** How far the picture is moved to have its middle there. */
+  private readonly shift = new Vector2();
+  private exhibit: Exhibit | null = null;
+  /** Seconds until the model turns by itself again. */
+  private still = 0;
+  /** The levels come together when a design comes on show. */
+  private entering = false;
+  /** Whether a person has come closer, or moved on to another spot. */
+  private zoomed = false;
+  /** The part that is looked at, and the look that the parts have. */
+  private focused: string | null = null;
+  private xrayed = false;
   /** Everything that can be cut open. */
   private readonly block = new ClippingGroup();
   private readonly plane = new Plane(new Vector3(0, 0, -1), 0);
@@ -150,6 +181,7 @@ export class Viewport {
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    let seen = { far: 1, aim: new Vector3() };
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -158,6 +190,16 @@ export class Viewport {
       this.touched = true;
       const { around, selection } = useStore.getState();
       this.pivot = around === 'chosen' ? (this.view?.middleOf(selection) ?? null) : null;
+      this.still = TURNTABLE.rest;
+      seen = {
+        far: this.camera.position.distanceTo(this.controls.target),
+        aim: this.controls.target.clone(),
+      };
+    });
+    this.controls.addEventListener('end', () => {
+      const { target } = this.controls;
+      const far = this.camera.position.distanceTo(target);
+      if (Math.abs(far / seen.far - 1) > 0.02 || target.distanceTo(seen.aim) > 0.02 * far) this.zoomed = true;
     });
     this.controls.addEventListener('change', () => this.wake(false));
     this.raycaster.layers.enable(DRAWN_TOGETHER);
@@ -168,12 +210,37 @@ export class Viewport {
     this.block.enabled = false;
     this.scene.add(this.block);
     const { signal } = this.cleanup;
-    for (const stop of [useStore.subscribe(() => this.wake()), onAwake(() => this.wake())])
+    const wake = () => this.wake();
+    for (const stop of [useStore.subscribe(wake), useShow.subscribe(wake), onAwake(wake)])
       signal.addEventListener('abort', stop);
   }
 
   private measure() {
     this.room = { width: this.host?.clientWidth ?? 0, height: this.host?.clientHeight ?? 0 };
+    this.zone = { x: 0, y: 0, ...this.room };
+    if (!this.exhibit || !this.host) return;
+    const [whole, clear] = [this.host, this.exhibit.clear].map((e) => e.getBoundingClientRect()) as [
+      DOMRect,
+      DOMRect,
+    ];
+    if (clear.width < 1 || clear.height < 1) return;
+    const { width, height } = clear;
+    this.zone = { x: clear.left - whole.left, y: clear.top - whole.top, width, height };
+  }
+
+  /** Moves the picture so that its middle lies between the panels. True while it is on its way. */
+  private slide(share: number): boolean {
+    const { zone, room, shift, camera } = this;
+    const to = new Vector2(
+      room.width / 2 - (zone.x + zone.width / 2),
+      room.height / 2 - (zone.y + zone.height / 2),
+    );
+    const left = shift.distanceTo(to);
+    if (left < 0.5) shift.copy(to);
+    else shift.lerp(to, share);
+    if (shift.x === 0 && shift.y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(room.width, room.height, shift.x, shift.y, room.width, room.height);
+    return left >= 0.5;
   }
 
   /** Set while something else fills the window. Nothing is drawn then, unless a picture or a film is asked for. */
@@ -214,16 +281,27 @@ export class Viewport {
   }
 
   /** Shows the open design in a place on the page. Resolves with the first picture of it. */
-  attach(host: HTMLElement): Promise<void> {
+  attach(host: HTMLElement, exhibit: Exhibit | null = null): Promise<void> {
     const { design, flipped, angle, fitted, centred } = useStore.getState();
     this.host = host;
+    this.exhibit = exhibit;
+    this.focused = null;
+    this.fits = '';
+    this.reached = Number.NaN;
+    this.still = 0;
+    this.entering = exhibit !== null && !stillness();
+    this.explode = this.entering ? ENTRANCE : useStore.getState().explode;
+    this.controls.minDistance = exhibit ? 0.7 : 0;
+    this.controls.maxDistance = exhibit ? 40 : Number.POSITIVE_INFINITY;
     host.appendChild(this.renderer.domElement);
     this.measure();
     if (design !== this.design || flipped !== this.flipped) this.show();
     Object.assign(this, { request: angle, fitted, centred, flight: null, pivot: null, unseen: false });
     this.camera.aspect = 1;
     this.place(angle.to);
+    this.slide(1);
     this.resizer.observe(host);
+    if (exhibit) this.resizer.observe(exhibit.clear);
     this.resize(this.sharpness.ratio);
     this.wake();
     return new Promise((resolve) => {
@@ -241,7 +319,13 @@ export class Viewport {
     this.pointer = null;
     this.renderer.domElement.remove();
     this.host = null;
+    if (this.exhibit) {
+      this.exhibit = null;
+      this.controls.autoRotate = false;
+      this.reached = Number.NaN;
+    }
     this.measure();
+    this.slide(1);
   }
 
   /** Lets go of those who wait for a picture or a film. */
@@ -322,6 +406,29 @@ export class Viewport {
     if (at.z > 1) return null;
     const { width: w, height: h } = this.room;
     return { x: ((at.x + 1) / 2) * w, y: ((1 - at.y) / 2) * h };
+  }
+
+  /**
+   * Where a point of a part is in the picture, when the part goes along with a level of the design. Null when it
+   * is behind the camera, or cut away. `hidden` says whether a plate stands in front of it.
+   */
+  spot(p: Vec3, level: number): (Point & { hidden: boolean }) | null {
+    if (!this.view) return null;
+    const at = this.view.toWorldWith(p, level);
+    if (this.block.enabled && this.plane.distanceToPoint(at) < -0.01) return null;
+    const hidden = this.view.hides(this.camera.position, at, this.block.enabled ? this.plane : null);
+    at.project(this.camera);
+    if (at.z > 1) return null;
+    const { width: w, height: h } = this.room;
+    return { x: ((at.x + 1) / 2) * w, y: ((1 - at.y) / 2) * h, hidden };
+  }
+
+  /** The side of the design that one sees: 1 from above, or from the front, and -1 from the other side. */
+  get side(): 1 | -1 {
+    if (!this.view) return 1;
+    const way = this.camera.position.clone().sub(this.controls.target);
+    const up = new Vector3().setFromMatrixColumn(this.view.frame(), 2);
+    return way.dot(up) < 0 ? -1 : 1;
   }
 
   /** How large a millimetre is there, in pixels, and how much one looks along the heights, from 0 to 1. */
@@ -496,11 +603,24 @@ export class Viewport {
     this.sharpness.restart();
     this.update();
     this.applyPaint();
-    // Along the way to the viewer when it lies, and sideways when it stands and shows its face.
-    const axis = this.view.size.upright ? 'x' : 'z';
-    const along = this.view.outline().map((p) => p[axis]);
-    this.reach = [Math.min(...along), Math.max(...along)];
+    this.measureReach();
+    this.xrayed = false;
   }
+
+  /** On show the front is always cut away, whatever that is. */
+  private get sideways() {
+    return !this.exhibit && this.view?.size.upright === true;
+  }
+
+  /** Along the way to the viewer when it lies, and sideways when it stands and shows its face. */
+  private measureReach() {
+    const axis = this.sideways ? 'x' : 'z';
+    const along = this.view?.outline().map((p) => p[axis]) ?? [];
+    this.reach = [Math.min(...along), Math.max(...along)];
+    this.reached = this.explode;
+  }
+  /** How far the levels were apart when that was looked up. */
+  private reached = 0;
 
   private update(marks?: Pick<Parameters<DesignView['update']>[0], 'selection' | 'hovered' | 'faults'>) {
     const s = useStore.getState();
@@ -517,8 +637,21 @@ export class Viewport {
         ...{ explode, cover, selection, hovered, hidden: design.hidden },
         faults: analyse(design).faults,
         ...marks,
+        ...(this.exhibit ? this.onShow() : {}),
       }) ?? false
     );
+  }
+
+  /** On show nothing is marked. What is looked at stays as it is, and the others step back. */
+  private onShow(): Partial<Parameters<DesignView['update']>[0]> {
+    const { design, selection } = useStore.getState();
+    const { xray } = useShow.getState();
+    const view = this.view as DesignView;
+    if (xray && !this.xrayed) view.tint(tintOf(design));
+    this.xrayed = xray;
+    const ids = selection.length > 0 ? view.belonging(selection) : null;
+    const marks = { hovered: null, faults: new Set<string>(), selection: xray ? selection : [] };
+    return { ...marks, xray, focus: ids && { ids, behind: this.side < 0 } };
   }
 
   private applyPaint() {
@@ -532,8 +665,9 @@ export class Viewport {
     const { cut } = useStore.getState();
     this.block.enabled = cut !== null;
     if (cut !== null) {
+      if (Number.isNaN(this.reached) || (this.exhibit && this.reached !== this.explode)) this.measureReach();
       const [low, high] = this.reach;
-      const upright = this.view?.size.upright;
+      const upright = this.sideways;
       const at = upright ? low + (high - low) * cut : high - (high - low) * cut;
       this.plane.normal.set(upright ? 1 : 0, 0, upright ? 0 : -1);
       this.plane.constant = upright ? -at : at;
@@ -566,16 +700,17 @@ export class Viewport {
   }
 
   /** Where to stand and what to look at, so that the model just fills the window from this side. */
-  private station(angle: Angle): { eye: Vector3; aim: Vector3 } {
+  private station(angle: Angle, way = this.wayOf(angle)): { eye: Vector3; aim: Vector3 } {
     const view = this.view as DesignView;
-    const way = this.wayOf(angle);
     const right = new Vector3(0, 1, 0).cross(way).normalize();
     const up = way.clone().cross(right);
-    const { width: w, height: h } = this.room;
+    const { width: w, height: h } = this.zone;
     const tan = Math.tan((FIELD * Math.PI) / 360);
     const free = (all: number, margin: number) => Math.max(0.6, 1 - (2 * margin) / Math.max(1, all));
-    const wide = tan * (h > 0 ? w / h : 1.4) * free(w, MARGIN.x);
-    const tall = tan * free(h, MARGIN.y);
+    const margin = this.exhibit ? AIR : MARGIN;
+    const whole = this.room.height;
+    const wide = tan * (whole > 0 ? w / whole : 1.4) * free(w, margin.x);
+    const tall = tan * (whole > 0 ? h / whole : 1) * free(h, margin.y);
     // What is nearer looks larger, so each point asks for room by its depth as well.
     const ends = { right: -1e9, left: -1e9, top: -1e9, bottom: -1e9 };
     for (const p of this.silhouette()) {
@@ -585,11 +720,16 @@ export class Viewport {
       ends.top = Math.max(ends.top, y + z * tall);
       ends.bottom = Math.max(ends.bottom, -y + z * tall);
     }
+    // On show it turns around its own middle, so it gets as much room on both sides of that.
+    if (this.exhibit) ends.right = ends.left = Math.max(ends.right, ends.left);
     const far = Math.max((ends.right + ends.left) / (2 * wide), (ends.top + ends.bottom) / (2 * tall));
     const middle = right
       .multiplyScalar((ends.right - ends.left) / 2)
       .addScaledVector(up, (ends.top - ends.bottom) / 2);
     const eye = middle.clone().addScaledVector(way, far);
+    const flat = Math.hypot(way.x, way.z);
+    if (this.exhibit && flat > 0.3)
+      return { eye, aim: eye.clone().addScaledVector(way, -Math.hypot(eye.x, eye.z) / flat) };
     // The camera turns around the middle of the model, not around a point in front of it.
     const height = FLOOR_Y + view.size.height / 2;
     const depth = Math.min(far * 0.98, Math.max(far * 0.3, eye.distanceTo(new Vector3(0, height, 0))));
@@ -601,17 +741,74 @@ export class Viewport {
     this.camera.position.copy(eye);
     this.controls.target.copy(aim);
     this.touched = false;
+    this.zoomed = false;
     this.wake();
   }
 
   private flyTo(angle: Angle) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return this.place(angle);
-    const { eye: to, aim: aimTo } = this.station(angle);
+    if (stillness()) return this.place(angle);
+    const { eye, aim } = this.station(angle);
     this.touched = false;
+    this.zoomed = false;
+    this.glide(eye, aim);
+  }
+
+  private glide(to: Vector3, aimTo: Vector3) {
+    if (stillness()) {
+      this.camera.position.copy(to);
+      this.controls.target.copy(aimTo);
+      return this.wake(false);
+    }
     this.flight = {
       ...{ from: this.camera.position.clone(), to, t: 0 },
       ...{ aimFrom: this.controls.target.clone(), aimTo },
     };
+    this.wake(false);
+  }
+
+  // ------------------------------------------------------------ on show
+
+  /** Shows all of it again, or what is looked at, from where the camera stands now. */
+  private refit(glide = true) {
+    const { flight } = this;
+    const way = (flight?.to ?? this.camera.position).clone().sub(flight?.aimTo ?? this.controls.target);
+    const { eye, aim } = this.focused
+      ? this.closeUp(this.focused, way.normalize())
+      : this.station('free', way.normalize());
+    if (glide) return this.glide(eye, aim);
+    this.flight = null;
+    this.camera.position.copy(eye);
+    this.controls.target.copy(aim);
+  }
+
+  /** Where to stand to look at one part. */
+  private closeUp(id: string, way: Vector3): { eye: Vector3; aim: Vector3 } {
+    const all = this.station('free', way);
+    const box = this.view?.boxOf([id]);
+    if (!box) return all;
+    const aim = box.getCenter(new Vector3());
+    const radius = box.getSize(new Vector3()).length() / 2;
+    const share = Math.min(this.zone.width, this.zone.height) / Math.max(1, this.room.height);
+    // Something small keeps some of its surroundings, and nothing is seen from further away than all of it.
+    const far = (radius * 1.15 + 0.35) / (Math.tan((FIELD * Math.PI) / 360) * Math.max(0.2, share));
+    return { eye: aim.clone().addScaledVector(way, Math.min(far, all.eye.distanceTo(all.aim))), aim };
+  }
+
+  /** Follows what the page asks for. */
+  private present(dt: number) {
+    const s = useStore.getState();
+    const [id = null] = s.selection;
+    if (id !== this.focused) {
+      this.focused = id;
+      this.zoomed = false;
+      this.refit();
+    }
+    this.still = Math.max(0, this.still - dt);
+    const { turntable, tour } = useShow.getState();
+    this.controls.autoRotateSpeed = TURNTABLE.speed;
+    this.controls.autoRotate =
+      turntable && !id && tour === null && !this.flight && !this.entering && this.still === 0;
+    if (this.slide(1 - Math.exp(-dt * 8))) this.wake(false);
   }
 
   /** Moves the camera sideways until what is selected is in the middle, as near and from the same side as now. */
@@ -621,15 +818,7 @@ export class Viewport {
     const { target } = this.controls;
     const to = this.camera.position.clone().add(aim).sub(target);
     this.touched = true;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.camera.position.copy(to);
-      target.copy(aim);
-      this.wake();
-    } else
-      this.flight = {
-        ...{ from: this.camera.position.clone(), to, t: 0 },
-        ...{ aimFrom: target.clone(), aimTo: aim },
-      };
+    this.glide(to, aim);
   }
 
   /**
@@ -704,14 +893,16 @@ export class Viewport {
     }
     if (s.centred !== this.centred) {
       this.centred = s.centred;
-      this.centre();
+      if (!this.exhibit) this.centre();
     }
     if (s.paint !== this.painted) this.applyPaint();
     if (s.explode !== this.explode) {
-      this.explode += (s.explode - this.explode) * (1 - Math.exp(-dt * 9));
+      this.explode += (s.explode - this.explode) * (1 - Math.exp(-dt * (this.entering ? 2.6 : 9)));
       if (Math.abs(s.explode - this.explode) < 0.002) this.explode = s.explode;
       this.wake();
     }
+    if (Math.abs(s.explode - this.explode) < 0.004) this.entering = false;
+    if (this.exhibit) this.present(dt);
     this.mark();
     this.controls.update(dt);
     this.turnAround();
@@ -722,9 +913,13 @@ export class Viewport {
     if (this.update()) this.wake();
     const opened = this.block.enabled;
     this.slice();
-    if (opened !== this.block.enabled && !this.touched) this.flyTo(s.angle.to);
-    // Pulled apart it needs more room, as long as nobody has chosen another place to look from.
-    if (s.explode !== this.explode && !this.touched && !this.flight) this.place(s.angle.to);
+    if (this.exhibit) {
+      if (s.explode !== this.explode && !this.entering && !this.zoomed && !this.flight) this.refit(false);
+    } else {
+      if (opened !== this.block.enabled && !this.touched) this.flyTo(s.angle.to);
+      // Pulled apart it needs more room, as long as nobody has chosen another place to look from.
+      if (s.explode !== this.explode && !this.touched && !this.flight) this.place(s.angle.to);
+    }
     if (this.flight) {
       const f = this.flight;
       f.t = Math.min(1, f.t + dt / 0.9);
@@ -767,7 +962,7 @@ export class Viewport {
     const { hovered, set, tool } = useStore.getState();
     if (this.cursor !== null || tool !== 'select') return;
     const id = this.under(pointer);
-    this.renderer.domElement.style.cursor = id ? 'pointer' : '';
+    this.renderer.domElement.style.cursor = id ? 'pointer' : this.exhibit ? 'grab' : '';
     if (id !== hovered) set({ hovered: id });
   }
 
@@ -784,8 +979,16 @@ export class Viewport {
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    if (Math.abs(before / this.camera.aspect - 1) > 0.05) this.flyTo(this.request.to);
+    if (this.exhibit) {
+      const { width: w, height: h } = this.zone;
+      const fits = `${Math.round(w)} ${Math.round(h)} ${height}`;
+      if (fits !== this.fits && !this.zoomed) this.refit(this.fits !== '');
+      this.fits = fits;
+    } else if (Math.abs(before / this.camera.aspect - 1) > 0.05) this.flyTo(this.request.to);
   }
+
+  /** The sizes that the model on show was fitted to. */
+  private fits = '';
 
   private listen() {
     const canvas = this.renderer.domElement;
@@ -827,8 +1030,10 @@ export class Viewport {
       },
       { signal },
     );
-    canvas.addEventListener('dblclick', () => useStore.getState().tool === 'select' && centreOnSelection(), {
-      signal,
-    });
+    canvas.addEventListener(
+      'dblclick',
+      () => !this.exhibit && useStore.getState().tool === 'select' && centreOnSelection(),
+      { signal },
+    );
   }
 }

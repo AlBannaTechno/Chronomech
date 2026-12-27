@@ -11,6 +11,7 @@ import { type Sizes, usePanels } from '../state/panels';
 import { play } from '../state/player';
 import { useReadings } from '../state/readings';
 import { useShared } from '../state/share';
+import { openShow, showable, useShow } from '../state/show';
 import { simulation } from '../state/simulation';
 import { centreOnSelection, PACES, type Tool, useStore, type ViewName } from '../state/store';
 import { First, NewDesign } from './Blank';
@@ -50,11 +51,13 @@ const NUDGE: Record<string, [number, number]> = {
 };
 
 /** The first five machines have a view of their own, which is only loaded when one of them is opened. */
-const Show = lazy(() => import('../first/ui/Show'));
+const FirstShow = lazy(() => import('../first/ui/Show'));
+/** So has any design, once it is put on show. */
+const Show = lazy(() => import('../show/Show'));
 
 function onKey(e: KeyboardEvent) {
   // They have their own keys.
-  if (useFirst.getState().shown) return;
+  if (useFirst.getState().shown || useShow.getState().on) return;
   const s = useStore.getState();
   const { design, selection, start, set, edit } = s;
   const target = e.target instanceof Element ? e.target : null;
@@ -136,8 +139,9 @@ export function App() {
   const covered = useFiles((s) => s.window !== null || s.shown !== null);
   const viewer = useViewer();
   const first = useFirst((s) => s.shown !== null);
+  const show = useShow((s) => s.on);
 
-  if (first)
+  if (first || show)
     return (
       <Suspense
         fallback={
@@ -147,7 +151,7 @@ export function App() {
           </div>
         }
       >
-        <Show />
+        {first ? <FirstShow /> : <Show />}
       </Suspense>
     );
   if (start)
@@ -307,6 +311,15 @@ function Header() {
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        className="main full"
+        disabled={playing || !showable(design)}
+        title="See this design in the whole window, and run it there"
+        onClick={openShow}
+      >
+        <Icon name="cube" /> Full 3D
+      </button>
       <Run />
     </header>
   );

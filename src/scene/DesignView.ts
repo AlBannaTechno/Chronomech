@@ -33,7 +33,7 @@ import type { Vec2 } from '../engine/gear';
 import { type Walls, wallsOf } from '../engine/housing';
 import { innerOf } from '../engine/inner';
 import { hoopsOf, isOpen, outlineOf } from '../engine/openframe';
-import { circle, plateOutline, plateReach, windowsOf } from '../engine/outline';
+import { circle, plateDistance, plateOutline, plateReach, windowsOf } from '../engine/outline';
 import { linksOf, specOf } from '../engine/parts';
 import { offCentre } from '../engine/parts/hand';
 import { beside } from '../engine/parts/shifter';
@@ -45,7 +45,7 @@ import type { Cover } from '../state/store';
 import { hourMarks, hourRing } from './dial';
 import { toneOf } from './gears';
 import { bearing, rod, screwHead, socketHead } from './hardware';
-import { coming, ghost, metal, through } from './materials';
+import { coming, ghost, glass, metal, through } from './materials';
 import { Piece } from './Piece';
 import { builderOf } from './parts';
 import { buildInner } from './parts/inner';
@@ -64,6 +64,8 @@ const moved = (points: Vec2[], { x, y }: Point): Vec2[] => points.map(([px, py])
 
 /** Frames and everything else that does not turn, when colours stand for speed or torque. */
 const CLAY = '#cdc1b1';
+/** The same in an X-ray, where only outlines are left. */
+const PENCIL = '#6a5b4d';
 
 /** Something whose height follows the levels as they come apart. */
 interface Lifted {
@@ -134,6 +136,8 @@ export class DesignView {
   /** Holds what is about to be placed, beside the model and with the same origin. */
   private readonly guests = new Group();
   private readonly stand = new Group();
+  /** Lets legs, feet and a board step back like everything else. */
+  private readonly under = new Piece();
   /** Plates, and the walls of a housing. What covers the wheels can be made clear or taken away. */
   private plates: { plate: Plate; piece: Piece; covers: boolean }[] = [];
   private walls: Walls | null;
@@ -143,6 +147,7 @@ export class DesignView {
   private readonly middle: number;
   private spread = -1;
   private painted = false;
+  private xrayed = false;
   private staffs: Staff[];
   /** Pieces that belong to something that has another piece of its own. */
   private loose: { id: string; piece: Piece }[] = [];
@@ -222,6 +227,7 @@ export class DesignView {
       // A mill is looked at from the ground, and a gearbox from above.
       if (design.kind === 'large' && thick * s > this.size.radius * 0.9) this.size.tall = true;
     }
+    this.under.adopt(this.stand);
   }
 
   private piece(id: string): Piece {
@@ -950,6 +956,38 @@ export class DesignView {
     return new Vector3(x * this.k, y * this.k, this.height(z)).applyMatrix4(this.lies);
   }
 
+  /** The same for a point of something that keeps its shape, and goes along with a level of the design. */
+  toWorldWith([x, y, z]: Vec3, level: number): Vector3 {
+    const at = new Vector3(x * this.k, y * this.k, this.height(level) + (z - level) * this.k);
+    return at.applyMatrix4(this.lies);
+  }
+
+  /**
+   * Whether a plate, a bridge, the dial or a wall stands between an eye and a point, both in the world. An open
+   * frame hides nothing, and neither does what is cut away.
+   */
+  hides(eye: Vector3, at: Vector3, cut: Plane | null): boolean {
+    if (this.xrayed) return false;
+    const into = this.lies.clone().invert();
+    const [a, b] = [eye.clone().applyMatrix4(into), at.clone().applyMatrix4(into)];
+    const { walls } = this;
+    const z = this.heightAt(b.z);
+    if (walls && !cut && this.solid(walls.plate.id) && z > walls.low && z < walls.high) return true;
+    return this.plates.some(({ plate, piece }) => {
+      if (piece.group.userData.partId !== plate.id || isOpen(plate) || !this.solid(plate.id)) return false;
+      const t = (this.height(plate.z) + (plate.thickness / 2) * this.k - a.z) / (b.z - a.z);
+      if (!(t > 0 && t < 0.998)) return false;
+      const p = a.clone().lerp(b, t);
+      if (plateDistance(plate, { x: p.x / this.k, y: p.y / this.k }) > 0) return false;
+      return !cut || cut.distanceToPoint(p.applyMatrix4(this.lies)) > 0;
+    });
+  }
+
+  /** Whether a plate is seen as it is, and not as an outline or not at all. */
+  private solid(id: string): boolean {
+    return this.plates.some((p) => p.plate.id === id && p.piece.solid && p.piece.group.visible);
+  }
+
   /** The point of the design at a place in the world. */
   toDesign(at: Vector3): Vec3 {
     const p = at.clone().applyMatrix4(this.lies.clone().invert());
@@ -1018,6 +1056,11 @@ export class DesignView {
     for (const { id, piece } of this.all()) piece.look.paint.set(colour(id) ?? CLAY);
   }
 
+  /** Colours that only outlines have, such as in an X-ray. */
+  tint(colour: (id: string) => string | null) {
+    for (const { id, piece } of this.all()) piece.look.paint.set(colour(id) ?? PENCIL);
+  }
+
   private all() {
     return [...[...this.pieces].map(([id, piece]) => ({ id, piece })), ...this.loose];
   }
@@ -1030,7 +1073,12 @@ export class DesignView {
     hovered: string | null;
     hidden: string[];
     faults: ReadonlySet<string>;
+    /** Outlines of everything. */
+    xray?: boolean;
+    /** What everything else steps back for, and whether it is looked at from the side of the main plate. */
+    focus?: { ids: ReadonlySet<string>; behind: boolean } | null;
   }): boolean {
+    const { xray = false, focus = null } = state;
     if (this.spread !== state.explode) {
       this.spread = state.explode;
       for (const { object, base, level } of this.lifted)
@@ -1039,15 +1087,28 @@ export class DesignView {
     for (const { body, group } of this.spins) group.rotation.z = simulation.angle(body);
     for (const tick of this.ticks) tick();
     for (const { plate, piece, covers } of this.plates) {
-      piece.setClear(state.cover === 'clear' && covers);
+      // What is looked at must not be hidden behind a plate.
+      const aside = focus !== null && !focus.ids.has(plate.id) && (covers || focus.behind);
+      if (xray) piece.setClear(glass, true);
+      else piece.setClear((state.cover === 'clear' && covers) || aside ? ghost : null);
       piece.group.visible = !(state.cover === 'hidden' && covers) && !state.hidden.includes(plate.id);
+    }
+    if (xray || this.xrayed) {
+      this.xrayed = xray;
+      const plates = new Set(this.plates.map((p) => p.piece));
+      // What it all stands on stays as it is.
+      for (const { id, piece } of this.all())
+        if (id !== BASE && !plates.has(piece)) piece.setClear(xray ? glass : null, true);
     }
     const chosen = new Set(state.selection);
     let busy = false;
     for (const { id, piece } of this.all()) {
       const to = { chosen: chosen.has(id), hovered: state.hovered === id, painted: this.painted };
-      if (piece.update({ ...to, fault: state.faults.has(id) })) busy = true;
+      const faded = focus !== null && !focus.ids.has(id);
+      if (piece.update({ ...to, fault: state.faults.has(id), faded })) busy = true;
     }
+    const still = { chosen: false, hovered: false, painted: false, fault: false };
+    if (this.under.update({ ...still, faded: focus !== null })) busy = true;
     if (state.hidden.length === 0) return busy;
     this.model.traverse((o) => {
       const id = o.userData.partId as string | undefined;
@@ -1072,7 +1133,8 @@ export class DesignView {
         object = object.parent;
       }
       if (!seen || !id) continue;
-      if (!(hit.object instanceof Mesh) || hit.object.material !== ghost) return { id, at: hit.point };
+      const clear = hit.object instanceof Mesh && hit.object.material === ghost;
+      if (!clear) return { id, at: hit.point };
       outline ??= { id, at: hit.point };
     }
     return outline;
@@ -1102,18 +1164,29 @@ export class DesignView {
     return points;
   }
 
-  /** The middle of some things as they are shown now, in the world. An arbor or group counts with all of it. */
-  middleOf(ids: string[]): Vector3 | null {
+  /** Everything that belongs to some things: the parts on an arbor, and the members of a group. */
+  belonging(ids: string[]): Set<string> {
     const { parts, groups } = this.design;
     const all = new Set(ids);
     for (const g of groups) if (all.has(g.id)) for (const m of g.members) all.add(m);
     for (const p of parts) if (all.has(p.arborId)) all.add(p.id);
+    return all;
+  }
+
+  /** The room that some things take as they are shown now, in the world. An arbor or group counts with all of it. */
+  boxOf(ids: string[]): Box3 | null {
+    const all = this.belonging(ids);
     this.root.updateMatrixWorld(true);
     const box = new Box3();
     for (const { id, piece } of this.all()) if (all.has(id)) box.expandByObject(piece.group);
     // A motor or a load stands beside its piece, not in it.
     for (const id of all) for (const o of this.units.get(id)?.objects ?? []) box.expandByObject(o);
-    return box.isEmpty() ? null : box.getCenter(new Vector3());
+    return box.isEmpty() ? null : box;
+  }
+
+  /** The middle of that room. */
+  middleOf(ids: string[]): Vector3 | null {
+    return this.boxOf(ids)?.getCenter(new Vector3()) ?? null;
   }
 
   dispose() {

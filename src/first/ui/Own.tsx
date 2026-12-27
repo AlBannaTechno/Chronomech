@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import looks from './first.css?inline';
 
 /** A place with styles of its own: those of the workshop stay out, and these do not reach the workshop. */
-export function Own({ children }: { children: ReactNode }) {
+export function Own({ children, more = '' }: { children: ReactNode; more?: string }) {
   const [root, setRoot] = useState<ShadowRoot | null>(null);
   const hold = useCallback((host: HTMLDivElement | null) => {
     if (host) setRoot(host.shadowRoot ?? host.attachShadow({ mode: 'open' }));
@@ -13,7 +13,7 @@ export function Own({ children }: { children: ReactNode }) {
       {root &&
         createPortal(
           <>
-            <style>{looks}</style>
+            <style>{looks + more}</style>
             {children}
           </>,
           root,

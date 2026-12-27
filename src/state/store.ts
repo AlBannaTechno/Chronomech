@@ -23,7 +23,7 @@ export type ViewName = 'all' | 'plan' | 'section' | 'model' | 'table';
 export type Cover = 'solid' | 'clear' | 'hidden';
 /** How the 3D view is cut open: how far through the model, 0 to 1, or not at all. */
 export type Cut = number | null;
-export type Angle = 'free' | 'top' | 'front' | 'side';
+export type Angle = 'free' | 'top' | 'front' | 'side' | 'back';
 
 interface State {
   design: Design;

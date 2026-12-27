@@ -233,7 +233,7 @@ export class Batch {
       fresh.set([metal.tone.r, metal.tone.g, metal.tone.b, metal.roughness], 12);
       fresh.set([look.paint.r, look.paint.g, look.paint.b, metal.metalness], 16);
       fresh.set([look.chosen, look.hovered, look.fault, look.painted], 20);
-      fresh.set([FINISHES.indexOf(metal.finish), look.slant], 24);
+      fresh.set([FINISHES.indexOf(metal.finish), look.slant, look.faded], 24);
     }
     const data = this.facts.image.data as Float32Array;
     const at = number * SIZE;

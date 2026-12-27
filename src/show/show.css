@@ -1,0 +1,34 @@
+/* What the show of any design needs on top of the look of the first five machines. */
+.parts i {
+  background: var(--line);
+}
+.markers span {
+  background: #8d7f71;
+}
+.band li {
+  min-width: 0;
+}
+.band h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play:disabled {
+  color: var(--card);
+  background: #b3a594;
+}
+.second:disabled {
+  background: none;
+}
+dt {
+  min-width: 0;
+}
+dd[data-plain="true"] {
+  flex: 0 1 auto;
+}
+@media (max-width: 1279px) {
+  .band li {
+    gap: 0 10px;
+    padding-right: 4px;
+  }
+}

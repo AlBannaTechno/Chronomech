@@ -52,6 +52,8 @@ import {
 
 const FAULT = '#b0472a';
 const CHOSEN = '#0f7a83';
+/** What steps back, so that something else is seen, turns to pale clay. */
+const PALE = '#e2d7c8';
 
 /**
  * How one part looks right now. It hangs on every mesh of the part as `userData.look`, so that parts can share
@@ -61,6 +63,8 @@ export interface Look {
   chosen: number;
   hovered: number;
   fault: number;
+  /** How far it has stepped back behind what is looked at. */
+  faded: number;
   /** A colour that stands for a speed or a torque, and how much of it shows. */
   paint: Color;
   painted: number;
@@ -68,7 +72,7 @@ export interface Look {
   slant: 1 | -1;
 }
 export const newLook = (slant: 1 | -1 = 1): Look => ({
-  ...{ chosen: 0, hovered: 0, fault: 0, painted: 0, slant },
+  ...{ chosen: 0, hovered: 0, fault: 0, faded: 0, painted: 0, slant },
   paint: new Color('#ddd2c3'),
 });
 
@@ -83,6 +87,7 @@ interface Traits {
   chosen: Node<'float'>;
   hovered: Node<'float'>;
   fault: Node<'float'>;
+  faded: Node<'float'>;
   painted: Node<'float'>;
   slant: Node<'float'>;
   paint: Node<'color'>;
@@ -92,6 +97,7 @@ const look: Traits = {
   chosen: own('chosen', 0),
   hovered: own('hovered', 0),
   fault: own('fault', 0),
+  faded: own('faded', 0),
   painted: own('painted', 0),
   slant: own('slant', 1),
   paint: own('paint', new Color('#ffffff')) as unknown as Node<'color'>,
@@ -182,9 +188,10 @@ export function openMetals(plane: Plane | null) {
 /** Chalk takes the place of metal when colours carry a meaning. */
 function coat(material: MeshPhysicalNodeMaterial, tone: Node<'color'>, metalness: Node<'float'>, by: Traits) {
   const base = mix(tone, by.paint, by.painted);
-  material.metalnessNode = mix(metalness, float(0.1), by.painted);
+  material.metalnessNode = mix(metalness, float(0.1), by.painted).mul(by.faded.oneMinus());
   const marked = mix(mix(base, color(FAULT), by.fault.mul(0.7)), color(CHOSEN), by.chosen.mul(0.55));
-  material.colorNode = mix(marked, color(CHOSEN), by.hovered.mul(0.2));
+  const shown = mix(marked, color(CHOSEN), by.hovered.mul(0.2));
+  material.colorNode = mix(shown, color(PALE), by.faded.mul(0.8));
 }
 
 /** What a metal is made of, for those who draw it together with others. */
@@ -268,6 +275,7 @@ export const together = (() => {
     fault: marks.z,
     painted: marks.w,
     slant: kind.y,
+    faded: kind.z,
     paint: paint.rgb as unknown as Node<'color'>,
   };
   const plain = own.rgb as unknown as Node<'color'>;
@@ -288,6 +296,18 @@ export const ghost = (() => {
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   material.colorNode = mix(color('#6a5b4d'), color(CHOSEN), look.chosen);
   material.opacityNode = rim.pow(2.4).mul(0.8).add(0.07).mul(look.chosen.mul(0.8).add(1));
+  return material;
+})();
+
+/**
+ * The same for all of a machine, each part in the colour that stands for its speed. What is looked at comes
+ * forward, and the others step back.
+ */
+export const glass = (() => {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  material.colorNode = look.paint;
+  const strength = look.chosen.mul(0.5).add(1).mul(look.faded.mul(0.65).oneMinus());
+  material.opacityNode = rim.pow(2.4).mul(0.8).add(0.07).mul(strength);
   return material;
 })();
 
